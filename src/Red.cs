@@ -149,10 +149,10 @@ namespace VigilanteLoL
 
         static string Resumen(List<double> c, List<double> f, int sin)
         {
-            if (f.Count + sin < 5) return "";
+            if (f.Count < 5) return "";                             // hay redes que no dejan pasar el ping
             string s = "Internet durante la partida: ";
             if (c.Count > 4) s += "hasta tu router " + Parte(c, 0.5).ToString("0") + " ms (los peores, " + Parte(c, 0.95).ToString("0") + "), ";
-            s += f.Count > 4 ? "hasta fuera " + Parte(f, 0.5).ToString("0") + " ms (los peores, " + Parte(f, 0.95).ToString("0") + ")" : "sin respuesta de fuera";
+            s += "hasta fuera " + Parte(f, 0.5).ToString("0") + " ms (los peores, " + Parte(f, 0.95).ToString("0") + ")";
             return s + (sin > 0 ? ", " + sin + " sin respuesta" : "") + ".";
         }
 
@@ -169,6 +169,13 @@ namespace VigilanteLoL
                 Thread.Sleep(150);
             }
             return new double[] { c.Count > 0 ? Parte(c, 0.5) : -1, c.Count > 0 ? Parte(c, 1) : -1, f.Count > 0 ? Parte(f, 0.5) : -1, f.Count > 0 ? Parte(f, 1) : -1 };
+        }
+
+        /// <summary>Hay internet aunque el ping este bloqueado.</summary>
+        public static bool Responde()
+        {
+            try { using (TcpClient c = new TcpClient()) return c.BeginConnect(FUERA, 443, null, null).AsyncWaitHandle.WaitOne(3000) && c.Connected; }
+            catch (Exception) { return false; }
         }
 
         /// <summary>Canal del Wi-Fi: de 1 a 14 es la banda lenta de 2,4 GHz. 0 si no hay Wi-Fi.</summary>

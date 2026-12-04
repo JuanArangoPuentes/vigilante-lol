@@ -470,6 +470,7 @@ namespace VigilanteLoL
             int canal = Red.Canal();
             ficha.AppendLine("Internet: router " + r[0].ToString("0") + " ms (peor " + r[1].ToString("0") + "), fuera " + r[2].ToString("0") + " ms (peor " + r[3].ToString("0") + "), canal Wi-Fi " + canal);
             string remedio = canal > 0 && canal <= 14 ? "Estás en la banda de 2,4 GHz: pásate a la red de 5 GHz o usa un cable." : canal > 0 ? "Acércate al router o usa un cable." : "Cambia el cable de red o prueba otro puerto del router.";
+            if (r[2] < 0 && Red.Responde()) return;                 // esta red no deja medir: no es un problema
             if (r[2] < 0) Poner(Nivel.Aviso, "Internet no responde", "Revisa la conexión antes de jugar.");
             else if (r[0] > 15 || r[1] > 100) Poner(Nivel.Aviso, "La conexión con tu router tiene tirones (hasta " + r[1].ToString("0") + " ms)", remedio);
             else if (r[2] > 150 || r[3] > 400) Poner(Nivel.Aviso, "Internet va lento fuera de tu casa (" + r[2].ToString("0") + " ms)", "Mira si alguien está descargando o viendo video. Si no, es tu operador.");
