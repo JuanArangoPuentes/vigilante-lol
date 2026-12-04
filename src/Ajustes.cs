@@ -34,7 +34,7 @@ namespace VigilanteLoL
         /// <summary>Se mira en la lista de procesos de Windows: no hace falta abrir el juego para saberlo.</summary>
         public static bool JuegoBajo(Proc juego)
         {
-            return !Datos.Simular && juego.Nombre.Equals(Lol.JUEGO, StringComparison.OrdinalIgnoreCase) && juego.Base != BaseBuscada;
+            return !Datos.Simular && juego.Base != BaseBuscada;
         }
 
         /// <summary>Lo unico que se toca del juego, y solo una vez por partida si nadie la cambia: su prioridad.</summary>

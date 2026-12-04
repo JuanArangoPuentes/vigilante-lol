@@ -69,6 +69,19 @@ namespace VigilanteLoL
             return d;
         }
 
+        /// <summary>Muestras de la ultima partida guardada, sin la pantalla de carga.</summary>
+        public static List<Muestra> UltimaPartida()
+        {
+            foreach (string d in CarpetasPartidas())
+            {
+                string[] f = Directory.GetFiles(d, "*_netstats.csv");
+                if (f.Length == 0) continue;
+                List<Muestra> l = LectorPartida.Todas(f[0]).FindAll(delegate(Muestra m) { return m.Tiempo > 15; });
+                if (l.Count > 5) return l;
+            }
+            return new List<Muestra>();
+        }
+
         /// <summary>Lee un archivo aunque el juego lo tenga abierto escribiendo.</summary>
         public static string LeerAbierto(string f, int maximo)
         {

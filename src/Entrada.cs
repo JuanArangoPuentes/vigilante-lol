@@ -1,0 +1,54 @@
+using System;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+[assembly: AssemblyTitle("Panas crew game boost")]
+[assembly: AssemblyProduct("Panas crew game boost")]
+[assembly: AssemblyVersion("2.0.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
+// Las DLL de Windows solo se cargan de System32, nunca de la carpeta de Descargas.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
+namespace VigilanteLoL
+{
+    static class Entrada
+    {
+        static bool Pide(string[] a, string que) { return Array.IndexOf(a, que) >= 0; }
+
+        /// <summary>El mismo .exe es el instalador y el programa: si no esta instalado, se instala.</summary>
+        [STAThread]
+        static int Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            if (Pide(args, "--quitar")) return Instalador.Quitar(Pide(args, "--silencio"));
+            if (Pide(args, "--instalar")) return Instalador.Silencio(args[args.Length - 1]);
+            if (!Instalacion.SoyLaInstalada && !Pide(args, "--probar")) { Application.Run(new Instalador()); return 0; }
+
+            bool mio;
+            using (Mutex unico = new Mutex(true, Instalacion.UNICO, out mio))
+            using (EventWaitHandle mostrar = new EventWaitHandle(false, EventResetMode.AutoReset, Instalacion.UNICO + ".mostrar"))
+            using (EventWaitHandle ceder = new EventWaitHandle(false, EventResetMode.AutoReset, Instalacion.UNICO + ".ceder"))
+            {
+                if (!mio) { mostrar.Set(); return 0; }              // ya esta abierto: se ensena su ventana
+                ceder.Reset();
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+                Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Datos.Anotar("Error en la ventana: " + e.Exception); };
+                Vigilante v = new Vigilante();
+                using (Ventana w = new Ventana(v))
+                {
+                    GC.KeepAlive(w.Handle);
+                    RegisteredWaitHandle a = ThreadPool.RegisterWaitForSingleObject(mostrar, delegate { w.BeginInvoke(new MethodInvoker(w.Mostrar)); }, null, -1, false);
+                    RegisteredWaitHandle b = ThreadPool.RegisterWaitForSingleObject(ceder, delegate { w.BeginInvoke(new MethodInvoker(w.Salir)); }, null, -1, true);
+                    v.Empezar();
+                    Application.Run(w);
+                    a.Unregister(null); b.Unregister(null);
+                    v.Parar();
+                }
+                unico.ReleaseMutex();
+            }
+            return 0;
+        }
+    }
+}

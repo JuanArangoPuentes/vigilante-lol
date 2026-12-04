@@ -8,16 +8,15 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Compilar
         shell: powershell
         run: |
           .\pruebas\compilar-pruebas.ps1
-          Start-Sleep 3
           .\compilar.ps1
-      - name: Probar una partida completa con un LoL de mentira
+      - name: Probar todo el recorrido con juegos de mentira
         shell: powershell
         run: |
           .\tmp\prueba.exe completa
@@ -28,7 +27,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $h = (Get-FileHash salida\VigilanteLoL.exe -Algorithm SHA256).Hash
-          (Get-Content NOTAS.md -Raw -Encoding UTF8) + "`n`nSHA-256 de VigilanteLoL.exe: ``$h``" | Out-File notas.txt -Encoding utf8
-          gh release create $env:GITHUB_REF_NAME salida\VigilanteLoL.exe --title "Vigilante LoL $env:GITHUB_REF_NAME" --notes-file notas.txt
+          $exe = 'salida\Instalar-PanasCrewGameBoost.exe'
+          $v = (Get-Item $exe).VersionInfo
+          if ("v$($v.FileMajorPart).$($v.FileMinorPart)" -ne $env:GITHUB_REF_NAME) { throw "La etiqueta $env:GITHUB_REF_NAME no es la version del programa" }
+          Copy-Item $exe salida\VigilanteLoL.exe
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash
+          (Get-Content NOTAS.md -Raw -Encoding UTF8) + "`n`nSHA-256: ``$h``" | Out-File notas.txt -Encoding utf8
+          gh release create $env:GITHUB_REF_NAME $exe salida\VigilanteLoL.exe --title "Panas crew game boost $env:GITHUB_REF_NAME" --notes-file notas.txt
           exit $LASTEXITCODE

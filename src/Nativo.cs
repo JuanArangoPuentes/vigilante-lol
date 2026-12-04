@@ -52,6 +52,9 @@ namespace VigilanteLoL
             public ulong Total, Libre, TotalPagina, LibrePagina, TotalVirtual, LibreVirtual, Extendida;
         }
 
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+        public static extern int SHLoadIndirectString(string origen, StringBuilder texto, int largo, IntPtr reservado);
+
         // --- ventanas ---
         public delegate bool CadaVentana(IntPtr v, IntPtr dato);
         [DllImport("user32.dll")]
@@ -66,6 +69,8 @@ namespace VigilanteLoL
         public static extern int GetWindowLong(IntPtr v, int indice);
         [DllImport("user32.dll")]
         public static extern bool PostMessage(IntPtr v, uint mensaje, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")]
+        public static extern IntPtr SendMessageTimeout(IntPtr v, uint mensaje, IntPtr w, IntPtr l, uint modo, uint espera, out IntPtr respuesta);
         [DllImport("user32.dll")]
         public static extern bool IsHungAppWindow(IntPtr v);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -141,6 +146,7 @@ namespace VigilanteLoL
         public long Creado, Cpu, Memoria, Disco;
         public uint Fallos;             // lecturas de disco por falta de RAM
         string ruta; bool rutaVista;
+        static readonly Dictionary<KeyValuePair<int, long>, string> rutas = new Dictionary<KeyValuePair<int, long>, string>();
 
         /// <summary>Ruta del .exe. Pide solo el permiso minimo de consulta.</summary>
         public string Ruta
@@ -149,6 +155,8 @@ namespace VigilanteLoL
             {
                 if (rutaVista) return ruta;
                 rutaVista = true;
+                KeyValuePair<int, long> yo = new KeyValuePair<int, long>(Pid, Creado);
+                lock (rutas) if (rutas.TryGetValue(yo, out ruta)) return ruta;
                 IntPtr h = Abrir(Nativo.CONSULTAR);
                 if (h == IntPtr.Zero) return null;
                 try
@@ -158,6 +166,7 @@ namespace VigilanteLoL
                     if (Nativo.QueryFullProcessImageName(h, 0, b, ref n)) ruta = b.ToString();
                 }
                 finally { Nativo.CloseHandle(h); }
+                lock (rutas) { if (rutas.Count > 3000) rutas.Clear(); rutas[yo] = ruta; }
                 return ruta;
             }
         }
@@ -230,7 +239,7 @@ namespace VigilanteLoL
         /// <summary>Solo en la sesion de Windows de este usuario: otra cuenta abierta puede estar jugando.</summary>
         public static Proc Buscar(List<Proc> foto, string nombre)
         {
-            return foto.Find(delegate(Proc p) { return p.Sesion == Reglas.miSesion && p.Nombre.Equals(nombre, StringComparison.OrdinalIgnoreCase); });
+            return foto.Find(delegate(Proc p) { return p.Sesion == Reglas.MiSesion && p.Nombre.Equals(nombre, StringComparison.OrdinalIgnoreCase); });
         }
 
         /// <summary>
@@ -243,6 +252,20 @@ namespace VigilanteLoL
             foreach (Proc p in a.Procesos)
                 if (v.ContainsKey(p.Pid)) return true;
             return false;
+        }
+
+        /// <summary>Todas las ventanas de un proceso, tambien las que no se ven: por ahi recibe los avisos.</summary>
+        public static List<IntPtr> Escondidas(int proceso)
+        {
+            List<IntPtr> l = new List<IntPtr>();
+            Nativo.EnumWindows(delegate(IntPtr v, IntPtr dato)
+            {
+                int pid;
+                Nativo.GetWindowThreadProcessId(v, out pid);
+                if (pid == proceso) l.Add(v);
+                return true;
+            }, IntPtr.Zero);
+            return l;
         }
 
         /// <summary>Ventanas de verdad (visibles y con titulo) agrupadas por proceso.</summary>
@@ -307,7 +330,7 @@ namespace VigilanteLoL
             return v.Numero;
         }
 
-        /// <param name="pid">Proceso del juego, para saber cuanta grafica usa. 0 = ninguno.</param>
+        /// <param name="pid">Proceso del juego, para saber cuanta grafica usa. 0 = ninguno, -1 = todos.</param>
         public void Medir(int pid)
         {
             if (consulta == IntPtr.Zero || Nativo.PdhCollectQueryData(consulta) != 0) return;
@@ -319,7 +342,7 @@ namespace VigilanteLoL
             double libre = 100;                                  // el disco mas ocupado: la media de todos lo esconderia
             Cada(reposo, delegate(string n, double v) { if (n != "_Total" && v < libre) libre = v; });
             DiscoOcupado = Math.Max(0, 100 - libre);
-            Grafica = pid > 0 ? UsoGrafica("pid_" + pid + "_") : 0;
+            Grafica = pid == 0 ? 0 : UsoGrafica(pid < 0 ? "pid_" : "pid_" + pid + "_");
         }
 
         double UsoGrafica(string prefijo)

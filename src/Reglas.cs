@@ -10,9 +10,9 @@ namespace VigilanteLoL
     enum Trato
     {
         Intocable,      // LoL, Riot, Vanguard, Windows, antivirus, controladores: ni se mira
-        Conservar,      // util durante la partida (Discord, OBS) o elegido por el usuario
-        Frenar,         // desconocido: sigue abierto pero cede CPU y disco al juego
-        Cerrar          // no hace falta para jugar
+        Conservar,      // en una llamada, con un juego abierto o elegido por el usuario
+        Frenar,         // no se sabe que es o esta copiando archivos: sigue abierto pero cede CPU y disco al juego
+        Cerrar          // todo lo demas
     }
 
     static class Reglas
@@ -20,12 +20,12 @@ namespace VigilanteLoL
         const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
 
         // REGLA DURA: nada de esto se cierra, se frena ni se abre jamas, ni aunque el usuario lo marque.
-        static readonly Regex riot = new Regex(@"riot|league|^lol|valorant|^lor$|^lion-win64|vanguard|^vg(c|k|m|tray)$", O);
+        static readonly Regex riot = new Regex(@"riot|^league|^lol|valorant|^lor$|^lion-win64|vanguard|^vg(c|k|m|tray)$", O);
         static readonly Regex rutaRiot = new Regex(@"\\(Riot Games|Riot Vanguard|League of Legends)\\", O);
 
         // Seguridad, red, controladores, escritorio remoto, maquinas virtuales, claves y accesibilidad.
         static readonly Regex empresaIntocable = new Regex(
-            @"riot games|windscribe|lagofast|gearup|radmin|famatech|logmein|hamachi|mullvad|voicemod|krisp|vb-audio|vincent burel|conexant|alps electric|cirrus logic|focusrite|behringer|elgato|nzxt|cooler master|thermaltake|lian li|signalrgb|openrgb|turtle beach|roccat|glorious|evga|zotac|palit|gainward|galax|pny tech|sapphire|argotronic|" +
+            @"riot games|windscribe|lagofast|gearup|radmin|famatech|logmein|hamachi|mullvad|voicemod|krisp|vb-audio|vincent burel|conexant|alps electric|cirrus logic|focusrite|behringer|elgato|nzxt|cooler master|thermaltake|lian li|signalrgb|openrgb|turtle beach|roccat|glorious|creative tech|\bdts\b|rivet|killer net|tobii|harman|jabra|plantronics|sennheiser|\bepos\b|evga|zotac|palit|gainward|galax|pny tech|sapphire|argotronic|" +
             @"realtek|intel|nvidia|advanced micro devices|\bamd\b|qualcomm|mediatek|synaptics|elan micro|logitech|razer|corsair|steelseries|hyperx|kingston|redragon|wacom|huion|xp-?pen|" +
             @"hewlett|\bhp\b|dell|lenovo|asus|acer|micro-star|gigabyte|samsung electronics|dolby|waves audio|nahimic|a-volute|sonic studio|" +
             @"avast|avg tech|gen digital|norton|symantec|mcafee|eset|kaspersky|bitdefender|malwarebytes|trend micro|panda security|sophos|f-secure|withsecure|webroot|avira|360 total|qihoo|comodo|crowdstrike|sentinelone|" +
@@ -35,10 +35,7 @@ namespace VigilanteLoL
             @"^(explorer|dwm|winlogon|csrss|sihost|taskhostw|ctfmon|conhost|cmd|powershell|pwsh|windowsterminal|openconsole|audiodg|fontdrvhost|runtimebroker|svchost|applicationframehost|" +
             @"fancontrol|msiafterburner|precisionx.*|firestorm.*|thunder ?master.*|xtreme ?tuner.*|velocityx.*|trixx.*|argus ?monitor.*|rtss.*|speedfan|throttlestop|hwinfo.*|core ?temp|(open|libre)hardwaremonitor|xtu.*|ryzen ?master.*|.*vpn.*|lagofast.*|gearup.*|exitlag.*|noping.*|windscribe.*|hamachi.*|voicemod.*|krisp.*|" +
             @"apoint.*|etdctrl|syntp.*|smartaudio.*|quickassist|nvda|jfw|zoomtext.*|tabtip.*|inputpersonalization|msmpeng|securityhealth.*|smartscreen|wsl.*|vmmem.*|com\.docker.*|docker.*|openvpn.*|wireguard|autohotkey.*|msedgewebview2|" +
-            @"equalizerapo.*|voicemeeter.*|ds4windows|rewasd.*|joytokey|vigilantelol.*)$", O);
-
-        // Se respetan salvo que el usuario diga lo contrario: se usan mientras se juega.
-        static readonly Regex conservar = new Regex(@"^(discord|discordptb|discordcanary|ts3client.*|teamspeak|mumble|obs64|obs32|streamlabs.*|f\.lux|flux|lghub.*)$", O);
+            @"equalizerapo.*|voicemeeter.*|ds4windows|rewasd.*|joytokey|lghub.*|vigilantelol.*|panascrewgameboost.*)$", O);
 
         // No hacen falta para jugar. Agrupados por lo que son, para explicarlo en la ventana.
         const string NUBE = "Copia en la nube", TRABAJO = "Puede tener algo sin guardar";
@@ -49,6 +46,8 @@ namespace VigilanteLoL
             new string[] { "Otro juego de fondo", @"robloxplayerbeta|robloxcrashhandler|tlauncher.*|minecraftlauncher" },
             new string[] { NUBE, @"onedrive.*|filecoauth|googledrivefs|googledrivesync|dropbox.*|icloud.*|apsdaemon|megasync|box|boxui|pcloud" },
             new string[] { "Chat", @"whatsapp.*|telegram|slack|signal|messenger|line|wechat|viber|skype.*|hxoutlook|hxtsr|hxaccounts|olk|thunderbird" },
+            new string[] { "Chat de voz", @"discord|discordptb|discordcanary|ts3client.*|teamspeak.*|mumble|guilded" },
+            new string[] { "Grabar o transmitir", @"obs64|obs32|obsstudio|streamlabs.*|xsplit.*|bandicam.*" },
             new string[] { "Llamadas", @"ms-teams|teams|msteams.*|zoom|webex.*|ciscocollabhost" },
             new string[] { "Música o video", @"spotify.*|itunes.*|applemusic|amazon music.*|deezer|tidal.*|vlc|stremio.*|netflix.*|video\.ui|microsoft\.media\.player" },
             new string[] { "Capa encima del juego", @"overwolf.*|owelectron.*|porofessor.*|blitz|op\.?gg|mobalytics.*|u\.gg|facecheck.*|itero.*|medal.*|outplayed.*|gamebar.*|xboxgamebar.*|raptr.*|plays.*|allstar.*|buff|buffclient" },
@@ -67,8 +66,8 @@ namespace VigilanteLoL
             return r;
         }
 
-        static readonly string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
-        public static readonly int miSesion = Process.GetCurrentProcess().SessionId;
+        public static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
+        public static readonly int MiSesion = Process.GetCurrentProcess().SessionId;
         static readonly int yo = Process.GetCurrentProcess().Id;
         static readonly Dictionary<string, string[]> fichas = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
@@ -104,11 +103,40 @@ namespace VigilanteLoL
             return t != "" && t != NUBE && t != TRABAJO;
         }
 
+        public static bool EmpresaIntocable(string empresa) { return empresaIntocable.IsMatch(empresa); }
+
+        static readonly Dictionary<string, bool> controladores = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Los programas que mueven ventiladores, luces o voltajes llevan su controlador (.sys) al lado.
+        /// Cerrarlos en plena partida podria dejar el ventilador parado.
+        /// </summary>
+        public static bool TraeControlador(string carpeta)
+        {
+            if (carpeta == null) return false;
+            bool r;
+            lock (controladores)
+            {
+                if (controladores.TryGetValue(carpeta, out r)) return r;
+                try { r = Directory.GetFiles(carpeta, "*.sys").Length > 0; } catch { }
+                return controladores[carpeta] = r;
+            }
+        }
+
         /// <summary>Nombres que comparten muchos programas distintos: no se puede decidir por ellos.</summary>
         static readonly Regex generico = new Regex(@"^(javaw?|pythonw?|node|update|updater|launcher|setup|install(er)?|app|main|game|client|helper|electron|nw|service|start|run|host)$", O);
 
-        /// <summary>Se propone cerrar la primera vez: desconocido, pero sin nada que haga sospechar que importa.</summary>
-        public static bool Proponer(string nombre) { return Tipo(nombre) == "" && !generico.IsMatch(nombre); }
+        /// <summary>Suelto y desconocido, pero con nombre propio: se propone cerrarlo y el usuario lo ve en la lista.</summary>
+        public static bool Proponer(string nombre) { return Tipo(nombre) != NUBE && !generico.IsMatch(nombre); }
+
+        /// <summary>Lo que se hace si el usuario no ha decidido nada.</summary>
+        public static Trato PorDefecto(Programa g, string nombre)
+        {
+            string tipo = Tipo(nombre);
+            if (tipo == NUBE || (g != null && g.Tipo == NUBE)) return Trato.Frenar;         // cerrarlo dejaria de copiar sus archivos
+            if (g != null) return g.Componente ? Trato.Frenar : Trato.Cerrar;
+            return tipo != "" ? Trato.Cerrar : Trato.Frenar;
+        }
 
         static HashSet<string> microfono = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static int microfonoHora = -99999;
@@ -156,38 +184,44 @@ namespace VigilanteLoL
                 }
         }
 
-        public static bool EsDeRiot(Proc p)
+        public static bool EsDeRiot(Proc p) { return riot.IsMatch(p.Nombre); }
+
+        /// <summary>Con que nombre se decide y se agrupa: el programa entero si se sabe cual es.</summary>
+        public static string Clave(Proc p)
         {
-            return riot.IsMatch(p.Nombre);
+            Programa g = p.Ruta == null ? null : Inventario.De(p.Ruta);
+            return g == null ? p.Nombre : g.Clave;
         }
 
         public static Trato Decidir(Proc p)
         {
-            if (p.Sesion != miSesion || p.Pid < 8 || p.Pid == yo) return Trato.Intocable;
+            if (p.Sesion != MiSesion || p.Pid < 8 || p.Pid == yo) return Trato.Intocable;
             if (riot.IsMatch(p.Nombre) || nombreIntocable.IsMatch(p.Nombre)) return Trato.Intocable;
             string ruta = p.Ruta;
-            if (ruta == null || rutaRiot.IsMatch(ruta) || ruta.StartsWith(windows, StringComparison.OrdinalIgnoreCase)) return Trato.Intocable;
+            if (ruta == null || rutaRiot.IsMatch(ruta) || ruta.StartsWith(Windows, StringComparison.OrdinalIgnoreCase)) return Trato.Intocable;
             if (ruta.IndexOf(@"\Microsoft\Windows Defender", StringComparison.OrdinalIgnoreCase) >= 0) return Trato.Intocable;
-            string tipo = Tipo(p.Nombre);
+            if (Juegos.Necesita(p.Nombre, ruta)) return Trato.Intocable;
+            Programa g = Inventario.De(ruta);
+            if (g != null && g.Sistema != null && !g.Componente) return Trato.Intocable;
             // Los conocidos no pasan por el filtro de empresa: solo importa en los que no se conocen.
-            if (tipo == "" && !conservar.IsMatch(p.Nombre))
+            if (Tipo(p.Nombre) == "" && (g == null || g.Tipo == ""))
             {
-                string[] f = Ficha(ruta);
-                if (empresaIntocable.IsMatch(f[0]) || empresaIntocable.IsMatch(p.Nombre)) return Trato.Intocable;
+                if (empresaIntocable.IsMatch(Ficha(ruta)[0]) || empresaIntocable.IsMatch(p.Nombre) || TraeControlador(Path.GetDirectoryName(ruta))) return Trato.Intocable;
             }
             if (EnLlamada(ruta) || (p.Nombre.StartsWith("steam", StringComparison.OrdinalIgnoreCase) && JuegoDeSteam())) return Trato.Conservar;
-            bool? d = Datos.Decision(p.Nombre);
-            if (d.HasValue) return d.Value ? Trato.Cerrar : Trato.Conservar;
-            if (conservar.IsMatch(p.Nombre)) return Trato.Conservar;
-            return Prescindible(p.Nombre) ? Trato.Cerrar : Trato.Frenar;
+            bool? d = g == null ? null : Datos.Decision(g.Clave);
+            if (!d.HasValue) d = Datos.Decision(p.Nombre);
+            return d.HasValue ? (d.Value ? Trato.Cerrar : Trato.Conservar) : PorDefecto(g, p.Nombre);
         }
     }
 
-    /// <summary>Un programa (todos sus procesos juntos).</summary>
+    /// <summary>Un programa abierto, con todos sus procesos juntos.</summary>
     class App
     {
+        /// <summary>Su clave en el inventario, o el nombre del proceso si va suelto.</summary>
         public string Nombre;
         public Trato Trato;
+        public Programa Programa;
         public List<Proc> Procesos = new List<Proc>();
         public long Memoria;
         public bool ConVentana;
@@ -196,9 +230,10 @@ namespace VigilanteLoL
         {
             get
             {
+                if (Programa != null) return Programa.Nombre;
                 string r = Procesos[0].Ruta;
                 string d = r == null ? "" : Reglas.Ficha(r)[1];
-                return d.Length > 2 && d.Length < 50 ? d : Nombre;
+                return d.Length > 2 && d.Length < 50 ? d : Procesos[0].Nombre;
             }
         }
 
@@ -211,19 +246,20 @@ namespace VigilanteLoL
             foreach (Proc p in foto) if (v.ContainsKey(p.Pid) && !Reglas.EsDeRiot(p)) padres[p.Padre] = p.Creado;
             foreach (Proc p in foto)
             {
+                Trato t = Reglas.Decidir(p);
+                if (t == Trato.Intocable) continue;
+                string clave = Reglas.Clave(p);
                 App a;
-                long hijo;
-                if (!d.TryGetValue(p.Nombre, out a))
+                if (!d.TryGetValue(clave, out a))
                 {
-                    Trato t = Reglas.Decidir(p);
-                    if (t == Trato.Intocable) continue;
                     a = new App();
-                    a.Nombre = p.Nombre; a.Trato = t;
-                    d[p.Nombre] = a;
+                    a.Nombre = clave; a.Trato = t; a.Programa = Inventario.De(p.Ruta);
+                    d[clave] = a;
                 }
-                else if (Reglas.Decidir(p) == Trato.Intocable) continue;    // mismo nombre, otra ruta
+                if (t < a.Trato) a.Trato = t;                       // si una parte no se puede cerrar, no se cierra ninguna
                 a.Procesos.Add(p);
                 a.Memoria += p.Memoria;
+                long hijo;
                 if (v.ContainsKey(p.Pid) || (padres.TryGetValue(p.Pid, out hijo) && p.Creado <= hijo)) a.ConVentana = true;
             }
             List<App> l = new List<App>(d.Values);

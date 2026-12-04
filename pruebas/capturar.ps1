@@ -1,4 +1,4 @@
-﻿param([string]$Salida, [string]$Pagina = '', [int]$Espera = 4)
+param([string]$Salida, [string]$Pagina = '', [int]$Espera = 4, [string]$Titulo = 'Panas crew game boost')
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices;
@@ -14,7 +14,7 @@ public class Cap { public delegate bool F(IntPtr h, IntPtr l);
 public struct R { public int a,b,c,d; }
 public static IntPtr Hijo(IntPtr p, string t) { IntPtr r=IntPtr.Zero; EnumChildWindows(p, delegate(IntPtr h, IntPtr l){ StringBuilder s=new StringBuilder(200); GetWindowText(h,s,200); if(s.ToString()==t){ r=h; return false;} return true;}, IntPtr.Zero); return r; } }
 "@
-[void][Cap]::SetProcessDPIAware(); $h = [Cap]::FindWindow([NullString]::Value, 'Vigilante LoL'); if ($h -eq [IntPtr]::Zero) { 'sin ventana'; exit 1 }
+[void][Cap]::SetProcessDPIAware(); $h = [Cap]::FindWindow([NullString]::Value, $Titulo); if ($h -eq [IntPtr]::Zero) { 'sin ventana'; exit 1 }
 if ($Pagina) { [void][Cap]::PostMessage([Cap]::Hijo($h, $Pagina), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep $Espera }
 $r = New-Object Cap+R; [void][Cap]::GetWindowRect($h, [ref]$r)
 $b = New-Object Drawing.Bitmap ($r.c - $r.a), ($r.d - $r.b); $g = [Drawing.Graphics]::FromImage($b); $dc = $g.GetHdc(); [void][Cap]::PrintWindow($h, $dc, 2); $g.ReleaseHdc($dc)

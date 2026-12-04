@@ -11,6 +11,7 @@ namespace VigilanteLoL
     /// <summary>Carpeta de datos, ajustes y registro de actividad.</summary>
     static class Datos
     {
+        public const string NOMBRE = "Panas crew game boost";
         public static readonly bool EsAdmin;
         public static readonly string Carpeta;
         static readonly object candado = new object();
@@ -25,12 +26,12 @@ namespace VigilanteLoL
         {
             using (WindowsIdentity yo = WindowsIdentity.GetCurrent())
                 EsAdmin = new WindowsPrincipal(yo).IsInRole(WindowsBuiltInRole.Administrator);
-            string otra = Environment.GetEnvironmentVariable("VIGILANTE_LOL_DATOS");
+            string otra = Environment.GetEnvironmentVariable("PANAS_DATOS");
             // Con permisos altos, los datos van donde un usuario normal no puede plantar ni cambiar nada.
-            Carpeta = EsAdmin ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Vigilante LoL\datos")
+            Carpeta = EsAdmin ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), NOMBRE + @"\datos")
                 : !string.IsNullOrEmpty(otra) ? otra
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VigilanteLoL");
-            Simular = !EsAdmin && Environment.GetEnvironmentVariable("VIGILANTE_LOL_SIMULAR") == "1";
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), NOMBRE + @"\datos");
+            Simular = !EsAdmin && Environment.GetEnvironmentVariable("PANAS_SIMULAR") == "1";
             try { Directory.CreateDirectory(Carpeta); } catch { }       // sin carpeta no se puede apuntar, y sin apuntar no se cambia nada
             try { Leer(); } catch { }
         }
@@ -75,15 +76,14 @@ namespace VigilanteLoL
                 return null;
             }
         }
-        public static void Decidir(Dictionary<string, bool> cambios)
+        /// <param name="valor">true cerrar, false conservar, null lo que diga el programa.</param>
+        public static void Decidir(string nombre, bool? valor)
         {
             lock (candado)
             {
-                foreach (KeyValuePair<string, bool> c in cambios)
-                {
-                    cerrar.Remove(c.Key); conservar.Remove(c.Key);
-                    if (c.Value) cerrar.Add(c.Key); else conservar.Add(c.Key);
-                }
+                cerrar.Remove(nombre); conservar.Remove(nombre);
+                if (valor == true) cerrar.Add(nombre);
+                if (valor == false) conservar.Add(nombre);
                 Guardar();
             }
         }

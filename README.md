@@ -1,35 +1,38 @@
-# Vigilante LoL
+<img src="recursos/logo.jpg" width="160" alt="Logo de Panas crew game boost">
 
-Programa para Windows 10 y 11 que deja el PC dedicado a League of Legends mientras juegas, vigila los FPS y te dice por qué va mal.
+# Panas crew game boost
+
+Programa para Windows 10 y 11 que dedica todo el PC al juego que elijas: cierra lo que no hace falta, le da prioridad total y te dice por qué va lento. League of Legends es el juego por defecto.
 
 ## Instalarlo
 
-1. Descarga **[VigilanteLoL.exe](https://github.com/JuanArangoPuentes/vigilante-lol/releases/latest/download/VigilanteLoL.exe)**.
-2. Ábrelo. Windows mostrará «Windows protegió su PC», porque el programa no tiene firma de pago: pulsa **Más información** y luego **Ejecutar de todas formas**.
-3. Windows pide permiso de administrador: pulsa **Sí**.
-4. Revisa la lista de programas que se cerrarán al jugar, desmarca los que quieras conservar, marca los de fondo que no uses y pulsa **Así está bien: vigila siempre**.
-5. Entra en **Diagnóstico** y pulsa **Revisar el PC**. Empieza por lo que salga en rojo.
+1. Descarga **[Instalar-PanasCrewGameBoost.exe](https://github.com/JuanArangoPuentes/vigilante-lol/releases/latest/download/Instalar-PanasCrewGameBoost.exe)** y ábrelo.
+2. Windows mostrará «Windows protegió su PC», porque el programa no tiene firma de pago: pulsa **Más información** y luego **Ejecutar de todas formas**.
+3. Da el permiso de administrador y sigue los pasos: permisos, carpeta e instalar.
+4. Revisa la lista de aplicaciones, desmarca las que quieras conservar y pulsa **Así está bien: empezar**.
 
-Desde ahí trabaja solo. Se queda junto al reloj.
+Solo funciona cuando lo abres tú: no arranca con Windows. Ábrelo antes de jugar y se queda junto al reloj.
 
 ## Qué hace
 
-- **Al abrir LoL:** cierra poco a poco lo que está de fondo.
-- **Al empezar la partida:** cierra también lo que tenga ventana y no haga falta, da prioridad a LoL, pone la energía al máximo y pausa el indexador y las descargas de Windows.
-- **Durante la partida:** lee los FPS cada 10 segundos. Si caen o la imagen se congela, busca la causa (memoria, otro programa, calor, gráfica, disco, internet), hace lo que se pueda y lo anota.
-- **Al terminar:** devuelve Windows a como estaba.
-- **Si una partida va mal:** baja los gráficos de LoL para la siguiente. Se puede desactivar o volver atrás.
+- **Panel:** FPS, procesador, gráfica y memoria, y qué aplicaciones quitó de segundo plano.
+- **Juego:** encuentra los juegos del PC (Steam, Epic, Xbox, Riot y los que conoce Windows) y tú eliges a cuál darle toda la prioridad.
+- **Aplicaciones:** separa las del sistema de las instaladas. Todas las instaladas salen marcadas para cerrarse al jugar; tú desmarcas las que quieras. La copia en la nube (OneDrive y parecidos) viene sin marcar.
+- **Estado:** busca por qué el juego va lento, arregla lo que puede y, si no basta, da un código para pedir ayuda.
+
+Al terminar de jugar devuelve Windows a como estaba.
 
 ## Qué no hace
 
-- No cierra ni frena nada de LoL, Riot ni Vanguard. Del juego solo cambia su prioridad en Windows y, con LoL cerrado, las mismas opciones que hay en sus menús. No inyecta nada, no lee su memoria ni pulsa teclas: los FPS salen de los registros que escribe el propio LoL.
-- No fuerza el cierre de un programa que tenga una ventana abierta: puede haber algo sin guardar.
-- No arregla un PC sin memoria, con disco mecánico o que se calienta. Eso lo dice el diagnóstico.
-- No envía nada por internet.
+- No cierra ni frena nada de LoL, Riot o Vanguard, ni de Windows, el antivirus o los controladores.
+- No inyecta nada en el juego, no lee su memoria ni pulsa teclas. Solo le sube la prioridad en Windows y, en LoL, cambia opciones que ya están en sus menús.
+- No fuerza el cierre de un programa con una ventana abierta: puede haber algo sin guardar. A los demás les avisa antes, como hace Windows al apagar.
+- No corta una llamada en curso.
+- No envía datos. Solo pregunta a GitHub si hay una versión nueva.
 
 ## Quitarlo
 
-**Registro > Deshacer todo y quitar del PC.** Devuelve cada cambio y borra el programa.
+En **Configuración > Aplicaciones instaladas**, como cualquier otro. Devuelve cada cambio que hizo.
 
 ## Compilarlo
 

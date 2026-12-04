@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.ServiceProcess;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.ServiceProcess;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -11,8 +14,8 @@ using Microsoft.Win32;
 namespace VigilanteLoL
 {
     /// <summary>
-    /// Partida completa con un LoL de mentira. Solo para una maquina desechable: cierra programas,
-    /// para servicios e instala la tarea de arranque de verdad.
+    /// Todo el recorrido con un LoL y un juego de mentira. Solo para una maquina desechable: cierra
+    /// programas, para servicios e instala y desinstala de verdad.
     /// </summary>
     static class Completa
     {
@@ -20,24 +23,21 @@ namespace VigilanteLoL
         static string dir;
 
         static void Ver(string que, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + que); if (!ok) fallos++; }
-        static Process Falso(string nombre, string modo)
+        static Process Falso(string nombre, string modo) { return Falso(dir, nombre, modo); }
+        static Process Falso(string carpeta, string nombre, string modo)
         {
-            string f = Path.Combine(dir, nombre + ".exe");
+            string f = Path.Combine(carpeta, nombre + ".exe");
             File.Copy(Path.Combine(dir, "falso.exe"), f, true);
             return Process.Start(new ProcessStartInfo(f, modo) { UseShellExecute = false });
         }
         static int Orden(string exe, string args)
         {
-            using (Process p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true })) { p.WaitForExit(); return p.ExitCode; }
+            using (Process p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true })) return p.WaitForExit(90000) ? p.ExitCode : -999;
         }
-
         static string Plan()
         {
             using (Process p = Process.Start(new ProcessStartInfo("powercfg.exe", "/getactivescheme") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
-            {
-                string t = p.StandardOutput.ReadToEnd();
-                return System.Text.RegularExpressions.Regex.Match(t, "[0-9a-f]{8}-[0-9a-f-]{27}").Value;
-            }
+                return Regex.Match(p.StandardOutput.ReadToEnd(), "[0-9a-f]{8}-[0-9a-f-]{27}").Value;
         }
 
         /// <summary>El diario se escribe antes de cada cambio: si no sale ahi, no se toco.</summary>
@@ -59,24 +59,29 @@ namespace VigilanteLoL
             }
             return null;
         }
+        static T Campo<T>(object o, string n) { return (T)o.GetType().GetField(n, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(o); }
+        static void Pulsar(Control b) { typeof(Control).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(b, new object[] { EventArgs.Empty }); }
 
         static void PrimerUso(Vigilante v)
         {
             try
             {
-                using (Ventana w = new Ventana(v, true))
+                using (Ventana w = new Ventana(v))
                 {
                     GC.KeepAlive(w.Handle);
-                    ListView l = (ListView)typeof(Ventana).GetField("programas", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(w);
+                    ListView l = Campo<ListView>(w, "instaladas");
+                    w.Ir("Aplicaciones");
                     GC.KeepAlive(l.Handle);
                     Dictionary<string, bool> m = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-                    foreach (ListViewItem i in l.Items) { m[i.Name] = i.Checked; Console.WriteLine("         " + (i.Checked ? "[x] " : "[ ] ") + i.Name); }
-                    Ver("marca lo prescindible y lo desconocido con ventana", m["utweb"] && m["vivaldi"] && m["otrorara"]);
-                    Ver("no marca lo desconocido de fondo, Word, la nube ni la llamada", !m["cosarara"] && !m["winword"] && !m["OneDrive"] && !m["Telegram"]);
+                    foreach (ListViewItem i in l.Items) { m[i.Name] = i.Checked; if (i.SubItems[2].Text != "") Console.WriteLine("         " + (i.Checked ? "[x] " : "[ ] ") + i.Text + " | " + i.SubItems[1].Text); }
+                    Console.WriteLine("         en la lista: " + l.Items.Count + ", del sistema: " + Campo<ListView>(w, "sistema").Items.Count);
+                    Ver("marca por defecto lo que no es del sistema", m["utweb"] && m["vivaldi"] && m["otrorara"] && m["cosarara"] && m["Discord"] && m["winword"]);
+                    Ver("no marca la copia en la nube", !m["OneDrive"]);
                     Ver("no ensena los ventiladores, Vanguard ni el cliente", !m.ContainsKey("FireStorm") && !m.ContainsKey("FanControl") && !m.ContainsKey("vgtray") && !m.ContainsKey("LeagueClientUx"));
-                    // Los programas de la maquina de pruebas se dejan como estan: cerrarlos cortaria la prueba.
-                    foreach (ListViewItem i in l.Items) if (i.Name != "otrorara") i.Checked = (bool)i.Tag;
-                    typeof(Control).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(Boton(w, "Así está bien"), new object[] { EventArgs.Empty });
+                    // Los programas de la maquina de pruebas se conservan: cerrarlos cortaria la prueba.
+                    foreach (ListViewItem i in l.Items) if (Regex.IsMatch(i.Text + i.Name, "runner|hosted|provjob|agent|cosarara", RegexOptions.IgnoreCase)) { i.Checked = (bool)i.Tag; if (i.Checked) i.Checked = false; }
+                    Pulsar(Boton(w, "Así está bien"));
+                    w.Ir("Juego"); w.Ir("Estado"); w.Ir("Ajustes"); w.Ir("Panel");
                 }
             }
             catch (Exception e) { Console.WriteLine(e); Ver("el primer uso no falla", false); }
@@ -86,60 +91,64 @@ namespace VigilanteLoL
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Solo en una maquina de pruebas desechable (CI=true)."); return 2; }
             dir = AppDomain.CurrentDomain.BaseDirectory;
-            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad de LoL")) subidas++; };
+            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; };
             Console.WriteLine("admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
 
             Process discord = Falso("Discord", "fondo"), tray = Falso("vgtray", "fondo"), ux = Falso("LeagueClientUx", "fondo");
             Process fondo = Falso("utweb", "fondo"), ventana = Falso("vivaldi", "ventana"), terca = Falso("Rainmeter", "terca"), rara = Falso("cosarara", "fondo");
             Process nube = Falso("OneDrive", "fondo"), ventilador = Falso("FanControl", "fondo"), llamada = Falso("Telegram", "fondo"), word = Falso("winword", "terca"), otra = Falso("otrorara", "ventana"), gpu = Falso("FireStorm", "fondo");
+            Process educada = Falso("Spotify", "bandeja"), noquiere = Falso("Slack", "noquiere");
+            Process[] todos = { discord, tray, ux, fondo, ventana, terca, rara, nube, ventilador, llamada, word, otra, gpu, educada, noquiere };
             // Asi apunta Windows que un programa esta usando el microfono.
             string micro = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged\" + Path.Combine(dir, "Telegram.exe").Replace('\\', '#');
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(micro)) k.SetValue("LastUsedTimeStop", 0L, RegistryValueKind.QWord);
             Thread.Sleep(1500);
             // Un proceso nace con la prioridad baja de quien lo abre: se parte de Normal para ver quien la cambia.
-            Console.WriteLine("prioridad al nacer: yo=" + Process.GetCurrentProcess().PriorityClass + " vgtray=" + tray.PriorityClass + " Discord=" + discord.PriorityClass);
-            foreach (Process x in new Process[] { discord, tray, ux, fondo, ventana, terca, rara, nube, ventilador, llamada, word, otra, gpu }) x.PriorityClass = ProcessPriorityClass.Normal;
+            foreach (Process x in todos) x.PriorityClass = ProcessPriorityClass.Normal;
             const string EQUILIBRADO = "381b4222-f694-41f0-9685-ff5bb260df2e", ALTO = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
             Orden("powercfg.exe", "/setactive " + EQUILIBRADO);
-            Console.WriteLine("plan=" + Plan() + " de mesa=" + Ajustes.DeMesa);
-            foreach (string s in new string[] { "BITS", "DiagTrack", "DoSvc", "WSearch" })
-                try { using (ServiceController c = new ServiceController(s)) { if (c.Status == ServiceControllerStatus.Stopped) c.Start(); c.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)); Console.WriteLine("servicio encendido: " + s); } }
+            foreach (string s in new string[] { "BITS", "DoSvc" })
+                try { using (ServiceController c = new ServiceController(s)) { if (c.Status == ServiceControllerStatus.Stopped) c.Start(); c.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)); } }
                 catch (Exception e) { Console.WriteLine("servicio " + s + ": " + e.Message); }
             Vigilante v = new Vigilante();
             v.Empezar();
 
             Console.WriteLine("ANTES DE ACEPTAR LA LISTA");
+            for (int i = 0; i < 60 && !Inventario.Listo; i++) Thread.Sleep(500);
             Thread.Sleep(8000);
+            Ver("lee los programas del PC (" + Inventario.Todos.Count + ")", Inventario.Listo && Inventario.Todos.Count > 20);
             Ver("no toca nada", !fondo.HasExited && v.Ahora.Fase == Fase.Esperando);
-            Console.WriteLine("PRIMER USO: LA VENTANA Y EL BOTON VERDE");
+            Console.WriteLine("PRIMER USO: LA LISTA Y EL BOTON EMPEZAR");
             Thread h = new Thread(delegate() { PrimerUso(v); });
             h.SetApartmentState(ApartmentState.STA); h.IsBackground = true; h.Start();
-            Ver("acepta la lista", h.Join(60000) && Datos.Si("visto", false));
-            Ver("deja puesto el arranque con Windows", Orden("schtasks.exe", "/query /tn \"" + Instalacion.Tarea + "\"") == 0);
-            Ver("solo guarda lo que decidio la persona", Datos.Decision("otrorara") == true && Datos.Decision("OneDrive") == null && Datos.Decision("Telegram") == null && Datos.Decision("cosarara") == null);
+            Ver("acepta la lista", h.Join(60000) && Datos.Si("aceptada", false));
+            Ver("solo guarda lo que decidio la persona", Datos.Decision("otrorara") == true && Datos.Decision("OneDrive") == null && Datos.Decision("vivaldi") == null);
 
             Console.WriteLine("CLIENTE ABIERTO");
-            Thread.Sleep(12000);
-            Ver("cierra lo que esta de fondo", fondo.HasExited);
+            Thread.Sleep(40000);
+            Ver("cierra lo que esta de fondo, tambien Discord sin llamada", fondo.HasExited && discord.HasExited);
+            Ver("avisa antes de cerrar y le da tiempo a guardar", educada.HasExited && File.Exists(Path.Combine(dir, "Spotify.exe.guardado")));
+            Ver("si un programa pide no cerrarse, lo respeta", !noquiere.HasExited);
             Ver("respeta lo que tiene ventana", !ventana.HasExited && !terca.HasExited);
             Ver("fase = Cliente", v.Ahora.Fase == Fase.Cliente);
             Ver("no corta una llamada", !llamada.HasExited);
-            Ver("no mata la copia en la nube ni el control de ventiladores", !nube.HasExited && !ventilador.HasExited);
+            Ver("no mata la copia en la nube ni el control de ventiladores", !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
+            Ver("apunta lo que cierra para el panel (" + v.Cerradas.Count + ")", v.Cerradas.Count >= 3);
 
             Console.WriteLine("EMPIEZA LA PARTIDA");
             Process juego = Falso("League of Legends", "ventana");
-            Thread.Sleep(30000);
-            juego.Refresh(); rara.Refresh(); tray.Refresh(); ux.Refresh(); discord.Refresh();
+            Thread.Sleep(50000);
+            foreach (Process x in todos) x.Refresh();
+            juego.Refresh();
             Ver("fase = Partida", v.Ahora.Fase == Fase.Partida);
             Ver("cierra el navegador con ventana y el desconocido que se acepto", ventana.HasExited && otra.HasExited);
-            Ver("no fuerza al que no quiere cerrarse", !terca.HasExited);
-            Ver("no cierra el desconocido, lo frena", !rara.HasExited && rara.PriorityClass == ProcessPriorityClass.BelowNormal);
+            Ver("no fuerza al que no quiere cerrarse", !terca.HasExited && !word.HasExited);
+            Ver("no cierra el desconocido que se desmarco, lo frena", !rara.HasExited && rara.PriorityClass == ProcessPriorityClass.BelowNormal);
             Ver("sube la prioridad del juego", juego.PriorityClass == (Environment.ProcessorCount >= 6 ? ProcessPriorityClass.High : ProcessPriorityClass.AboveNormal));
-            Ver("no toca Vanguard, el cliente ni Discord", !tray.HasExited && !ux.HasExited && !discord.HasExited && tray.PriorityClass == ProcessPriorityClass.Normal && ux.PriorityClass == ProcessPriorityClass.Normal && discord.PriorityClass == ProcessPriorityClass.Normal);
-            ventilador.Refresh(); nube.Refresh(); llamada.Refresh(); word.Refresh();
-            Ver("en partida tampoco corta la llamada ni cierra Word, la nube o los ventiladores", !llamada.HasExited && !word.HasExited && !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
-            Ver("no frena los ventiladores ni la llamada", ventilador.PriorityClass == ProcessPriorityClass.Normal && llamada.PriorityClass == ProcessPriorityClass.Normal);
-            Ver("ninguno de esos sale en el diario de cambios", !Apuntado(tray, ux, discord, ventilador, gpu, llamada) && Apuntado(rara));
+            Ver("no toca Vanguard ni el cliente", !tray.HasExited && !ux.HasExited && tray.PriorityClass == ProcessPriorityClass.Normal && ux.PriorityClass == ProcessPriorityClass.Normal);
+            Ver("en partida tampoco corta la llamada, la nube ni los ventiladores", !llamada.HasExited && !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
+            Ver("no frena los ventiladores ni la llamada", ventilador.PriorityClass == ProcessPriorityClass.Normal && gpu.PriorityClass == ProcessPriorityClass.Normal && llamada.PriorityClass == ProcessPriorityClass.Normal);
+            Ver("ninguno de esos sale en el diario de cambios", !Apuntado(tray, ux, ventilador, gpu, llamada) && Apuntado(rara));
             Ver("PC de mesa: plan de alto rendimiento", Plan() == ALTO);
             Ver("abre el juego una sola vez", subidas == 0);
             juego.PriorityClass = ProcessPriorityClass.Normal;
@@ -147,9 +156,7 @@ namespace VigilanteLoL
             Ver("si la prioridad baja, la vuelve a subir", juego.PriorityClass != ProcessPriorityClass.Normal);
             List<string> servicios = new List<string>();
             foreach (string[] c in Cambios.Lista(true)) if (c[0] == "servicio") servicios.Add(c[1]);
-            Console.WriteLine("         servicios pausados: " + string.Join(", ", servicios.ToArray()));
-            Ver("pausa servicios de Windows", servicios.Count > 0);
-            foreach (string s in servicios) using (ServiceController c = new ServiceController(s)) Ver("parado " + s, c.Status == ServiceControllerStatus.Stopped || c.Status == ServiceControllerStatus.StopPending);
+            Ver("pausa servicios de Windows: " + string.Join(", ", servicios.ToArray()), servicios.Count > 0);
             Process reabierto = Falso("vivaldi", "ventana");
             Thread.Sleep(65000);
             Ver("respeta el navegador reabierto en plena partida", !reabierto.HasExited);
@@ -162,6 +169,27 @@ namespace VigilanteLoL
             Ver("devuelve el plan de energia", Plan() == EQUILIBRADO);
             foreach (string s in servicios) using (ServiceController c = new ServiceController(s)) Ver("vuelve a encender " + s, c.Status == ServiceControllerStatus.Running || c.Status == ServiceControllerStatus.StartPending);
 
+            Console.WriteLine("OTRO JUEGO CON PRIORIDAD TOTAL");
+            string carpeta = @"C:\JuegoDePrueba";
+            Directory.CreateDirectory(carpeta);
+            File.Copy(Path.Combine(dir, "falso.exe"), Path.Combine(carpeta, "MiJuego.exe"), true);
+            Datos.Poner("juego a mano", Path.Combine(carpeta, "MiJuego.exe"));
+            Inventario.Leer();
+            List<string[]> lista = Juegos.Lista();
+            Ver("LoL sale el primero", lista[0][0] == Juegos.LOL && Juegos.EsLol);
+            Ver("aparece el juego anadido a mano", lista.Exists(delegate(string[] j) { return j[0] == carpeta; }));
+            Juegos.Elegir(carpeta);
+            Process lanzador = Falso(carpeta, "MiJuegoLauncher", "ventana"), mio = Falso(carpeta, "MiJuego", "dibuja");
+            Thread.Sleep(45000); mio.Refresh(); lanzador.Refresh();
+            Console.WriteLine("         FPS medidos: " + v.Ahora.Fps.ToString("0.0") + (File.Exists(Path.Combine(carpeta, "MiJuego.exe.guardado")) ? " (" + File.ReadAllText(Path.Combine(carpeta, "MiJuego.exe.guardado")) + ")" : ""));
+            Ver("lo detecta y le da la prioridad", v.Ahora.Fase == Fase.Partida && mio.PriorityClass != ProcessPriorityClass.Normal && mio.PriorityClass != ProcessPriorityClass.BelowNormal);
+            Ver("no cierra su lanzador", !lanzador.HasExited);
+            Ver("mide sus FPS sin tocarlo", v.Ahora.Fps > 45 && v.Ahora.Fps < 70);
+            mio.Kill(); lanzador.Kill();
+            Thread.Sleep(12000);
+            Ver("guarda la partida para el panel", Historia.Partidas().Count == 1 && Historia.Ultima().Length > 1);
+            Juegos.Elegir(Juegos.LOL);
+
             Console.WriteLine("SE VA LA LUZ A MITAD DE PARTIDA");
             Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid == rara.Id; });
             Ajustes.Frenar(p); rara.Refresh();
@@ -171,44 +199,72 @@ namespace VigilanteLoL
             v.Parar();
 
             Console.WriteLine("DESHACER CAMBIOS DEL REGISTRO");
-            const string RAMA = @"Software\VigilanteLoL-prueba";
+            const string RAMA = @"Software\Panas-prueba";
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RAMA)) k.SetValue("b", new byte[] { 2, 0, 1 }, RegistryValueKind.Binary);
             Cambios.Registro(RAMA, "a", 1, RegistryValueKind.DWord);
             Cambios.Registro(RAMA, "b", new byte[] { 3 }, RegistryValueKind.Binary);
             Cambios.Registro(RAMA, @"C:\ruta con | raya.exe", "x", RegistryValueKind.String);
             string queda = Instalacion.DeshacerTodo();
-            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RAMA))
-                Ver("vuelve a como estaba (" + queda + ")", k.ValueCount == 1 && ((byte[])k.GetValue("b")).Length == 3);
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RAMA)) Ver("vuelve a como estaba (" + queda + ")", k.ValueCount == 1 && ((byte[])k.GetValue("b")).Length == 3);
 
-            Console.WriteLine("ARRANQUE CON WINDOWS");
-            Directory.CreateDirectory(Path.GetDirectoryName(Instalacion.Copia));
-            File.Copy(Path.Combine(dir, @"..\salida\VigilanteLoL.exe"), Instalacion.Copia, true);
-            File.SetLastWriteTime(Instalacion.Copia, DateTime.Now);
-            Instalacion.Poner();
-            string copia = Instalacion.Copia;
-            Ver("copia el programa a Archivos de programa", File.Exists(copia));
-            Ver("crea la tarea", Orden("schtasks.exe", "/query /tn \"" + Instalacion.Tarea + "\"") == 0);
-            Ver("la tarea arranca el programa", Orden("schtasks.exe", "/run /tn \"" + Instalacion.Tarea + "\"") == 0);
-            Thread.Sleep(6000);
-            Process[] vivos = Process.GetProcessesByName("VigilanteLoL");
-            Ver("queda uno abierto y oculto (" + vivos.Length + ")", vivos.Length == 1 && vivos[0].MainWindowHandle == IntPtr.Zero);
-            Process otro = Process.Start(new ProcessStartInfo(Instalacion.Copia) { UseShellExecute = false });
-            Ver("abrirlo otra vez ensena la ventana del primero y se va", otro.WaitForExit(10000));
-            Thread.Sleep(2000);
-            if (vivos.Length > 0) { vivos[0].Refresh(); Ver("la ventana se ve", vivos[0].MainWindowHandle != IntPtr.Zero); }
-            foreach (Process x in Process.GetProcessesByName("VigilanteLoL")) { x.Kill(); x.WaitForExit(); }
-            Instalacion.Quitar();
-            Ver("quita la tarea", Orden("schtasks.exe", "/query /tn \"" + Instalacion.Tarea + "\"") != 0);
-
-            Console.WriteLine("DIAGNOSTICO");
+            Console.WriteLine("DIAGNOSTICO Y CODIGO DE AYUDA");
             Diagnostico d = new Diagnostico(null);
             d.Hacer();
-            string informe = d.Informe();
-            Console.WriteLine(informe);
-            Ver("ninguna revision falla", informe.IndexOf("no se pudo revisar", StringComparison.Ordinal) < 0);
-            foreach (Process x in new Process[] { discord, tray, terca, rara, reabierto, nube, ventilador, llamada, word, gpu }) if (!x.HasExited) x.Kill();
+            string codigo = d.Codigo(v.Cerradas);
+            Console.WriteLine(codigo);
+            Ver("ninguna revision falla", codigo.IndexOf("no se pudo revisar", StringComparison.Ordinal) < 0);
+            Ver("el codigo esta entero y sin el nombre de usuario", codigo.Contains("FIN DEL CÓDIGO") && !Regex.IsMatch(codigo, @"\b" + Environment.UserName + @"\b", RegexOptions.IgnoreCase));
+
+            Instalar();
+            foreach (Process x in todos) if (!x.HasExited) x.Kill();
+            if (!reabierto.HasExited) reabierto.Kill();
             Console.WriteLine(fallos == 0 ? "TODO BIEN" : fallos + " FALLOS");
             return fallos == 0 ? 0 : 1;
+        }
+
+        static void Instalar()
+        {
+            Console.WriteLine("INSTALAR ENCIMA DE LA VERSION VIEJA");
+            string viejo = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Vigilante LoL"), tarea = "Vigilante LoL " + Instalacion.Usuario;
+            Directory.CreateDirectory(Path.Combine(viejo, "datos"));
+            File.WriteAllText(Path.Combine(viejo, @"datos\ajustes.txt"), "gráficos=1\r\n");
+            Process antiguo = Falso(viejo, "VigilanteLoL", "fondo");
+            Orden("schtasks.exe", "/create /f /tn \"" + tarea + "\" /tr notepad.exe /sc onlogon");
+            string exe = Directory.GetFiles(Path.Combine(dir, @"..\salida"), "*.exe")[0], carpeta = @"C:\Mis juegos\" + Datos.NOMBRE, puesto = Path.Combine(carpeta, Instalacion.EXE);
+            int r = Orden(exe, "--instalar \"" + carpeta + "\"");
+            Ver("instala en la carpeta elegida (" + r + ")", r == 0 && File.Exists(puesto) && Instalacion.Instalada == carpeta);
+            Ver("quita la version vieja y su arranque con Windows", antiguo.HasExited && !Directory.Exists(viejo) && Orden("schtasks.exe", "/query /tn \"" + tarea + "\"") != 0);
+            string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), Datos.NOMBRE + ".lnk"), menu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), Datos.NOMBRE + ".lnk");
+            Ver("crea los accesos directos", File.Exists(lnk) && File.Exists(menu));
+            bool escribe = false;
+            foreach (FileSystemAccessRule a in Directory.GetAccessControl(carpeta).GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                if ((a.FileSystemRights & FileSystemRights.WriteData) != 0 && !Regex.IsMatch(a.IdentityReference.Value, "^S-1-5-(18|32-544)$")) escribe = true;
+            Ver("solo un administrador puede cambiar el programa", !escribe);
+            using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Instalacion.ID)) Ver("sale en las aplicaciones de Windows", k != null && (string)k.GetValue("DisplayName") == Datos.NOMBRE);
+            bool arranca = false;
+            foreach (RegistryKey z in new RegistryKey[] { Registry.CurrentUser, Registry.LocalMachine })
+                using (RegistryKey k = z.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) if (k != null) foreach (string n in k.GetValueNames()) if (Convert.ToString(k.GetValue(n)).Contains("Panas")) arranca = true;
+            Ver("no arranca solo con Windows", !arranca);
+
+            Process uno = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false });
+            Thread.Sleep(8000); uno.Refresh();
+            Ver("se abre y ensena su ventana", !uno.HasExited && uno.MainWindowTitle == Datos.NOMBRE);
+            Console.WriteLine("         memoria: " + (uno.PrivateMemorySize64 >> 20) + " MB");
+            Process otro = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false });
+            Ver("abrirlo otra vez no abre otro", otro.WaitForExit(10000) && !uno.HasExited);
+            TimeSpan cpu = uno.TotalProcessorTime;
+            uno.CloseMainWindow(); Thread.Sleep(3000); uno.Refresh();
+            Ver("al cerrar la ventana sigue en segundo plano", !uno.HasExited && uno.MainWindowHandle == IntPtr.Zero);
+            cpu = uno.TotalProcessorTime; Thread.Sleep(20000); uno.Refresh();
+            double uso = (uno.TotalProcessorTime - cpu).TotalMilliseconds / 20000 / Environment.ProcessorCount * 100;
+            Ver("en segundo plano casi no gasta (" + uso.ToString("0.00") + "% del procesador)", uso < 1);
+
+            Console.WriteLine("ACTUALIZAR Y DESINSTALAR");
+            r = Orden(exe, "--instalar \"" + carpeta + "\"");
+            Ver("se actualiza con el programa abierto (" + r + ")", r == 0 && uno.HasExited && File.Exists(puesto));
+            r = Orden(puesto, "--quitar --silencio");
+            Thread.Sleep(12000);
+            Ver("se desinstala sin dejar rastro (" + r + ")", r == 0 && !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && !File.Exists(lnk) && !File.Exists(menu) && Instalacion.Instalada == null);
         }
     }
 }

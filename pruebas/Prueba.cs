@@ -14,9 +14,25 @@ namespace VigilanteLoL
             if (modo == "reglas")
             {
                 DateTime t = DateTime.UtcNow;
+                Inventario.Leer();
                 List<Proc> f = Foto.Tomar();
                 Console.WriteLine(f.Count + " procesos en " + (DateTime.UtcNow - t).TotalMilliseconds.ToString("0.0") + " ms; admin=" + Datos.EsAdmin + " datos=" + Datos.Carpeta);
                 foreach (App x in App.Lista(f)) Console.WriteLine("{0,-9} {1,-34} {2,5} MB {3} {4} | {5}", x.Trato, x.Nombre, x.Memoria >> 20, x.ConVentana ? "VENTANA" : "       ", Reglas.Tipo(x.Nombre), x.Titulo);
+            }
+            else if (modo == "inventario")
+            {
+                DateTime t = DateTime.UtcNow;
+                Inventario.Leer();
+                Console.WriteLine(Inventario.Todos.Count + " programas en " + (DateTime.UtcNow - t).TotalMilliseconds.ToString("0") + " ms");
+                foreach (Programa p in Inventario.Todos) Console.WriteLine("{0,-26} | {1,-20} | {2,-42} | {3} | {4}", p.Sistema ?? (Reglas.PorDefecto(p, "") == Trato.Cerrar ? "[x]" : "[ ]"), p.Tipo, p.Nombre, p.Empresa, p.Clave);
+            }
+            else if (modo == "juegos")
+            {
+                Inventario.Leer();
+                if (a.Length > 1) Datos.Poner("juego", a[1]);
+                foreach (string[] j in Juegos.Lista()) Console.WriteLine("{0,-28} {1,-18} {2}", j[1], j[2], j[3]);
+                Proc p = Juegos.Buscar(Foto.Tomar());
+                Console.WriteLine("elegido: " + Juegos.Nombre + " en " + Juegos.Carpeta + "; jugando: " + (p == null ? "no" : p.Nombre));
             }
             else if (modo == "historial")
             {

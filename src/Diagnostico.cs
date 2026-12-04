@@ -23,6 +23,22 @@ namespace VigilanteLoL
         public string Titulo, Detalle, Boton;
         /// <summary>Arregla el problema y devuelve que paso.</summary>
         public Func<string> Arreglo;
+        /// <summary>Se puede arreglar sin preguntar: es reversible y no quita nada que el usuario vaya a echar de menos.</summary>
+        public bool Solo;
+        /// <summary>Dice que va lento, no por que.</summary>
+        public bool Sintoma;
+        /// <summary>Que se hizo, si ya esta arreglado.</summary>
+        public string Hecho;
+
+        public string Arreglar()
+        {
+            string r;
+            if (Datos.Simular) return Hecho = "[simulado] " + Boton;
+            try { r = Arreglo(); } catch (Exception e) { r = "No se pudo: " + e.Message; }
+            if (r.StartsWith("Listo") || r.StartsWith("Gráficos de LoL")) Hecho = r;
+            Datos.Anotar(Titulo + " -> " + r);
+            return r;
+        }
     }
 
     /// <summary>Revisa el PC buscando por que LoL va mal. Solo mira; lo que cambia algo va en un boton.</summary>
@@ -35,22 +51,23 @@ namespace VigilanteLoL
         public Diagnostico(Action<string> paso) { this.paso = paso; }
 
         delegate void Prueba();
+        delegate void Ponedor(Nivel n, string titulo, string detalle, string boton, Func<string> arreglo);
 
         public void Hacer()
         {
-            List<Partida> h = Lol.Historial(20);
+            List<Partida> h = Historia.Jugadas(20);
             Intentar("Historial de partidas", delegate { Historial(h); });
             Intentar("Memoria RAM", Memoria);
             Intentar("Disco", Disco);
             Intentar("Tarjeta gráfica", delegate { Grafica(h); });
             Intentar("Procesador (6 segundos de prueba)", Procesador);
-            Intentar("Opciones de LoL", OpcionesLol);
+            if (Juegos.EsLol) Intentar("Opciones de LoL", OpcionesLol);
             Intentar("Opciones de Windows", Windows);
             Intentar("Programas que arrancan solos", Arranque);
             Intentar("Antivirus", Antivirus);
             Intentar("Errores guardados por Windows", Eventos);
-            Intentar("Conexión", Conexion);
-            Lista.Sort(delegate(Hallazgo a, Hallazgo b) { return a.Nivel != b.Nivel ? a.Nivel.CompareTo(b.Nivel) : a.Orden.CompareTo(b.Orden); });
+            if (Juegos.EsLol) Intentar("Conexión", Conexion);
+            Ordenar();
         }
 
         void Intentar(string que, Prueba p)
@@ -61,10 +78,39 @@ namespace VigilanteLoL
         }
 
         void Poner(Nivel n, string titulo, string detalle) { Poner(n, titulo, detalle, null, null); }
+        /// <summary>Como Poner, pero se arregla sin preguntar al pulsar el boton de buscar y solucionar.</summary>
+        void PonerSolo(Nivel n, string titulo, string detalle, string boton, Func<string> arreglo) { Poner(n, titulo, detalle, boton, arreglo); Lista[Lista.Count - 1].Solo = true; }
+        double media;
+
+        /// <summary>Arregla lo que se puede arreglar sin preguntar.</summary>
+        public void Solucionar()
+        {
+            foreach (Hallazgo h in Lista)
+            {
+                if (!h.Solo || h.Arreglo == null || h.Hecho != null) continue;
+                if (paso != null) paso("arreglando: " + h.Titulo);
+                string r = h.Arreglar();
+                if (h.Hecho == null) h.Detalle += " No pude hacerlo solo: " + r;
+            }
+            Ordenar();
+        }
+
+        void Ordenar()
+        {
+            Lista.Sort(delegate(Hallazgo a, Hallazgo b)
+            {
+                int x = a.Hecho != null ? 2 : (int)a.Nivel == 2 ? 3 : (int)a.Nivel, y = b.Hecho != null ? 2 : (int)b.Nivel == 2 ? 3 : (int)b.Nivel;
+                return x != y ? x.CompareTo(y) : a.Orden.CompareTo(b.Orden);
+            });
+        }
+
+        /// <summary>Problemas que siguen sin arreglar.</summary>
+        public List<Hallazgo> Pendientes { get { return Lista.FindAll(delegate(Hallazgo h) { return h.Hecho == null && h.Nivel != Nivel.Bien; }); } }
         void Poner(Nivel n, string titulo, string detalle, string boton, Func<string> arreglo)
         {
             Hallazgo h = new Hallazgo();
-            h.Nivel = n; h.Orden = Lista.Count; h.Titulo = titulo; h.Detalle = detalle; h.Boton = boton; h.Arreglo = arreglo;
+            h.Nivel = n; h.Orden = Lista.Count; h.Boton = boton; h.Arreglo = arreglo;
+            h.Titulo = titulo.Replace("LoL", Juegos.Corto); h.Detalle = detalle.Replace("LoL", Juegos.Corto);         // los textos hablan de LoL; sirven para cualquier juego
             Lista.Add(h);
         }
 
@@ -105,15 +151,17 @@ namespace VigilanteLoL
         // -------------------------------------------------------------------------------------------
         void Historial(List<Partida> h)
         {
-            if (Lol.Carpeta == null) { Poner(Nivel.Grave, "No encuentro League of Legends", "Ábrelo una vez y repite el diagnostico."); return; }
-            if (h.Count == 0) { Poner(Nivel.Aviso, "Todavía no hay partidas que medir", "Juega una partida y repite el diagnostico: dirá los FPS reales."); return; }
+            if (Juegos.Carpeta == null) { Poner(Nivel.Grave, "No encuentro League of Legends", "Ábrelo una vez y vuelve a buscar."); return; }
+            if (h.Count == 0) { Poner(Nivel.Aviso, "Todavía no hay partidas que medir", "Juega una partida y vuelve a buscar: así sabré los FPS reales."); return; }
             double fps = 0, carga = 0, arranque = 0, mejor = 0;
             foreach (Partida p in h) { fps += p.Fps; carga += p.Carga; arranque += p.Arranque; mejor = Math.Max(mejor, p.Fps); }
-            fps /= h.Count; carga /= h.Count; arranque /= h.Count;
-            string t = "Media de tus últimas " + h.Count + " partidas: " + fps.ToString("0") + " FPS. La pantalla de carga dura " + carga.ToString("0") + " s de media.";
+            fps /= h.Count; carga /= h.Count; arranque /= h.Count; media = fps;
+            string t = "Media de tus últimas " + h.Count + " partidas: " + fps.ToString("0") + " FPS." + (carga > 0 ? " La pantalla de carga dura " + carga.ToString("0") + " s de media." : "");
             ficha.AppendLine(t + " Gráfica usada: " + h[0].Grafica + ", " + h[0].Tamano + ", arranque " + arranque.ToString("0") + " s.");
-            Poner(fps < 45 ? Nivel.Grave : fps < 55 ? Nivel.Aviso : Nivel.Bien, "LoL va a " + fps.ToString("0") + " FPS de media", t);
-            if (h.Count >= 5 && mejor < 31.5 && mejor > 28)
+            Poner(fps < 45 ? Nivel.Grave : fps < 55 ? Nivel.Aviso : Nivel.Bien, "LoL va a " + fps.ToString("0") + " FPS de media", t); Lista[Lista.Count - 1].Sintoma = true;
+            string causa = Datos.Texto("ultima_causa", "");
+            if (causa != "" && fps < 60) Poner(Nivel.Aviso, "En la última partida lo que más frenó LoL fue " + causa, "Lo medí mientras jugabas. Mira si abajo hay algo relacionado.");
+            if (Juegos.EsLol && h.Count >= 5 && mejor < 31.5 && mejor > 28)
                 Poner(Nivel.Grave, "Parece que LoL está limitado a 30 FPS", "Ninguna partida pasó de 30. En partida: Esc > Video > Límite de FPS, y ponlo en 60 u 80.");
             if (carga + arranque > 45)
                 Poner(Nivel.Aviso, "La partida tarda mucho en cargar (" + (carga + arranque).ToString("0") + " s)", "Suele ser el disco o la memoria: mira lo que dicen esos apartados. Si los dos salen bien, en el cliente de LoL: engranaje > General > Iniciar reparación completa.");
@@ -128,7 +176,7 @@ namespace VigilanteLoL
             foreach (ManagementBaseObject o in Wmi(@"root\cimv2", "SELECT MemoryDevices FROM Win32_PhysicalMemoryArray")) huecos += (int)N(o, "MemoryDevices");
             ficha.AppendLine("RAM: " + total.ToString("0.0") + " GB, " + modulos + " módulos de " + huecos + ", " + hz + " MT/s (admite " + puede + "), instalados " + puestos.ToString("0") + " GB, libre " + libre.ToString("0.0") + " GB");
             puestos = Math.Max(puestos, total);                     // la gráfica integrada se queda una parte
-            if (puestos < 7.2) Poner(Nivel.Grave, "Poca memoria RAM: " + puestos.ToString("0") + " GB", "LoL y su cliente necesitan unos 4 GB para ellos solos. Con menos de 8 GB Windows usa el disco como memoria y el juego se congela. Es la mejora que más se notaría.");
+            if (puestos < 7.2) Poner(Nivel.Grave, "Poca memoria RAM: " + puestos.ToString("0") + " GB", "Windows y LoL juntos necesitan más. Con menos de 8 GB Windows usa el disco como memoria y el juego se congela. Es la mejora que más se notaría.");
             else if (modulos == 1) Poner(Nivel.Aviso, "La RAM trabaja a media velocidad", "Hay un solo módulo. Con otro igual al lado la memoria va el doble de rápida, y con gráfica integrada eso sube bastante los FPS.");
             else Poner(Nivel.Bien, "Memoria RAM suficiente: " + total.ToString("0") + " GB", modulos + " módulos, " + libre.ToString("0.0") + " GB libres ahora.");
             Nativo.MEMORIA m = Nativo.Memoria();
@@ -164,7 +212,7 @@ namespace VigilanteLoL
                 ficha.AppendLine("Disco: " + T(o, "FriendlyName") + (T(o, "MediaType") == "3" ? " (mecánico)" : T(o, "MediaType") == "4" ? " (SSD)" : ""));
                 if (N(o, "HealthStatus") == 1 || N(o, "HealthStatus") == 2) Poner(Nivel.Grave, "Windows avisa de que un disco está fallando", T(o, "FriendlyName") + ". Copia tus cosas cuanto antes: un disco así congela el PC y puede dejar de funcionar.");
             }
-            string c = Lol.Carpeta ?? Environment.SystemDirectory;
+            string c = Juegos.Carpeta ?? Environment.SystemDirectory;
             foreach (char u in new HashSet<char> { char.ToUpperInvariant(c[0]), char.ToUpperInvariant(Environment.SystemDirectory[0]) })
             {
                 DriveInfo d = new DriveInfo(u.ToString());
@@ -175,21 +223,26 @@ namespace VigilanteLoL
             bool? mecanico = EsMecanico(c[0]);
             ficha.AppendLine("LoL en " + c.Substring(0, 2) + ", lectura " + v.ToString("0") + " MB/s, mecánico=" + mecanico);
             if (mecanico == true) Poner(Nivel.Grave, "LoL está en un disco mecánico", "Lee a " + v.ToString("0") + " MB/s; un SSD lee más de 400. Es la causa número uno de que LoL tarde en abrir y la pantalla de carga no acabe. Si el PC tiene un SSD, instala LoL allí; si no, es lo primero que conviene comprar.");
-            else if (v > 0 && v < 90) Poner(Nivel.Aviso, "El disco de LoL lee lento (" + v.ToString("0") + " MB/s)", "Puede estar ocupado ahora mismo, muy lleno o gastado. Repite el diagnostico tras reiniciar.");
+            else if (v > 0 && v < 90) Poner(Nivel.Aviso, "El disco de LoL lee lento (" + v.ToString("0") + " MB/s)", "Puede estar ocupado ahora mismo, muy lleno o gastado. Vuelve a buscar después de reiniciar.");
             else if (v > 0) Poner(Nivel.Bien, "El disco de LoL es rápido", v.ToString("0") + " MB/s leyendo archivos del juego.");
         }
 
         /// <summary>Lee trozos salteados del archivo mas grande de LoL sin pasar por la cache de Windows.</summary>
         static double Velocidad()
         {
-            string c = Lol.Carpeta;
+            string c = Juegos.Carpeta;
             if (c == null) return 0;
             FileInfo g = null;
-            foreach (string f in Directory.GetFiles(Path.Combine(c, @"Game\DATA\FINAL"), "*.wad.client", SearchOption.AllDirectories))
+            int vistos = 0;
+            try
             {
-                FileInfo i = new FileInfo(f);
-                if (g == null || i.Length > g.Length) g = i;
+                foreach (FileInfo i in new DirectoryInfo(Juegos.EsLol ? Path.Combine(c, @"Game\DATA\FINAL") : c).EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    if (g == null || i.Length > g.Length) g = i;
+                    if (++vistos > 5000) break;
+                }
             }
+            catch (UnauthorizedAccessException) { }
             const int BLOQUE = 1 << 20;
             if (g == null || g.Length < 64L * BLOQUE) return 0;
             IntPtr b = Nativo.VirtualAlloc(IntPtr.Zero, (UIntPtr)BLOQUE, 0x3000, 4);
@@ -220,7 +273,7 @@ namespace VigilanteLoL
         void Grafica(List<Partida> h)
         {
             string buena = null, pantallaEn = null;
-            bool buenaConPantalla = false;
+            bool buenaConPantalla = false, tambienIntegrada = false;
             foreach (ManagementBaseObject o in Wmi(@"root\cimv2", "SELECT Name, DriverDate, DriverVersion, PNPDeviceID, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate FROM Win32_VideoController"))
             {
                 string n = T(o, "Name");
@@ -231,6 +284,7 @@ namespace VigilanteLoL
                     Poner(Nivel.Grave, "Falta el controlador de la tarjeta gráfica", "Windows usa uno de emergencia y todo lo dibuja el procesador: LoL así no puede ir bien. Entra en Windows Update > Opciones avanzadas > Actualizaciones opcionales e instala el de video.", "Abrir Windows Update", Abrir("ms-settings:windowsupdate-optionalupdates"));
                 if (!T(o, "PNPDeviceID").StartsWith("PCI", StringComparison.OrdinalIgnoreCase)) continue;
                 bool pantalla = N(o, "CurrentHorizontalResolution") > 0;
+                tambienIntegrada |= integrada.IsMatch(n) && !dedicada.IsMatch(n);
                 if (dedicada.IsMatch(n)) { buena = n; buenaConPantalla |= pantalla; }
                 else if (pantalla) pantallaEn = n;
                 if (f > DateTime.MinValue && (DateTime.Now - f).TotalDays > 540)
@@ -243,17 +297,19 @@ namespace VigilanteLoL
             if (Ajustes.DeMesa && buena != null && !buenaConPantalla && pantallaEn != null)
                 Poner(Nivel.Grave, "El cable de la pantalla está en el sitio equivocado", "Está conectado a la placa, así que la imagen sale de " + pantallaEn + " y tu " + buena + " no se usa. Con el PC apagado, pasa el cable a los conectores de la tarjeta gráfica: los que están más abajo, en horizontal. Es gratis y puede multiplicar los FPS.");
             string usada = h.Count > 0 ? h[0].Grafica : "";
+            if (!Juegos.EsLol && buena != null && tambienIntegrada && Juegos.Exe != null && !Convert.ToString(Registry.GetValue(@"HKEY_CURRENT_USER\" + GRAFICA, Juegos.Exe, "")).Contains("GpuPreference=2"))
+                PonerSolo(Nivel.Aviso, "Windows puede estar usando la gráfica floja para LoL", "El PC tiene dos gráficas. Con esto se le dice que use siempre " + buena + ".", "Usar la potente", UsarPotente);
             if (buena != null && usada != "" && integrada.IsMatch(usada) && !dedicada.IsMatch(usada))
-                Poner(Nivel.Grave, "LoL está usando la gráfica floja", "El PC tiene " + buena + " pero LoL corre con " + usada + ". Con el boton se le dice a Windows que use la potente. Si es un PC de mesa, revisa también que el cable de la pantalla este en la tarjeta y no en la placa.", "Usar la potente", UsarPotente);
+                PonerSolo(Nivel.Grave, "LoL está usando la gráfica floja", "El PC tiene " + buena + " pero LoL corre con " + usada + ". Con el boton se le dice a Windows que use la potente. Si es un PC de mesa, revisa también que el cable de la pantalla este en la tarjeta y no en la placa.", "Usar la potente", UsarPotente);
             else if (usada != "" && integrada.IsMatch(usada) && buena == null)
-                Poner(Nivel.Aviso, "LoL usa la gráfica integrada del procesador", usada + " es justa para LoL: aquí lo que más FPS da es bajar los gráficos del juego." + (Ajustes.DeMesa ? " Al ser un PC de mesa, también se le puede poner una tarjeta gráfica." : ""), Config.Nivel == 0 ? "Gráficos en modo rápido" : null, delegate { return Config.Graficos(1); });
+                (media > 0 && media < 50 && Config.Nivel == 0 && Datos.Si("bajar", true) ? PonerSolo : (Ponedor)Poner)(Nivel.Aviso, "LoL usa la gráfica integrada del procesador", usada + " es justa para LoL: aquí lo que más FPS da es bajar los gráficos del juego." + (Ajustes.DeMesa ? " Al ser un PC de mesa, también se le puede poner una tarjeta gráfica." : ""), Config.Nivel == 0 ? "Gráficos en modo rápido" : null, delegate { return Config.Graficos(1); });
         }
 
+        const string GRAFICA = @"Software\Microsoft\DirectX\UserGpuPreferences";
         static string UsarPotente()
         {
-            string c = Lol.Carpeta;
-            if (c == null) return "No encuentro LoL.";
-            Cambios.Registro(@"Software\Microsoft\DirectX\UserGpuPreferences", Path.Combine(c, @"Game\League of Legends.exe"), "GpuPreference=2;", RegistryValueKind.String);
+            if (Juegos.Exe == null) return "No encuentro el juego.";
+            Cambios.Registro(GRAFICA, Juegos.Exe, "GpuPreference=2;", RegistryValueKind.String);
             return "Listo. Se nota en la próxima partida.";
         }
 
@@ -304,9 +360,9 @@ namespace VigilanteLoL
         void OpcionesLol()
         {
             if (Config.Cliente("closeLeagueClientDuringGame") == false)
-                Poner(Nivel.Aviso, "El cliente de LoL sigue abierto mientras juegas", "Es una ventana pesada que se queda gastando memoria y procesador detrás de la partida. LoL trae una opción para cerrarla al jugar y volver a abrirla al terminar.", "Cerrarlo al jugar", delegate { return Config.PonerCliente("closeLeagueClientDuringGame", true); });
+                PonerSolo(Nivel.Aviso, "El cliente de LoL sigue abierto mientras juegas", "Es una ventana pesada que se queda gastando memoria y procesador detrás de la partida. LoL trae una opción para cerrarla al jugar y volver a abrirla al terminar.", "Cerrarlo al jugar", delegate { return Config.PonerCliente("closeLeagueClientDuringGame", true); });
             if (Config.Cliente("potatoModeEnabled") == false)
-                Poner(Nivel.Aviso, "El cliente de LoL no está en modo de bajos recursos", "Quita animaciones del cliente, que abre antes y pesa menos. No cambia nada en la partida.", "Activarlo", delegate { return Config.PonerCliente("potatoModeEnabled", true); });
+                PonerSolo(Nivel.Aviso, "El cliente de LoL no está en modo de bajos recursos", "Quita animaciones del cliente, que abre antes y pesa menos. No cambia nada en la partida.", "Activarlo", delegate { return Config.PonerCliente("potatoModeEnabled", true); });
             string vs = Config.Leer("WaitForVerticalSync"), modo = Config.Leer("WindowMode");
             ficha.AppendLine("LoL: " + Config.Leer("Width") + "x" + Config.Leer("Height") + ", ventana " + modo + ", vsync " + vs + ", sombras " + Config.Leer("ShadowQuality") + ", efectos " + Config.Leer("EffectsQuality") + ", entorno " + Config.Leer("EnvironmentQuality") + ", tope " + Config.Leer("FrameCapType"));
             if (vs == "1") Poner(Nivel.Aviso, "LoL tiene puesta la sincronización vertical", "Con un PC justo baja los FPS de golpe a la mitad. El modo rápido de gráficos la quita.", "Gráficos en modo rápido", delegate { return Config.Graficos(Math.Max(1, Config.Nivel)); });
@@ -320,15 +376,15 @@ namespace VigilanteLoL
             using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired"))
                 if (k != null) Poner(Nivel.Aviso, "Windows espera un reinicio para terminar de actualizarse", "Mientras tanto puede trabajar por detrás y frenar el juego. Reinicia antes de jugar.");
             int graba = Dword(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "HistoricalCaptureEnabled", 0), modo = Dword(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1);
-            if (graba == 1) Poner(Nivel.Aviso, "Windows graba tus partidas sin que lo veas", "La grabación en segundo plano de la barra de juegos gasta gráfica todo el tiempo.", "Apagar grabación", delegate
+            if (graba == 1) PonerSolo(Nivel.Aviso, "Windows graba tus partidas sin que lo veas", "La grabación en segundo plano de la barra de juegos gasta gráfica todo el tiempo.", "Apagar grabación", delegate
             {
                 Cambios.Registro(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "HistoricalCaptureEnabled", 0, RegistryValueKind.DWord);
-                return "Grabación apagada.";
+                return "Listo. Grabación apagada.";
             });
-            if (modo == 0) Poner(Nivel.Aviso, "El modo de juego de Windows está apagado", "Evita que las actualizaciones molesten mientras juegas.", "Encenderlo", delegate
+            if (modo == 0) PonerSolo(Nivel.Aviso, "El modo de juego de Windows está apagado", "Evita que las actualizaciones molesten mientras juegas.", "Encenderlo", delegate
             {
                 Cambios.Registro(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, RegistryValueKind.DWord);
-                return "Modo de juego encendido.";
+                return "Listo. Modo de juego encendido.";
             });
         }
 
@@ -395,13 +451,13 @@ namespace VigilanteLoL
         void Eventos()
         {
             int calor = Contar("System", "Provider[@Name='Microsoft-Windows-Kernel-Processor-Power'] and EventID=37"), video = Contar("System", "Provider[@Name='Display'] and EventID=4101"),
-                hardware = Contar("System", "Provider[@Name='Microsoft-Windows-WHEA-Logger'] and (Level=1 or Level=2)"), disco = Contar("System", "Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=153)", NumeroDisco(Environment.SystemDirectory[0]), NumeroDisco((Lol.Carpeta ?? Environment.SystemDirectory)[0])),
+                hardware = Contar("System", "Provider[@Name='Microsoft-Windows-WHEA-Logger'] and (Level=1 or Level=2)"), disco = Contar("System", "Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=153)", NumeroDisco(Environment.SystemDirectory[0]), NumeroDisco((Juegos.Carpeta ?? Environment.SystemDirectory)[0])),
                 memoria = Contar("System", "Provider[@Name='Microsoft-Windows-Resource-Exhaustion-Detector'] and EventID=2004");
             ficha.AppendLine("Últimos 14 días: procesador frenado " + calor + ", video reiniciado " + video + ", errores de hardware " + hardware + ", de disco " + disco + ", memoria agotada " + memoria);
             if (video > 0) Poner(Nivel.Grave, "El controlador de video se colgó " + video + " veces en 2 semanas", "Eso se ve como pantalla congelada unos segundos. Reinstala el controlador desde la página del fabricante y vigila el calor.");
             if (disco > 3) Poner(Nivel.Grave, "El disco dio " + disco + " errores en 2 semanas", "Puede estar fallando o tener mal el cable. Copia tus cosas y revíselo alguien.");
             if (hardware > 0) Poner(Nivel.Grave, "Windows anotó " + hardware + " errores graves de hardware", "Suelen venir de RAM, calor o subir de velocidad el procesador. Si tienes overclock, quitalo.");
-            if (memoria > 0) Poner(Nivel.Grave, "El PC se quedó sin memoria " + memoria + " veces en 2 semanas", "Cierra programas antes de jugar (el vigilante ya lo hace) y piensa en ponerle más RAM.");
+            if (memoria > 0) Poner(Nivel.Grave, "El PC se quedó sin memoria " + memoria + " veces en 2 semanas", "Cierro programas antes de jugar, pero piensa en ponerle más RAM.");
             if (calor > 0 && velocidad < 85) Poner(Nivel.Aviso, "El equipo frenó el procesador " + calor + " veces en 2 semanas", "Casi siempre es calor. " + Calor);
         }
 
@@ -425,12 +481,51 @@ namespace VigilanteLoL
             }
         }
 
-        /// <summary>Informe para mandar a quien vaya a ayudar. Sin nombre de usuario, de PC ni de jugador.</summary>
-        public string Informe()
+        /// <summary>
+        /// Todo lo que hace falta para entender el problema a distancia, en un texto que se pega en un chat.
+        /// Sin nombre de usuario, de PC ni de jugador.
+        /// </summary>
+        public string Codigo(List<KeyValuePair<string, long>> cerradas)
         {
-            StringBuilder s = new StringBuilder("VIGILANTE LOL - DIAGNOSTICO " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\r\n\r\n");
-            foreach (Hallazgo h in Lista) s.AppendLine((h.Nivel == Nivel.Grave ? "[GRAVE] " : h.Nivel == Nivel.Aviso ? "[AVISO] " : "[bien]  ") + h.Titulo + "\r\n        " + h.Detalle);
-            return s.AppendLine().AppendLine("DATOS DEL EQUIPO").Append(ficha.ToString()).ToString();
+            StringBuilder s = new StringBuilder("=== CÓDIGO DE " + Datos.NOMBRE.ToUpperInvariant() + " " + Novedades.Version + " === " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n");
+            s.Append("Para quien lo lea (persona o Claude): este informe lo hizo el programa github.com/" + Novedades.REPO + " en un PC donde " + Juegos.Nombre + " va lento. Di cuál es la causa más probable, qué tiene que hacer el dueño del PC paso a paso y, si el programa puede arreglarlo, qué cambiar en su código para la próxima versión.\n");
+            s.Append("\n## Qué encontró\n");
+            foreach (Hallazgo h in Lista) s.Append(h.Hecho != null ? "[arreglado] " : h.Nivel == Nivel.Grave ? "[GRAVE] " : h.Nivel == Nivel.Aviso ? "[AVISO] " : "[bien] ").Append(h.Titulo).Append(": ").Append(h.Hecho ?? h.Detalle).Append('\n');
+            s.Append("\n## Equipo\n").Append(ficha.ToString().Replace("\r", ""));
+            s.Append("De mesa: " + Ajustes.DeMesa + ". Administrador: " + Datos.EsAdmin + ". Gráficos puestos por el programa: nivel " + Config.Nivel + ". Prioridad buscada: " + Ajustes.PrioridadBuscada + "\n");
+            s.Append("\n## Últimas partidas (fecha, FPS, s de carga, s de arranque)\n");
+            foreach (Partida p in Historia.Jugadas(8)) s.Append(p.Fecha.ToString("MM-dd HH:mm") + "  " + p.Fps.ToString("0") + "  " + p.Carga.ToString("0") + "  " + p.Arranque.ToString("0") + "\n");
+            double[] serie = Historia.Ultima();
+            if (!Juegos.EsLol && serie.Length > 2) s.Append("\n## Última partida, FPS cada 10 s\n" + string.Join(" ", Array.ConvertAll(serie, delegate(double x) { return x.ToString("0"); })) + "\n");
+            List<Muestra> m = Juegos.EsLol ? Lol.UltimaPartida() : new List<Muestra>();
+            if (m.Count > 2)
+            {
+                s.Append("\n## Última partida, cada 30 s (FPS/pausa en ms/ping)\n");
+                for (int i = 0; i < m.Count; i += 3)
+                {
+                    double fps = 9999, pausa = 0, ping = 0;                     // lo peor de cada tres muestras
+                    for (int j = i; j < m.Count && j < i + 3; j++) { fps = Math.Min(fps, m[j].Fps); pausa = Math.Max(pausa, m[j].Pausa); ping = Math.Max(ping, m[j].Ping); }
+                    s.Append(fps.ToString("0") + "/" + pausa.ToString("0") + "/" + ping.ToString("0") + " ");
+                }
+                s.Append('\n');
+            }
+            s.Append("\n## Cerró para jugar\n");
+            foreach (KeyValuePair<string, long> c in cerradas) s.Append(c.Key + " (" + (c.Value >> 20) + " MB), ");
+            s.Append("\n\n## Abierto ahora\n");
+            int n = 0;
+            foreach (App a in App.Lista(Foto.Tomar())) if (n++ < 25) s.Append(a.Titulo + " (" + a.Trato + ", " + (a.Memoria >> 20) + " MB" + (a.ConVentana ? ", con ventana" : "") + "), ");
+            s.Append("\n\n## Lo último que anotó\n");
+            try
+            {
+                string[] l = File.ReadAllLines(Datos.RutaRegistro, Encoding.UTF8);
+                for (int i = Math.Max(0, l.Length - 60); i < l.Length; i++) s.Append(l[i]).Append('\n');
+            }
+            catch (IOException) { }
+            s.Append("=== FIN DEL CÓDIGO ===");
+            string t = s.ToString();
+            foreach (string privado in new string[] { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName, Environment.MachineName })
+                if (privado.Length > 2) t = Regex.Replace(t, @"(?<!\w)" + Regex.Escape(privado) + @"(?!\w)", "<usuario>", RegexOptions.IgnoreCase);
+            return t;
         }
     }
 }
