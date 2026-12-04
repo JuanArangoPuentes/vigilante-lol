@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace VigilanteLoL
+{
+    /// <summary>Una partida ya jugada, segun los registros que escribe el propio LoL.</summary>
+    class Partida
+    {
+        public DateTime Fecha;
+        public double Fps, Carga, Arranque;     // media de FPS, segundos de pantalla de carga, segundos hasta empezar a cargar
+        public string Grafica = "", Tamano = "";
+        public string Red = "";
+    }
+
+    /// <summary>
+    /// Todo lo que se sabe de LoL sale de archivos de texto que el juego deja en su carpeta. No se
+    /// abre, ni se lee, ni se modifica el proceso del juego ni el de Vanguard.
+    /// </summary>
+    static class Lol
+    {
+        public const string JUEGO = "League of Legends";
+        static string carpeta;
+
+        public static string Carpeta
+        {
+            get
+            {
+                if (carpeta != null && Directory.Exists(carpeta)) return carpeta;
+                foreach (string c in Candidatas())
+                {
+                    try { if (Directory.Exists(Path.Combine(c, "Game"))) return carpeta = Path.GetFullPath(c); }
+                    catch { }
+                }
+                return null;
+            }
+        }
+
+        static IEnumerable<string> Candidatas()
+        {
+            string meta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Riot Games\Metadata");
+            List<string> l = new List<string>();
+            try
+            {
+                foreach (string d in Directory.GetDirectories(meta, "league_of_legends.*"))
+                    foreach (string f in Directory.GetFiles(d, "*.product_settings.yaml"))
+                    {
+                        Match m = Regex.Match(File.ReadAllText(f), "product_install_full_path:\\s*\"?([^\"\\r\\n]+)");
+                        if (m.Success) l.Add(m.Groups[1].Value.Trim().Replace('/', '\\'));
+                    }
+            }
+            catch { }
+            foreach (string u in new string[] { "C", "D", "E", "F", "G" }) l.Add(u + @":\Riot Games\League of Legends");
+            return l;
+        }
+
+        public static string[] CarpetasPartidas()
+        {
+            string c = Carpeta;
+            if (c == null) return new string[0];
+            string g = Path.Combine(c, @"Logs\GameLogs");
+            if (!Directory.Exists(g)) return new string[0];
+            string[] d = Directory.GetDirectories(g);
+            Array.Sort(d, StringComparer.OrdinalIgnoreCase);        // el nombre es la fecha
+            Array.Reverse(d);
+            return d;
+        }
+
+        /// <summary>Lee un archivo aunque el juego lo tenga abierto escribiendo.</summary>
+        public static string LeerAbierto(string f, int maximo)
+        {
+            using (FileStream s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                byte[] b = new byte[(int)Math.Min(s.Length, maximo)];
+                int n = 0, k;
+                while (n < b.Length && (k = s.Read(b, n, b.Length - n)) > 0) n += k;
+                return Encoding.UTF8.GetString(b, 0, n);
+            }
+        }
+
+        public static double Num(string t)
+        {
+            double d;
+            return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : 0;
+        }
+
+        static double Segundo(string texto, string marca)
+        {
+            Match m = Regex.Match(texto, @"^(\d+\.\d+)\|[^\r\n]*" + Regex.Escape(marca), RegexOptions.Multiline);
+            return m.Success ? Num(m.Groups[1].Value) : 0;
+        }
+
+        /// <summary>Ultimas partidas. Solo se sacan numeros tecnicos: los registros llevan nombres de jugadores.</summary>
+        public static List<Partida> Historial(int cuantas)
+        {
+            List<Partida> l = new List<Partida>();
+            foreach (string d in CarpetasPartidas())
+            {
+                if (l.Count >= cuantas) break;
+                try
+                {
+                    string[] f = Directory.GetFiles(d, "*_r3dlog.txt");
+                    if (f.Length == 0) continue;
+                    string t = LeerAbierto(f[0], 8 << 20);
+                    Match fps = Regex.Match(t, @"Average FPS:\s*([\d.]+)");
+                    if (!fps.Success) continue;
+                    Partida p = new Partida();
+                    p.Fecha = File.GetCreationTime(f[0]);
+                    p.Fps = Num(fps.Groups[1].Value);
+                    double a = Segundo(t, "Loading Started"), b = Segundo(t, "Loading Ended");
+                    p.Arranque = a;
+                    if (b > a) p.Carga = b - a;
+                    Match m = Regex.Match(t, @"Detected Adapter '([^'\r\n]+)'");
+                    if (m.Success) p.Grafica = m.Groups[1].Value;
+                    m = Regex.Match(t, @"InitDevice\(XRes = (\d+), YRes = (\d+)");
+                    if (m.Success) p.Tamano = m.Groups[1].Value + "x" + m.Groups[2].Value;
+                    if (p.Fps > 0) l.Add(p);
+                }
+                catch { }
+            }
+            return l;
+        }
+    }
+
+    /// <summary>Muestra de rendimiento que LoL escribe cada 10 segundos de partida.</summary>
+    class Muestra
+    {
+        public double Fps, Pausa, Tiempo, Ping, Variacion;      // Pausa: lo maximo que pudo durar congelada la imagen, en ms
+        public int Perdidos;
+        public string Adaptador = "";
+    }
+
+    class LectorPartida
+    {
+        string archivo;
+        long leido;
+        string resto = "";
+        string[] columnas;
+        readonly DateTime desde;
+
+        /// <param name="inicio">Cuando arranco el juego: no se leen partidas anteriores.</param>
+        public LectorPartida(DateTime inicio) { desde = inicio.AddSeconds(-30); }
+
+        /// <summary>Todas las muestras de una partida ya guardada.</summary>
+        public static List<Muestra> Todas(string csv)
+        {
+            LectorPartida l = new LectorPartida(DateTime.MinValue.AddDays(1));
+            l.archivo = csv;
+            return l.Nuevas();
+        }
+
+        /// <summary>Muestras nuevas desde la ultima vez. Vacio si todavia no hay.</summary>
+        public List<Muestra> Nuevas()
+        {
+            List<Muestra> l = new List<Muestra>();
+            try
+            {
+                if (archivo == null)
+                {
+                    foreach (string d in Lol.CarpetasPartidas())
+                    {
+                        if (Directory.GetCreationTime(d) < desde) break;
+                        string[] f = Directory.GetFiles(d, "*_netstats.csv");
+                        if (f.Length > 0) { archivo = f[0]; break; }
+                    }
+                    if (archivo == null) return l;
+                }
+                string t;
+                using (FileStream s = new FileStream(archivo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (s.Length <= leido) return l;
+                    s.Position = leido;
+                    byte[] b = new byte[(int)Math.Min(s.Length - leido, 4 << 20)];
+                    int n = s.Read(b, 0, b.Length);
+                    leido += n;
+                    t = resto + Encoding.ASCII.GetString(b, 0, n);
+                }
+                int fin = t.LastIndexOf('\n');
+                resto = fin < 0 ? t : t.Substring(fin + 1);         // una linea a medio escribir se deja para luego
+                if (fin < 0) return l;
+                foreach (string linea in t.Substring(0, fin).Split('\n'))
+                {
+                    string[] c = linea.Trim().Split(',');
+                    if (c.Length < 5) continue;
+                    if (columnas == null) { columnas = c; continue; }
+                    double media = Lol.Num(Campo(c, "game.frametime_average"));
+                    if (media <= 0 || Lol.Num(Campo(c, "stats.duration")) > 90) continue;    // la ultima fila es el total
+                    Muestra m = new Muestra();
+                    m.Fps = 1 / media;
+                    // Si todo el desvio de los 10 s viniera de un solo cuadro, ese cuadro duraria esto.
+                    double largo = Lol.Num(Campo(c, "stats.duration"));
+                    m.Pausa = 1000 * Math.Sqrt(Math.Max(0, Lol.Num(Campo(c, "game.frametime_variance"))) * (largo > 0 ? largo : 10) / media);
+                    m.Tiempo = Lol.Num(Campo(c, "game.time"));
+                    m.Ping = Lol.Num(Campo(c, "network.rtt_average")) * 1000;
+                    m.Variacion = Lol.Num(Campo(c, "network.rtt_jitter")) * 1000;
+                    m.Perdidos = (int)Lol.Num(Campo(c, "network.packets_lost"));
+                    m.Adaptador = Campo(c, "network.adapter");
+                    l.Add(m);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return l;
+        }
+
+        string Campo(string[] fila, string nombre)
+        {
+            int i = Array.IndexOf(columnas, nombre);
+            return i >= 0 && i < fila.Length ? fila[i].Trim() : "";
+        }
+    }
+}
