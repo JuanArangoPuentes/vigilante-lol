@@ -1,9 +1,9 @@
 Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque no tiene firma de pago: **Más información > Ejecutar de todas formas**. Si ya la tienes, se actualiza y conserva tus ajustes.
 
-**Novedades de la 2.1**
+**Novedades de la 2.2: más FPS en League of Legends**
 
-- Con LoL espera a que Vanguard termine de arrancar antes de cerrar nada, y no toca el juego mientras arranca.
-- Al abrir el cliente de LoL cierra todo lo que tengas marcado, también lo que tiene ventana, para que la partida empiece con el PC limpio.
-- El instalador pide el permiso de administrador con un botón.
+- Pone los gráficos rápidos entre partidas y busca 70 FPS. Puedes volver atrás en Ajustes.
+- Activa la opción de LoL que cierra su cliente mientras juegas. Gastaba tanto procesador como el propio juego.
+- Guarda cómo iba el PC durante la partida, y el código de ayuda lo incluye.
 
 `VigilanteLoL.exe` es el mismo instalador, para quien tenga el enlace antiguo.
