@@ -192,8 +192,9 @@ namespace VigilanteLoL
                 while (Config.LolAbierto())
                     if (MessageBox.Show("Cierra LoL y su cliente para devolver también sus opciones.", Datos.NOMBRE, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry) return 1;
             }
-            string no = Instalacion.Quitar();
+            string carpeta = Instalacion.Instalada ?? Instalacion.Defecto, no = Instalacion.Quitar();
             if (!silencio) MessageBox.Show(no == "" ? "Quitado. Todo quedó como antes." : "Quitado. Esto no lo pude devolver: " + no, Datos.NOMBRE);
+            Instalacion.Borrar(carpeta);
             return 0;
         }
     }

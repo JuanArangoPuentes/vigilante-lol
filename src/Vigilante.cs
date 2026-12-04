@@ -94,6 +94,7 @@ namespace VigilanteLoL
         {
             parar.Set();
             if (hilo.IsAlive) hilo.Join(8000);
+            if (cuadros != null) { cuadros.Dispose(); cuadros = null; }
             Ajustes.Restaurar();
         }
 
@@ -117,7 +118,7 @@ namespace VigilanteLoL
             // Mientras siga vivo es el mismo juego, aunque su ventana parpadee al cargar o al cambiar de pantalla.
             Proc j = juego == null ? null : foto.Find(delegate(Proc p) { return p.Pid == juego.Pid && p.Creado == juego.Creado; });
             if (j == null) j = Juegos.Buscar(foto);
-            if (!Datos.Si("aceptada", false) || !Inventario.Listo) { Publicar(Fase.Esperando); return 2000; }     // hasta que el usuario acepte la lista no se toca nada
+            if (!Datos.Si("aceptada " + Instalacion.Usuario, false) || !Inventario.Listo) { Publicar(Fase.Esperando); return 2000; }     // hasta que el usuario acepte la lista no se toca nada
             if (j != null && (juego == null || j.Pid != juego.Pid || j.Creado != juego.Creado))
             {
                 if (juego != null) Fin();
@@ -301,6 +302,7 @@ namespace VigilanteLoL
             {
                 if (a.Trato == Trato.Frenar) Frenar(a);
                 if (a.Trato != Trato.Cerrar || dejados.Contains(a.Nombre)) continue;
+                if (juego == null && a.ConVentana && a.Programa != null && a.Programa.Tipo == Inventario.JUEGO) continue;      // se esta jugando a otra cosa
                 if (!todo && (a.ConVentana || Foto.TieneVentana(a))) continue;            // lo abrio a proposito: se respeta
                 cola.Enqueue(a);
             }

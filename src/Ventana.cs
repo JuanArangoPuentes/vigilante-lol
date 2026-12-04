@@ -24,7 +24,7 @@ namespace VigilanteLoL
         public Ventana(Vigilante v)
         {
             vigilante = v;
-            primera = !Datos.Si("aceptada", false);
+            primera = !Datos.Si("aceptada " + Instalacion.Usuario, false);
             using (Graphics g = CreateGraphics()) Tema.Escala = g.DpiX / 96f;
             AutoScaleMode = AutoScaleMode.None;
             Text = Datos.NOMBRE; BackColor = Tema.Fondo; ForeColor = Tema.Texto; Font = Tema.F(9.5f);
@@ -350,13 +350,13 @@ namespace VigilanteLoL
             t.Controls.Add(p);
             verInstaladas.Click += delegate { sistema.Visible = false; instaladas.Visible = todas.Enabled = ninguna.Enabled = true; verInstaladas.BackColor = Tema.Boton; verSistema.BackColor = Tema.Panel; };
             verSistema.Click += delegate { instaladas.Visible = todas.Enabled = ninguna.Enabled = false; sistema.Visible = true; verSistema.BackColor = Tema.Boton; verInstaladas.BackColor = Tema.Panel; };
-            instaladas.ItemChecked += delegate(object o, ItemCheckedEventArgs e) { if (!cargando) Guardar(e.Item); };
+            instaladas.ItemChecked += delegate(object o, ItemCheckedEventArgs e) { if (!cargando) Anota(e.Item); };
             empezar = Tema.Boton1("Así está bien: empezar", true); empezar.Visible = primera;
             empezar.Click += delegate
             {
                 foreach (ListViewItem i in instaladas.Items) Guardar(i);
                 primera = false; empezar.Visible = false;
-                Datos.Poner("aceptada", true);
+                Datos.Poner("aceptada " + Instalacion.Usuario, true);
                 Ir("Panel");
             };
             t.Controls.Add(Fila(empezar));
@@ -370,10 +370,12 @@ namespace VigilanteLoL
             bool? antes = Datos.Decision(i.Name), ahora = i.Checked == (bool)i.Tag ? (bool?)null : i.Checked;
             if (antes != ahora) Datos.Decidir(i.Name, ahora);
         }
+        /// <summary>Antes de empezar, un no se guarda siempre: si no, la lista lo volveria a marcar al rellenarse.</summary>
+        void Anota(ListViewItem i) { if (primera && !i.Checked) Datos.Decidir(i.Name, false); else Guardar(i); }
         void Marcar(bool si)
         {
             cargando = true;
-            foreach (ListViewItem i in instaladas.Items) { i.Checked = si; Guardar(i); }
+            foreach (ListViewItem i in instaladas.Items) { i.Checked = si; Anota(i); }
             cargando = false;
         }
 

@@ -119,7 +119,7 @@ namespace VigilanteLoL
 
         // De que tienda depende cada juego mientras se juega: cerrarla podria echarte de la partida.
         static readonly string[][] tiendas = new string[][] {
-            new string[] { @"\\steamapps\\", "^steam" }, new string[] { @"\\Ubisoft", "^(upc|ubisoft|uplay)" }, new string[] { @"\\(EA Games|Origin Games)\\", "^(ea[a-z]|origin)" },
+            new string[] { @"\\steamapps\\", "^(steam|upc|ubisoft|uplay|ea[a-z]|origin)" }, new string[] { @"\\Ubisoft", "^(upc|ubisoft|uplay)" }, new string[] { @"\\(EA Games|Origin Games)\\", "^(ea[a-z]|origin)" },
             new string[] { @"\\(XboxGames|WindowsApps)\\", "^(xbox|gaming)" }, new string[] { "Rockstar|Grand Theft|Red Dead", "rockstar|socialclub|^launcher$" },
             new string[] { @"Battle\.net|Blizzard|Overwatch|Diablo|Warcraft|Hearthstone|StarCraft|Call of Duty", @"^battle\.net|^agent$" }, new string[] { @"\\GOG", "galaxy" } };
 
@@ -131,7 +131,7 @@ namespace VigilanteLoL
             if (c == null) return false;
             if (Dentro(ruta, c)) return true;
             Programa p = Elegido;
-            if (p != null && p.Empresa == "Epic Games" && Regex.IsMatch(nombre, "^(epic|eos)", O)) return true;
+            if (p != null && p.Empresa == "Epic Games" && Regex.IsMatch(nombre, "^(epic|eos|upc|ubisoft|uplay|ea[a-z]|origin|rockstar|socialclub)", O)) return true;
             foreach (string[] t in tiendas) if (Regex.IsMatch(c + "\\", t[0], O) && Regex.IsMatch(nombre, t[1], O)) return true;
             return false;
         }

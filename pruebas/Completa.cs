@@ -121,7 +121,7 @@ namespace VigilanteLoL
             Console.WriteLine("PRIMER USO: LA LISTA Y EL BOTON EMPEZAR");
             Thread h = new Thread(delegate() { PrimerUso(v); });
             h.SetApartmentState(ApartmentState.STA); h.IsBackground = true; h.Start();
-            Ver("acepta la lista", h.Join(60000) && Datos.Si("aceptada", false));
+            Ver("acepta la lista", h.Join(60000) && Datos.Si("aceptada " + Instalacion.Usuario, false));
             Ver("solo guarda lo que decidio la persona", Datos.Decision("otrorara") == true && Datos.Decision("OneDrive") == null && Datos.Decision("vivaldi") == null);
 
             Console.WriteLine("CLIENTE ABIERTO");
@@ -253,7 +253,7 @@ namespace VigilanteLoL
             Process otro = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false });
             Ver("abrirlo otra vez no abre otro", otro.WaitForExit(10000) && !uno.HasExited);
             TimeSpan cpu = uno.TotalProcessorTime;
-            uno.CloseMainWindow(); Thread.Sleep(3000); uno.Refresh();
+            Nativo.PostMessage(uno.MainWindowHandle, 0x112, new IntPtr(0xF060), IntPtr.Zero); Thread.Sleep(3000); uno.Refresh();
             Ver("al cerrar la ventana sigue en segundo plano", !uno.HasExited && uno.MainWindowHandle == IntPtr.Zero);
             cpu = uno.TotalProcessorTime; Thread.Sleep(20000); uno.Refresh();
             double uso = (uno.TotalProcessorTime - cpu).TotalMilliseconds / 20000 / Environment.ProcessorCount * 100;

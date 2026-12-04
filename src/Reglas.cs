@@ -29,10 +29,10 @@ namespace VigilanteLoL
             @"realtek|intel|nvidia|advanced micro devices|\bamd\b|qualcomm|mediatek|synaptics|elan micro|logitech|razer|corsair|steelseries|hyperx|kingston|redragon|wacom|huion|xp-?pen|" +
             @"hewlett|\bhp\b|dell|lenovo|asus|acer|micro-star|gigabyte|samsung electronics|dolby|waves audio|nahimic|a-volute|sonic studio|" +
             @"avast|avg tech|gen digital|norton|symantec|mcafee|eset|kaspersky|bitdefender|malwarebytes|trend micro|panda security|sophos|f-secure|withsecure|webroot|avira|360 total|qihoo|comodo|crowdstrike|sentinelone|" +
-            @"nordvpn|nord ?sec|expressvpn|surfshark|proton|cloudflare|openvpn|wireguard|tailscale|zerotier|exitlag|noping|wtfast|fortinet|cisco|" +
+            @"cyberghost|private internet access|^pia-|pango|anchorfree|^hsscp|tunnelbear|psiphon|ipvanish|hide\.me|mudfish|speedify|connectify|june fabrics|pdanet|nordvpn|nord ?sec|expressvpn|surfshark|proton|cloudflare|openvpn|wireguard|tailscale|zerotier|exitlag|noping|wtfast|fortinet|cisco|" +
             @"teamviewer|anydesk|rustdesk|parsec|vmware|docker|virtualbox|1password|agilebits|bitwarden|lastpass|keepass|dashlane|nvaccess|freedom scientific", O);
         static readonly Regex nombreIntocable = new Regex(
-            @"^(explorer|dwm|winlogon|csrss|sihost|taskhostw|ctfmon|conhost|cmd|powershell|pwsh|windowsterminal|openconsole|audiodg|fontdrvhost|runtimebroker|svchost|applicationframehost|" +
+            @"^(mysqld.*|mariadbd|postgres|mongod|redis-server|sqlservr|explorer|dwm|winlogon|csrss|sihost|taskhostw|ctfmon|conhost|cmd|powershell|pwsh|windowsterminal|openconsole|audiodg|fontdrvhost|runtimebroker|svchost|applicationframehost|" +
             @"fancontrol|msiafterburner|precisionx.*|firestorm.*|thunder ?master.*|xtreme ?tuner.*|velocityx.*|trixx.*|argus ?monitor.*|rtss.*|speedfan|throttlestop|hwinfo.*|core ?temp|(open|libre)hardwaremonitor|xtu.*|ryzen ?master.*|.*vpn.*|lagofast.*|gearup.*|exitlag.*|noping.*|windscribe.*|hamachi.*|voicemod.*|krisp.*|" +
             @"apoint.*|etdctrl|syntp.*|smartaudio.*|quickassist|nvda|jfw|zoomtext.*|tabtip.*|inputpersonalization|msmpeng|securityhealth.*|smartscreen|wsl.*|vmmem.*|com\.docker.*|docker.*|openvpn.*|wireguard|autohotkey.*|msedgewebview2|" +
             @"equalizerapo.*|voicemeeter.*|ds4windows|rewasd.*|joytokey|lghub.*|vigilantelol.*|panascrewgameboost.*)$", O);

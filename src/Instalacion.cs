@@ -199,12 +199,17 @@ namespace VigilanteLoL
             string no = DeshacerTodo();
             QuitarAccesos();
             (Datos.EsAdmin ? Registry.LocalMachine : Registry.CurrentUser).DeleteSubKeyTree(REGISTRO, false);
+            return no;
+        }
+
+        /// <summary>Lo ultimo de todo: un .exe abierto no se puede borrar.</summary>
+        public static void Borrar(string c)
+        {
             // rmdir sin /s solo borra carpetas vacias: nada que no sea nuestro se pierde.
             ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                "/c ping -n 6 127.0.0.1 >nul & del /f /q \"" + Path.Combine(c, EXE) + "\" & rmdir /s /q \"" + Datos.Carpeta + "\" & rmdir \"" + c + "\" & rmdir \"" + Defecto + "\"");
+                "/d /c ping -n 6 127.0.0.1 >nul & del /f /q \"" + Path.Combine(c, EXE) + "\" & rmdir /s /q \"" + Datos.Carpeta + "\" & rmdir \"" + c + "\" & rmdir \"" + Defecto + "\"");
             i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = Environment.SystemDirectory;
             Process.Start(i).Dispose();
-            return no;
         }
 
         /// <summary>Si se cancela la instalacion no queda ni una carpeta vacia.</summary>
