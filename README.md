@@ -7,7 +7,7 @@ Programa para Windows 10 y 11 que deja el PC dedicado a League of Legends mientr
 1. Descarga **[VigilanteLoL.exe](https://github.com/JuanArangoPuentes/vigilante-lol/releases/latest/download/VigilanteLoL.exe)**.
 2. Ábrelo. Windows mostrará «Windows protegió su PC», porque el programa no tiene firma de pago: pulsa **Más información** y luego **Ejecutar de todas formas**.
 3. Windows pide permiso de administrador: pulsa **Sí**.
-4. Revisa la lista de programas que se cerrarán al jugar, desmarca los que quieras conservar y pulsa **Así está bien: vigila siempre**.
+4. Revisa la lista de programas que se cerrarán al jugar, desmarca los que quieras conservar, marca los de fondo que no uses y pulsa **Así está bien: vigila siempre**.
 5. Entra en **Diagnóstico** y pulsa **Revisar el PC**. Empieza por lo que salga en rojo.
 
 Desde ahí trabaja solo. Se queda junto al reloj.
@@ -22,7 +22,7 @@ Desde ahí trabaja solo. Se queda junto al reloj.
 
 ## Qué no hace
 
-- No toca LoL, Riot ni Vanguard. Lo único que cambia del juego es su prioridad en Windows. No inyecta nada ni lee su memoria: los FPS salen de los registros que escribe el propio LoL.
+- No cierra ni frena nada de LoL, Riot ni Vanguard. Del juego solo cambia su prioridad en Windows y, con LoL cerrado, las mismas opciones que hay en sus menús. No inyecta nada, no lee su memoria ni pulsa teclas: los FPS salen de los registros que escribe el propio LoL.
 - No fuerza el cierre de un programa que tenga una ventana abierta: puede haber algo sin guardar.
 - No arregla un PC sin memoria, con disco mecánico o que se calienta. Eso lo dice el diagnóstico.
 - No envía nada por internet.

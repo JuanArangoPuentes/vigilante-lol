@@ -29,15 +29,18 @@ namespace VigilanteLoL
             get { return Environment.ProcessorCount >= 6 ? ALTA : SOBRE_NORMAL; }   // con pocos nucleos, Alta dejaria sin CPU al sonido y la red
         }
 
+        static int BaseBuscada { get { return PrioridadBuscada == ALTA ? 13 : 10; } }
+
         /// <summary>Se mira en la lista de procesos de Windows: no hace falta abrir el juego para saberlo.</summary>
         public static bool JuegoBajo(Proc juego)
         {
-            return !Datos.Simular && juego.Nombre.Equals(Lol.JUEGO, StringComparison.OrdinalIgnoreCase) && juego.Base != (PrioridadBuscada == ALTA ? 13 : 10);
+            return !Datos.Simular && juego.Nombre.Equals(Lol.JUEGO, StringComparison.OrdinalIgnoreCase) && juego.Base != BaseBuscada;
         }
 
         /// <summary>Lo unico que se toca del juego, y solo una vez por partida si nadie la cambia: su prioridad.</summary>
         public static bool SubirJuego(Proc juego)
         {
+            juego.Base = BaseBuscada;                           // esta foto ya esta atendida: no abrirlo otra vez por ella
             IntPtr h = juego.Abrir(Nativo.AJUSTAR);
             if (h == IntPtr.Zero) return false;
             try { return Nativo.SetPriorityClass(h, PrioridadBuscada); }

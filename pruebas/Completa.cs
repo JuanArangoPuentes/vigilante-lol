@@ -16,7 +16,7 @@ namespace VigilanteLoL
     /// </summary>
     static class Completa
     {
-        static int fallos;
+        static int fallos, subidas;
         static string dir;
 
         static void Ver(string que, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + que); if (!ok) fallos++; }
@@ -86,7 +86,7 @@ namespace VigilanteLoL
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Solo en una maquina de pruebas desechable (CI=true)."); return 2; }
             dir = AppDomain.CurrentDomain.BaseDirectory;
-            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); };
+            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad de LoL")) subidas++; };
             Console.WriteLine("admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
 
             Process discord = Falso("Discord", "fondo"), tray = Falso("vgtray", "fondo"), ux = Falso("LeagueClientUx", "fondo");
@@ -141,6 +141,7 @@ namespace VigilanteLoL
             Ver("no frena los ventiladores ni la llamada", ventilador.PriorityClass == ProcessPriorityClass.Normal && llamada.PriorityClass == ProcessPriorityClass.Normal);
             Ver("ninguno de esos sale en el diario de cambios", !Apuntado(tray, ux, discord, ventilador, gpu, llamada) && Apuntado(rara));
             Ver("PC de mesa: plan de alto rendimiento", Plan() == ALTO);
+            Ver("abre el juego una sola vez", subidas == 0);
             juego.PriorityClass = ProcessPriorityClass.Normal;
             Thread.Sleep(5000); juego.Refresh();
             Ver("si la prioridad baja, la vuelve a subir", juego.PriorityClass != ProcessPriorityClass.Normal);
