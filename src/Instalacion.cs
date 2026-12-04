@@ -119,6 +119,8 @@ namespace VigilanteLoL
         /// <summary>Borra el programa y sus datos cuando ya se haya cerrado.</summary>
         public static void Borrar()
         {
+            // Si otra cuenta de este PC lo tiene puesto, la carpeta es tambien suya.
+            if (Datos.EsAdmin && Directory.GetFiles(Path.Combine(Environment.SystemDirectory, "Tasks"), NOMBRE + " *").Length > 0) return;
             ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c ping -n 15 127.0.0.1 >nul & rmdir /s /q \"" + carpeta + "\"");
             i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = Environment.SystemDirectory;
             Process.Start(i).Dispose();

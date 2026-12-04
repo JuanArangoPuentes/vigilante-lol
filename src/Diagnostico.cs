@@ -165,9 +165,12 @@ namespace VigilanteLoL
                 if (N(o, "HealthStatus") == 1 || N(o, "HealthStatus") == 2) Poner(Nivel.Grave, "Windows avisa de que un disco está fallando", T(o, "FriendlyName") + ". Copia tus cosas cuanto antes: un disco así congela el PC y puede dejar de funcionar.");
             }
             string c = Lol.Carpeta ?? Environment.SystemDirectory;
-            DriveInfo d = new DriveInfo(c.Substring(0, 1));
-            double libre = d.AvailableFreeSpace / 1073741824.0;
-            if (libre < 15) Poner(libre < 6 ? Nivel.Grave : Nivel.Aviso, "Queda poco espacio en " + d.Name.Substring(0, 2) + " (" + libre.ToString("0") + " GB)", "Con el disco lleno Windows y LoL van a tirones y las actualizaciones fallan. Deja al menos 20 GB.", "Liberar espacio", Abrir("ms-settings:storagesense"));
+            foreach (char u in new HashSet<char> { char.ToUpperInvariant(c[0]), char.ToUpperInvariant(Environment.SystemDirectory[0]) })
+            {
+                DriveInfo d = new DriveInfo(u.ToString());
+                double libre = d.AvailableFreeSpace / 1073741824.0;
+                if (libre < 15) Poner(libre < 6 ? Nivel.Grave : Nivel.Aviso, "Queda poco espacio en " + d.Name.Substring(0, 2) + " (" + libre.ToString("0") + " GB)", "Con el disco lleno Windows y LoL van a tirones y las actualizaciones fallan. Deja al menos 20 GB.", "Liberar espacio", Abrir("ms-settings:storagesense"));
+            }
             double v = Velocidad();
             bool? mecanico = EsMecanico(c[0]);
             ficha.AppendLine("LoL en " + c.Substring(0, 2) + ", lectura " + v.ToString("0") + " MB/s, mecánico=" + mecanico);
@@ -416,7 +419,7 @@ namespace VigilanteLoL
                 int perdidos = 0;
                 foreach (Muestra m in l) perdidos += m.Perdidos;
                 ficha.AppendLine("Red en la última partida: ping " + ping.ToString("0") + " ms, perdidos " + perdidos + ", " + l[0].Adaptador);
-                if (perdidos > l.Count || ping > 180) Poner(Nivel.Aviso, "En la última partida también falló internet", "Ping medio " + ping.ToString("0") + " ms y " + perdidos + " paquetes perdidos. Eso hace que los personajes se queden quietos aunque los FPS esten bien. Prueba con cable.");
+                if (perdidos > l.Count || ping > 180) Poner(Nivel.Aviso, "En la última partida también falló internet", "Ping medio " + ping.ToString("0") + " ms y " + perdidos + " paquetes perdidos. Eso hace que los personajes se queden quietos aunque los FPS estén bien. " + (l[0].Adaptador.StartsWith("Wireless", StringComparison.OrdinalIgnoreCase) ? "Prueba con cable." : "Reinicia el router y mira si alguien está descargando."));
                 else Poner(Nivel.Bien, "Internet no es el problema", "Ping medio " + ping.ToString("0") + " ms y " + perdidos + " paquetes perdidos en la última partida.");
                 return;
             }

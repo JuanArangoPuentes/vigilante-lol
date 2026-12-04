@@ -44,7 +44,7 @@ namespace VigilanteLoL
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Datos.Anotar("Error en la ventana: " + e.Exception.Message); };
                 Vigilante v = new Vigilante();
-                using (Ventana w = new Ventana(v, oculto))
+                using (Ventana w = new Ventana(v, oculto && Datos.Si("visto", false)))     // sin aceptar la lista no vigila: que se vea
                 {
                     GC.KeepAlive(w.Handle);                     // crea la ventana aunque empiece oculta
                     RegisteredWaitHandle a = ThreadPool.RegisterWaitForSingleObject(mostrar, delegate { w.BeginInvoke(new MethodInvoker(w.Mostrar)); }, null, -1, false);

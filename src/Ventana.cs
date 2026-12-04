@@ -136,6 +136,7 @@ namespace VigilanteLoL
             try { Nativo.ChangeWindowMessageFilter(Nativo.RegisterWindowMessage("TaskbarCreated"), 1); } catch { }
             bandeja.Icon = Icon; bandeja.Text = "Vigilante LoL"; bandeja.Visible = true;
             bandeja.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Mostrar(); };
+            bandeja.BalloonTipClicked += delegate { Mostrar(); };
             ContextMenuStrip m = new ContextMenuStrip();
             m.Items.Add("Abrir", null, delegate { Mostrar(); });
             m.Items.Add("Salir hasta reiniciar", null, delegate { Datos.Poner("salido", Instalacion.Sesion()); Salir(); });
@@ -421,7 +422,7 @@ namespace VigilanteLoL
             ok.Click += delegate
             {
                 Dictionary<string, bool> d = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-                foreach (ListViewItem i in programas.Items) d[i.Name] = i.Checked;
+                foreach (ListViewItem i in programas.Items) if (i.Checked != (bool)i.Tag) d[i.Name] = i.Checked;
                 Datos.Decidir(d);
                 if (primera)
                 {
@@ -444,7 +445,8 @@ namespace VigilanteLoL
                 string tipo = Reglas.Tipo(a.Nombre);
                 ListViewItem i = new ListViewItem(new string[] { a.Titulo, tipo != "" ? tipo : a.Trato == Trato.Conservar ? "Se usa al jugar" : "Otro programa", (a.Memoria >> 20) + " MB" });
                 i.Name = a.Nombre;
-                i.Checked = a.Trato == Trato.Cerrar || (primera && a.Trato == Trato.Frenar && Reglas.Proponer(a.Nombre));
+                i.Checked = a.Trato == Trato.Cerrar || (primera && a.ConVentana && a.Trato == Trato.Frenar && Reglas.Proponer(a.Nombre));
+                i.Tag = a.Trato == Trato.Cerrar;                // lo que haria el programa solo
                 programas.Items.Add(i);
             }
             programas.EndUpdate();

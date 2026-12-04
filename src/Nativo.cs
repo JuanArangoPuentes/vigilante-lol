@@ -17,6 +17,10 @@ namespace VigilanteLoL
         public static extern int NtQuerySystemInformation(int clase, IntPtr datos, int largo, out int necesario);
         [DllImport("ntdll.dll")]
         public static extern int NtSetInformationProcess(IntPtr proceso, int clase, ref int valor, int largo);
+        [DllImport("ntdll.dll")]
+        public static extern int NtSetInformationThread(IntPtr hilo, int clase, ref int valor, int largo);
+        [DllImport("kernel32.dll")]
+        public static extern IntPtr GetCurrentThread();
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern IntPtr OpenProcess(uint acceso, bool heredar, int pid);
         [DllImport("kernel32.dll")]
@@ -132,7 +136,7 @@ namespace VigilanteLoL
     /// <summary>Un proceso visto en una foto del sistema.</summary>
     class Proc
     {
-        public int Pid, Padre, Sesion;
+        public int Pid, Padre, Sesion, Base;      // Base: prioridad (8 normal, 10 sobre lo normal, 13 alta)
         public string Nombre = "";
         public long Creado, Cpu, Memoria, Disco;
         public uint Fallos;             // lecturas de disco por falta de RAM
@@ -207,6 +211,7 @@ namespace VigilanteLoL
                     IntPtr t = Marshal.ReadIntPtr(e, 0x40);
                     if (t != IntPtr.Zero && letras > 0) x.Nombre = Marshal.PtrToStringUni(t, letras);
                     if (x.Nombre.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) x.Nombre = x.Nombre.Substring(0, x.Nombre.Length - 4);
+                    x.Base = Marshal.ReadInt32(e, 0x48);
                     x.Pid = (int)Marshal.ReadInt64(e, 0x50);
                     x.Padre = (int)Marshal.ReadInt64(e, 0x58);
                     x.Sesion = Marshal.ReadInt32(e, 0x64);
@@ -222,9 +227,10 @@ namespace VigilanteLoL
             return lista;
         }
 
+        /// <summary>Solo en la sesion de Windows de este usuario: otra cuenta abierta puede estar jugando.</summary>
         public static Proc Buscar(List<Proc> foto, string nombre)
         {
-            return foto.Find(delegate(Proc p) { return p.Nombre.Equals(nombre, StringComparison.OrdinalIgnoreCase); });
+            return foto.Find(delegate(Proc p) { return p.Sesion == Reglas.miSesion && p.Nombre.Equals(nombre, StringComparison.OrdinalIgnoreCase); });
         }
 
         /// <summary>
@@ -283,7 +289,7 @@ namespace VigilanteLoL
             limite = Contador(@"\Processor Information(_Total)\% Performance Limit");
             rinde = Contador(@"\Processor Information(_Total)\% Processor Performance");
             lee = Contador(@"\Memory\Pages Input/sec");
-            reposo = Contador(@"\PhysicalDisk(_Total)\% Idle Time");
+            reposo = Contador(@"\PhysicalDisk(*)\% Idle Time");
             grafica = Contador(@"\GPU Engine(*engtype_3D)\Utilization Percentage");
             Nativo.PdhCollectQueryData(consulta);
         }
@@ -310,29 +316,35 @@ namespace VigilanteLoL
             if (Limite <= 0) Limite = 100;
             Rendimiento = Valor(rinde, 100);
             Lecturas = Valor(lee, 0);
-            DiscoOcupado = Math.Max(0, Math.Min(100, 100 - Valor(reposo, 100)));
+            double libre = 100;                                  // el disco mas ocupado: la media de todos lo esconderia
+            Cada(reposo, delegate(string n, double v) { if (n != "_Total" && v < libre) libre = v; });
+            DiscoOcupado = Math.Max(0, 100 - libre);
             Grafica = pid > 0 ? UsoGrafica("pid_" + pid + "_") : 0;
         }
 
         double UsoGrafica(string prefijo)
         {
-            if (grafica == IntPtr.Zero) return 0;
+            double suma = 0;
+            Cada(grafica, delegate(string n, double v) { if (n.StartsWith(prefijo, StringComparison.Ordinal)) suma += v; });
+            return Math.Min(100, suma);
+        }
+
+        /// <summary>Recorre un contador que tiene un valor por disco, por motor grafico...</summary>
+        static void Cada(IntPtr contador, Action<string, double> f)
+        {
+            if (contador == IntPtr.Zero) return;
             int largo = 0, n = 0;
-            if (Nativo.PdhGetFormattedCounterArray(grafica, 0x8200, ref largo, ref n, IntPtr.Zero) != 0x800007D2 || largo <= 0) return 0;
+            if (Nativo.PdhGetFormattedCounterArray(contador, 0x8200, ref largo, ref n, IntPtr.Zero) != 0x800007D2 || largo <= 0) return;
             IntPtr b = Marshal.AllocHGlobal(largo);
             try
             {
-                if (Nativo.PdhGetFormattedCounterArray(grafica, 0x8200, ref largo, ref n, b) != 0) return 0;
-                double suma = 0;
+                if (Nativo.PdhGetFormattedCounterArray(contador, 0x8200, ref largo, ref n, b) != 0) return;
                 for (int i = 0; i < n; i++)
                 {
                     IntPtr e = new IntPtr(b.ToInt64() + i * 24L);
                     string nombre = Marshal.PtrToStringUni(Marshal.ReadIntPtr(e));
-                    if (nombre == null || !nombre.StartsWith(prefijo, StringComparison.Ordinal)) continue;
-                    if ((uint)Marshal.ReadInt32(e, 8) > 1) continue;
-                    suma += BitConverter.Int64BitsToDouble(Marshal.ReadInt64(e, 16));
+                    if (nombre != null && (uint)Marshal.ReadInt32(e, 8) <= 1) f(nombre, BitConverter.Int64BitsToDouble(Marshal.ReadInt64(e, 16)));
                 }
-                return Math.Min(100, suma);
             }
             finally { Marshal.FreeHGlobal(b); }
         }

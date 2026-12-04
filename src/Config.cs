@@ -75,10 +75,11 @@ namespace VigilanteLoL
         {
             if (!Deshacer()) return "No pude leer la configuración de LoL.";
             string t = File.ReadAllText(f);
+            string[] menos = nivel > 1 ? MenosResolucion() : new string[0];
             if (nivel > 0)
             {
                 List<string> l = new List<string>(rapido);
-                if (nivel > 1) l.AddRange(MenosResolucion());
+                l.AddRange(menos);
                 foreach (string par in l)
                 {
                     string k = par.Substring(0, par.IndexOf('=')), v = par.Substring(par.IndexOf('=') + 1);
@@ -90,7 +91,7 @@ namespace VigilanteLoL
                 Escribir(f, t);
             }
             Datos.Poner("gráficos", nivel);
-            string r = nivel == 0 ? "Gráficos de LoL como los tenías." : nivel == 1 ? "Gráficos de LoL en modo rápido." : "Gráficos de LoL en modo rápido y con menos resolución.";
+            string r = nivel == 0 ? "Gráficos de LoL como los tenías." : nivel == 1 ? "Gráficos de LoL en modo rápido." : menos.Length == 0 ? "Gráficos de LoL en modo rápido. La resolución de tu pantalla no la puedo bajar." : "Gráficos de LoL en modo rápido y con menos resolución.";
             Datos.Anotar(r);
             return r;
         }
@@ -174,6 +175,8 @@ namespace VigilanteLoL
             Thread h = new Thread(delegate()
             {
                 long leido = 0;
+                int baja = 1;                                       // prioridad de disco baja: primero lee el cliente de LoL
+                Nativo.NtSetInformationThread(Nativo.GetCurrentThread(), 22, ref baja, 4);
                 try
                 {
                     string juego = Path.Combine(c, "Game");

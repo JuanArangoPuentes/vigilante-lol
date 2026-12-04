@@ -29,17 +29,18 @@ namespace VigilanteLoL
             get { return Environment.ProcessorCount >= 6 ? ALTA : SOBRE_NORMAL; }   // con pocos nucleos, Alta dejaria sin CPU al sonido y la red
         }
 
-        /// <summary>Lo unico que se toca del juego: su prioridad. true si hubo que cambiarla.</summary>
+        /// <summary>Se mira en la lista de procesos de Windows: no hace falta abrir el juego para saberlo.</summary>
+        public static bool JuegoBajo(Proc juego)
+        {
+            return !Datos.Simular && juego.Nombre.Equals(Lol.JUEGO, StringComparison.OrdinalIgnoreCase) && juego.Base != (PrioridadBuscada == ALTA ? 13 : 10);
+        }
+
+        /// <summary>Lo unico que se toca del juego, y solo una vez por partida si nadie la cambia: su prioridad.</summary>
         public static bool SubirJuego(Proc juego)
         {
-            if (Datos.Simular || !juego.Nombre.Equals(Lol.JUEGO, StringComparison.OrdinalIgnoreCase)) return false;
             IntPtr h = juego.Abrir(Nativo.AJUSTAR);
             if (h == IntPtr.Zero) return false;
-            try
-            {
-                uint p = Nativo.GetPriorityClass(h);
-                return p != 0 && p != PrioridadBuscada && Nativo.SetPriorityClass(h, PrioridadBuscada);
-            }
+            try { return Nativo.SetPriorityClass(h, PrioridadBuscada); }
             finally { Nativo.CloseHandle(h); }
         }
 
@@ -151,6 +152,8 @@ namespace VigilanteLoL
                     using (ServiceController c = new ServiceController(s))
                     {
                         if (c.Status != ServiceControllerStatus.Running || !c.CanStop) continue;
+                        // Parar uno para tambien los que dependen de el, y esos no volverian a encenderse.
+                        if (Array.Exists(c.DependentServices, delegate(ServiceController d) { return d.Status != ServiceControllerStatus.Stopped; })) continue;
                         Cambios.Apuntar(true, "servicio", s, "encendido");
                         c.Stop();
                         n++;

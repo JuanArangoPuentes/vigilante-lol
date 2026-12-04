@@ -37,7 +37,7 @@ namespace VigilanteLoL
 
         // --- partida en curso ---
         Proc juego;
-        int ausente;
+        int ausente, subidas;
         LectorPartida lector;
         Medidor medidor;
         Resumen res;
@@ -125,7 +125,7 @@ namespace VigilanteLoL
                 ausente = j == null ? ausente + 1 : 0;
                 if (ausente >= 3) { Fin(); return 2000; }
                 if (j == null) return 2000;
-                EnPartida(foto);
+                EnPartida(foto, j);
                 return 2000;
             }
 
@@ -162,6 +162,7 @@ namespace VigilanteLoL
             Dictionary<int, List<IntPtr>> v = null;
             foreach (Proc p in foto)
             {
+                if (p.Sesion != Reglas.miSesion) continue;
                 if (p.Nombre.Equals("LeagueClient", StringComparison.OrdinalIgnoreCase) || p.Nombre.Equals("LeagueClientUx", StringComparison.OrdinalIgnoreCase)) return true;
                 if (!p.Nombre.Equals("Riot Client", StringComparison.OrdinalIgnoreCase) && !p.Nombre.Equals("RiotClientUx", StringComparison.OrdinalIgnoreCase)) continue;
                 if (v == null) v = Foto.Ventanas(false);
@@ -205,7 +206,7 @@ namespace VigilanteLoL
         // ------------------------------------------------------------------ partida
         void Inicio(Proc j)
         {
-            juego = j; ausente = 0;
+            juego = j; ausente = 0; subidas = 0;
             inicio = DateTime.FromFileTimeUtc(j.Creado).ToLocalTime();
             lector = new LectorPartida(inicio);
             medidor = new Medidor();
@@ -221,16 +222,26 @@ namespace VigilanteLoL
             if (nueva) Datos.Poner("partida", marca);
             Datos.Anotar("EMPIEZA PARTIDA. " + (nueva ? "Cierro lo que no hace falta y doy prioridad a LoL." : "Sigo vigilando la partida que ya estaba."));
 
-            Ajustes.SubirJuego(j);
+            Subir(j);
             if (Datos.Si("energía", true) && Ajustes.EnergiaAlMaximo()) Datos.Anotar("Energía en modo de mejor rendimiento mientras dure la partida.");
             int s = Datos.Si("servicios", true) ? Ajustes.PausarServicios() : 0;
             if (s > 0) Datos.Anotar("Pausados " + s + " servicios de Windows (indexador, descargas de fondo). Vuelven al terminar.");
             Encolar(Foto.Tomar(), nueva);
         }
 
-        void EnPartida(List<Proc> foto)
+        /// <summary>Si algo protege o cambia la prioridad del juego no se pelea con ello: cinco intentos y se deja.</summary>
+        void Subir(Proc j)
         {
-            if (Ajustes.SubirJuego(juego)) Datos.Anotar("La prioridad de LoL había bajado: la volví a subir.");
+            if (subidas >= 5 || !Ajustes.JuegoBajo(j)) return;
+            subidas++;
+            bool hecho = Ajustes.SubirJuego(j);
+            if (subidas == 5) Datos.Anotar("Algo cambia la prioridad de LoL una y otra vez. La dejo como está.");
+            else if (subidas > 1 && hecho) Datos.Anotar("La prioridad de LoL había bajado: la volví a subir.");
+        }
+
+        void EnPartida(List<Proc> foto, Proc j)
+        {
+            Subir(j);
             Cerrar(foto);
             if (DateTime.UtcNow >= repaso) { repaso = DateTime.UtcNow.AddSeconds(60); Encolar(foto, false); }
             if (DateTime.UtcNow >= medida)
@@ -274,7 +285,7 @@ namespace VigilanteLoL
             {
                 if (a.Trato == Trato.Frenar) Frenar(a);
                 if (a.Trato != Trato.Cerrar || dejados.Contains(a.Nombre)) continue;
-                if (!todo && a.ConVentana) continue;            // lo abrio a proposito: se respeta
+                if (!todo && (a.ConVentana || Foto.TieneVentana(a))) continue;            // lo abrio a proposito: se respeta
                 cola.Enqueue(a);
             }
         }

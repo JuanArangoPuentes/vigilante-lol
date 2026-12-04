@@ -25,7 +25,7 @@ namespace VigilanteLoL
 
         // Seguridad, red, controladores, escritorio remoto, maquinas virtuales, claves y accesibilidad.
         static readonly Regex empresaIntocable = new Regex(
-            @"riot games|windscribe|lagofast|gearup|radmin|famatech|logmein|hamachi|mullvad|voicemod|krisp|vb-audio|vincent burel|conexant|alps electric|cirrus logic|focusrite|behringer|elgato|nzxt|cooler master|thermaltake|lian li|signalrgb|openrgb|turtle beach|roccat|glorious|" +
+            @"riot games|windscribe|lagofast|gearup|radmin|famatech|logmein|hamachi|mullvad|voicemod|krisp|vb-audio|vincent burel|conexant|alps electric|cirrus logic|focusrite|behringer|elgato|nzxt|cooler master|thermaltake|lian li|signalrgb|openrgb|turtle beach|roccat|glorious|evga|zotac|palit|gainward|galax|pny tech|sapphire|argotronic|" +
             @"realtek|intel|nvidia|advanced micro devices|\bamd\b|qualcomm|mediatek|synaptics|elan micro|logitech|razer|corsair|steelseries|hyperx|kingston|redragon|wacom|huion|xp-?pen|" +
             @"hewlett|\bhp\b|dell|lenovo|asus|acer|micro-star|gigabyte|samsung electronics|dolby|waves audio|nahimic|a-volute|sonic studio|" +
             @"avast|avg tech|gen digital|norton|symantec|mcafee|eset|kaspersky|bitdefender|malwarebytes|trend micro|panda security|sophos|f-secure|withsecure|webroot|avira|360 total|qihoo|comodo|crowdstrike|sentinelone|" +
@@ -33,7 +33,7 @@ namespace VigilanteLoL
             @"teamviewer|anydesk|rustdesk|parsec|vmware|docker|virtualbox|1password|agilebits|bitwarden|lastpass|keepass|dashlane|nvaccess|freedom scientific", O);
         static readonly Regex nombreIntocable = new Regex(
             @"^(explorer|dwm|winlogon|csrss|sihost|taskhostw|ctfmon|conhost|cmd|powershell|pwsh|windowsterminal|openconsole|audiodg|fontdrvhost|runtimebroker|svchost|applicationframehost|" +
-            @"fancontrol|msiafterburner|rtss.*|speedfan|throttlestop|hwinfo.*|core ?temp|(open|libre)hardwaremonitor|xtu.*|ryzen ?master.*|.*vpn.*|lagofast.*|gearup.*|exitlag.*|noping.*|windscribe.*|hamachi.*|voicemod.*|krisp.*|" +
+            @"fancontrol|msiafterburner|precisionx.*|firestorm.*|thunder ?master.*|xtreme ?tuner.*|velocityx.*|trixx.*|argus ?monitor.*|rtss.*|speedfan|throttlestop|hwinfo.*|core ?temp|(open|libre)hardwaremonitor|xtu.*|ryzen ?master.*|.*vpn.*|lagofast.*|gearup.*|exitlag.*|noping.*|windscribe.*|hamachi.*|voicemod.*|krisp.*|" +
             @"apoint.*|etdctrl|syntp.*|smartaudio.*|quickassist|nvda|jfw|zoomtext.*|tabtip.*|inputpersonalization|msmpeng|securityhealth.*|smartscreen|wsl.*|vmmem.*|com\.docker.*|docker.*|openvpn.*|wireguard|autohotkey.*|msedgewebview2|" +
             @"equalizerapo.*|voicemeeter.*|ds4windows|rewasd.*|joytokey|vigilantelol.*)$", O);
 
@@ -43,7 +43,7 @@ namespace VigilanteLoL
         // No hacen falta para jugar. Agrupados por lo que son, para explicarlo en la ventana.
         const string NUBE = "Copia en la nube", TRABAJO = "Puede tener algo sin guardar";
         static readonly string[][] conocidos = new string[][] {
-            new string[] { TRABAJO, @"winword|excel|powerpnt|outlook|onenote.*|msaccess|mspub|visio|acrobat|acrord32|notepad.*|code|devenv|idea64|photoshop|illustrator|afterfx|adobe premiere.*|blender|figma.*|obsidian|notion|paintstudio.*|mspaint|screensketch|snippingtool|krita|gimp.*|audacity|soffice.*|unity|unrealeditor|vegas.*|resolve|capcut" },
+            new string[] { TRABAJO, @"winword|excel|powerpnt|outlook|onenote.*|msaccess|mspub|visio|acrobat|acrord32|notepad.*|code|devenv|idea64|photoshop|illustrator|afterfx|adobe (premiere|media encoder|audition|bridge|substance).*|blender|figma.*|obsidian|notion|paintstudio.*|mspaint|screensketch|snippingtool|krita|gimp.*|audacity|soffice.*|unity|unrealeditor|vegas.*|resolve|capcut" },
             new string[] { "Navegador", @"chrome|msedge|firefox|opera|opera_.*|brave|vivaldi|browser|iexplore|arc|chromium|waterfox|librewolf" },
             new string[] { "Tienda de juegos", @"steam|steamwebhelper|epicgameslauncher|epicwebhelper|epiconlineservices.*|eosoverlayrenderer.*|battle\.net|eadesktop|ealauncher|eaconnect.*|origin|originwebhelper.*|upc|uplaywebcore|ubisoftconnect|ubisoftgamelauncher.*|galaxyclient.*|gog galaxy.*|socialclubhelper|wgc|playnite.*|curseforge.*|xboxpcapp.*|xboxappservices|gamingservicesui" },
             new string[] { "Otro juego de fondo", @"robloxplayerbeta|robloxcrashhandler|tlauncher.*|minecraftlauncher" },
@@ -55,7 +55,7 @@ namespace VigilanteLoL
             new string[] { "Adorno del escritorio", @"wallpaper(32|64)|wallpaperservice.*|livelywpf|lively.*|rainmeter|wallpaperalive.*|xwidget" },
             new string[] { "Descargas", @"utorrent.*|bittorrent.*|qbittorrent|utweb|btweb|webtorrent.*|idman|fdm|jdownloader.*|transmission-qt|deluge" },
             new string[] { "Extra de Windows", @"widgets|widgetservice|widgetboard|phoneexperiencehost|yourphone.*|copilot.*|m365copilot|cortana|photosservice|photos|photosapp|clipchamp.*|gethelp|feedbackhub|people\.?.*app|maps|winstore\.app|crossdeviceservice" },
-            new string[] { "Actualizador", @"adobearm|armsvc|adobe.*|creative cloud.*|ccxprocess|cclibrary|coresync|acrotray|acrocef|jusched|jucheck|jaureg|googleupdate.*|microsoftedgeupdate.*|ccleaner.*|driverbooster.*|autoupdate|iobit.*|asc|ascservice|monitor_asc" }
+            new string[] { "Actualizador", @"adobearm|armsvc|adobeupdateservice|adobegcclient|adobenotificationclient|creative cloud.*|ccxprocess|cclibrary|coresync|acrotray|acrocef|jusched|jucheck|jaureg|googleupdate.*|microsoftedgeupdate.*|ccleaner.*|driverbooster.*|autoupdate|iobit.*|asc|ascservice|monitor_asc" }
         };
         static readonly KeyValuePair<string, Regex>[] tipos = Compilar();
 
@@ -68,7 +68,8 @@ namespace VigilanteLoL
         }
 
         static readonly string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
-        static readonly int miSesion = Process.GetCurrentProcess().SessionId, yo = Process.GetCurrentProcess().Id;
+        public static readonly int miSesion = Process.GetCurrentProcess().SessionId;
+        static readonly int yo = Process.GetCurrentProcess().Id;
         static readonly Dictionary<string, string[]> fichas = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Que es: "Navegador", "Tienda de juegos"... o vacio si no se conoce.</summary>
@@ -138,6 +139,13 @@ namespace VigilanteLoL
             }
         }
 
+        /// <summary>Cerrar Steam echaria del juego que se este jugando con el. 431960 es un fondo de pantalla.</summary>
+        static bool JuegoDeSteam()
+        {
+            object id = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "RunningAppID", 0);
+            return id is int && (int)id != 0 && (int)id != 431960;
+        }
+
         static void Usan(RegistryKey k)
         {
             foreach (string n in k.GetSubKeyNames())
@@ -167,7 +175,7 @@ namespace VigilanteLoL
                 string[] f = Ficha(ruta);
                 if (empresaIntocable.IsMatch(f[0]) || empresaIntocable.IsMatch(p.Nombre)) return Trato.Intocable;
             }
-            if (EnLlamada(ruta)) return Trato.Conservar;
+            if (EnLlamada(ruta) || (p.Nombre.StartsWith("steam", StringComparison.OrdinalIgnoreCase) && JuegoDeSteam())) return Trato.Conservar;
             bool? d = Datos.Decision(p.Nombre);
             if (d.HasValue) return d.Value ? Trato.Cerrar : Trato.Conservar;
             if (conservar.IsMatch(p.Nombre)) return Trato.Conservar;
