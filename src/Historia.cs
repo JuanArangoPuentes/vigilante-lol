@@ -26,6 +26,22 @@ namespace VigilanteLoL
             catch (Exception e) { Datos.Anotar("No pude guardar la partida: " + e.Message); }
         }
 
+        public static string RutaMedidas { get { return Path.Combine(Datos.Carpeta, "ultima.txt"); } }
+
+        /// <summary>Guarda cada 10 segundos como iba el PC, para saber despues que freno la partida. Con null empieza de cero.</summary>
+        public static void Medida(Muestra m, Medidor d, List<KeyValuePair<Proc, double[]>> gasto)
+        {
+            try
+            {
+                if (m == null) { File.WriteAllText(RutaMedidas, "min fps pausa cpu grafica velocidad ramMB disco | lo que mas gasta\r\n", Encoding.UTF8); return; }
+                StringBuilder s = new StringBuilder();
+                s.AppendFormat(CultureInfo.InvariantCulture, "{0:0.0} {1:0} {2:0} {3:0} {4:0} {5:0} {6} {7:0} |", m.Tiempo / 60, m.Fps, m.Pausa, d.Cpu, d.Grafica, d.Rendimiento, Nativo.Memoria().Libre >> 20, d.DiscoOcupado);
+                for (int i = 0; i < gasto.Count && i < 4; i++) s.AppendFormat(CultureInfo.InvariantCulture, " {0} {1:0}%", gasto[i].Key.Nombre, gasto[i].Value[0]);
+                File.AppendAllText(RutaMedidas, s.Append("\r\n").ToString(), Encoding.UTF8);
+            }
+            catch (Exception) { }                                   // medir nunca debe estorbar
+        }
+
         /// <summary>Partidas del juego elegido, la ultima primero: {fecha, juego, media, minimo, tirones, causa, serie}.</summary>
         public static List<string[]> Partidas()
         {

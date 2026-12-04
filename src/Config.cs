@@ -67,8 +67,31 @@ namespace VigilanteLoL
         {
             string f = Archivo("game.cfg");
             if (f == null) return "No encontré la configuración de LoL. Juega una partida primero.";
-            if (LolAbierto()) return "Cierra LoL y su cliente primero: si están abiertos, guardan sus opciones encima.";
+            if (Estorba()) return "Ahora no puedo: termina la partida" + (Datos.Si("gráficos con LoL cerrado", false) ? " y cierra el cliente de LoL." : ".");
             return AplicarGraficos(f, nivel);
+        }
+
+        /// <summary>El juego lee sus graficos al abrirse: con el cliente abierto se pueden cambiar, en partida no.</summary>
+        public static bool Estorba()
+        {
+            if (Datos.Si("gráficos con LoL cerrado", false)) return LolAbierto();
+            return Foto.Tomar().Exists(delegate(Proc p) { return p.Nombre.Equals(Lol.JUEGO, StringComparison.OrdinalIgnoreCase); });
+        }
+
+        /// <summary>
+        /// Tras una partida: true si todos los valores han vuelto justo a como estaban. Eso no lo hace una persona:
+        /// es el cliente, que los guardo encima. Desde entonces se cambian solo con LoL cerrado.
+        /// </summary>
+        public static bool LosDeshizo()
+        {
+            int vueltos = 0, todos = 0;
+            foreach (string[] c in Cambios.Lista(false))
+            {
+                if (c[0] != "cfg") continue;
+                todos++;
+                if (Leer(c[1]) == c[2].Substring(0, c[2].IndexOf('|'))) vueltos++;
+            }
+            return todos > 2 && vueltos == todos;
         }
 
         public static string AplicarGraficos(string f, int nivel)

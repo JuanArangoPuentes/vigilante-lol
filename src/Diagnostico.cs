@@ -511,6 +511,7 @@ namespace VigilanteLoL
                 }
                 s.Append('\n');
             }
+            try { if (File.Exists(Historia.RutaMedidas)) s.Append("\n## Cómo iba el PC en la última partida\n").Append(File.ReadAllText(Historia.RutaMedidas, Encoding.UTF8).Replace("\r", "")); } catch (IOException) { }
             s.Append("\n## Cerró para jugar\n");
             foreach (KeyValuePair<string, long> c in cerradas) s.Append(c.Key + " (" + (c.Value >> 20) + " MB), ");
             s.Append("\n\n## Abierto ahora\n");

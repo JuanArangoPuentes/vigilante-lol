@@ -35,6 +35,7 @@ namespace VigilanteLoL
         public Estado Ahora { get { return ahora; } }
         public event Action<Resumen> Termino;
         public event Action Desocupado;                 // ni juego ni cliente abiertos
+        public event Action Libre;                      // no se esta jugando, aunque el cliente este abierto
 
         // --- partida en curso ---
         Proc juego;
@@ -177,6 +178,8 @@ namespace VigilanteLoL
                     repaso = DateTime.MinValue;
                 }
                 if (!VanguardListo(foto)) { Publicar(Fase.Cliente); return 2000; }
+                Action libre = Libre;
+                if (libre != null) libre();
                 if (DateTime.UtcNow >= repaso)
                 {
                     if (!barrido && Datos.Si("precarga", true)) ThreadPool.QueueUserWorkItem(delegate
@@ -196,7 +199,7 @@ namespace VigilanteLoL
             if (ahora.Fase != Fase.Esperando) { cola.Clear(); pedido = null; Ajustes.Restaurar(); }
             Publicar(Fase.Esperando);
             if (cola.Count > 0 || pedido != null) { Cerrar(foto); return 1500; }
-            Action d = Desocupado;
+            Action d = Libre + Desocupado;
             if (d != null) d();
             return 3000;
         }
@@ -290,6 +293,7 @@ namespace VigilanteLoL
             medidor = new Medidor();
             res = new Resumen();
             res.Juego = Juegos.Clave;
+            Historia.Medida(null, null, null);
             Delante(true);
             fps.Clear(); ultimaCausa = ""; seguidas = 0; anterior = null;
             veces.Clear(); frenados.Clear(); dejados.Clear(); consumo.Clear(); cola.Clear(); pedido = null;
@@ -322,14 +326,13 @@ namespace VigilanteLoL
             return true;
         }
 
-        /// <summary>Si algo protege o cambia la prioridad del juego no se pelea con ello: cinco intentos y se deja.</summary>
+        /// <summary>Si algo protege o cambia la prioridad del juego no se pelea con ello: se repite una vez y se deja.</summary>
         void Subir(Proc j)
         {
-            if (subidas >= 5 || !Ajustes.JuegoBajo(j)) return;
+            if (subidas >= 2 || !Ajustes.JuegoBajo(j)) return;
             subidas++;
             bool hecho = Ajustes.SubirJuego(j);
-            if (subidas == 5) Datos.Anotar("Algo protege o cambia la prioridad del juego una y otra vez. La dejo como está.");
-            else if (subidas > 1 && hecho) Datos.Anotar("La prioridad del juego había bajado: la volví a subir.");
+            if (subidas > 1 && hecho) Datos.Anotar("La prioridad del juego había bajado: la volví a subir.");
         }
 
         void EnPartida(List<Proc> foto, Proc j)
@@ -341,7 +344,7 @@ namespace VigilanteLoL
                 medida = DateTime.UtcNow.AddSeconds(5);
                 medidor.Medir(juego.Pid);
                 List<KeyValuePair<Proc, double[]>> gasto = Gasto(foto);
-                if (!porEmpezar) { foreach (Muestra m in Nuevas()) Mirar(m, gasto); Colgado(gasto); }
+                if (!porEmpezar) { foreach (Muestra m in Nuevas()) { Historia.Medida(m, medidor, gasto); Mirar(m, gasto); } Colgado(gasto); }
             }
             Publicar(Fase.Partida);
         }
@@ -445,7 +448,7 @@ namespace VigilanteLoL
             int v;
             veces.TryGetValue(b.Nombre, out v);
             veces[b.Nombre] = v + 1;
-            if (v >= 3)
+            if (v >= (juego != null ? 1 : 3))                   // en partida, reabrirse y cerrarse gasta mas que dejarlo
             {
                 dejados.Add(b.Nombre);
                 Datos.Anotar(b.Titulo + " vuelve a abrirse sola. Dejo de pelear y solo la freno.");

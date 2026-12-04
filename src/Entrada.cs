@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Panas crew game boost")]
 [assembly: AssemblyProduct("Panas crew game boost")]
-[assembly: AssemblyVersion("2.1.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
+[assembly: AssemblyVersion("2.2.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
 // Las DLL de Windows solo se cargan de System32, nunca de la carpeta de Descargas.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 

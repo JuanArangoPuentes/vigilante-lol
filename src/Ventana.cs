@@ -56,6 +56,7 @@ namespace VigilanteLoL
             Datos.Anotado += Anotado;
             v.Termino += delegate(Resumen r) { EnVentana(delegate { Terminada(r); }); };
             v.Desocupado += Desocupado;
+            v.Libre += EntrePartidas;
             Inventario.Leido += Leido;
             reloj.Interval = 1000; reloj.Tick += delegate { Refrescar(); }; reloj.Start();
             Novedades.Mirar();
@@ -532,20 +533,50 @@ namespace VigilanteLoL
             if (r.Media <= 0 || r.Segundos < 600) return;
             // Solo se bajan graficos si el problema era dibujar, no internet ni otro programa.
             bool dibujar = r.Causa == "" || r.Causa.StartsWith("la tarjeta") || r.Causa.StartsWith("el procesador") || r.Causa.StartsWith("un momento");
-            if (r.Juego == Juegos.LOL && r.Media < 45 && dibujar && Datos.Si("bajar", true) && Config.Nivel < 2) Datos.Poner("bajar_a", Config.Nivel + 1);
+            if (r.Juego == Juegos.LOL && Config.Nivel > 0 && Config.LosDeshizo())
+            {
+                Datos.Anotar("El cliente de LoL deshizo los gráficos rápidos. Los pondré con LoL cerrado.");
+                Datos.Poner("gráficos con LoL cerrado", true); Datos.Poner("bajar_a", Config.Nivel);
+            }
+            else if (r.Juego == Juegos.LOL && dibujar && Datos.Si("bajar", true) && Config.Nivel < 2 && r.Media < (Config.Nivel == 0 ? OBJETIVO : OBJETIVO - 10)) Datos.Poner("bajar_a", Config.Nivel + 1);
             if (r.Media < 50 || r.Trabas * 10 > r.Segundos / 10) Datos.Poner("revisar", true);
         }
 
-        /// <summary>Con el juego del todo cerrado: lo que quedo pendiente de la partida.</summary>
-        void Desocupado()
+        DateTime otraVez;
+        const int OBJETIVO = 70;                                    // FPS que se buscan en una partida normal
+
+        /// <summary>Entre partida y partida, tambien con el cliente abierto: deja LoL preparado para la siguiente.</summary>
+        void EntrePartidas()
         {
+            if (!Juegos.EsLol || DateTime.UtcNow < otraVez || Lol.Carpeta == null) return;
+            otraVez = DateTime.UtcNow.AddSeconds(15);               // se llama cada dos segundos y esto lee archivos
+            if (Datos.Si("bajar", true) && Datos.Texto("gráficos", "") == "" && Datos.Texto("bajar_a", "") == "")
+            {
+                // La primera vez no hace falta jugar una partida mala: se mira como iban las anteriores.
+                double s = 0;
+                List<Partida> h = Lol.Historial(6);
+                foreach (Partida p in h) s += p.Fps;
+                if (h.Count > 0 && s / h.Count < OBJETIVO) Datos.Poner("bajar_a", 1); else Datos.Poner("gráficos", 0);
+            }
             int n;
-            if (int.TryParse(Datos.Texto("bajar_a", ""), out n) && n > 0 && !Config.LolAbierto())
+            if (int.TryParse(Datos.Texto("bajar_a", ""), out n) && n > 0 && !Config.Estorba())
             {
                 Datos.Poner("bajar_a", "");
                 string r = Config.Graficos(n);
-                EnVentana(delegate { Aviso("Ajustes", "Gráficos de LoL ajustados", r + " La última partida fue lenta. Puedes volver atrás en Ajustes.", ToolTipIcon.Info); });
+                EnVentana(delegate { Aviso("Ajustes", "Gráficos de LoL ajustados", r + " Es para pasar de " + OBJETIVO + " FPS. Puedes volver atrás en Ajustes.", ToolTipIcon.Info); });
             }
+            // El cliente gasta tanto procesador como el propio juego. LoL trae una opcion para cerrarlo mientras se juega.
+            bool quiere = Datos.Si("cliente ligero", true);
+            if (Config.Cliente("closeLeagueClientDuringGame") == !quiere && !Config.LolAbierto())
+            {
+                Config.PonerCliente("closeLeagueClientDuringGame", quiere);
+                Datos.Anotar(quiere ? "El cliente de LoL se cerrará mientras juegas y volverá al terminar." : "El cliente de LoL seguirá abierto mientras juegas.");
+            }
+        }
+
+        /// <summary>Con el juego del todo cerrado: busca por que fue lenta la ultima partida.</summary>
+        void Desocupado()
+        {
             if ((DateTime.UtcNow - vigilante.OciosoDesde).TotalMinutes < 3) return;        // puede estar a punto de abrir el juego
             string hoy = DateTime.Now.ToString("yyyy-MM-dd");
             if (!Datos.Si("revisar", false) || Datos.Texto("revisado", "") == hoy) return;      // una vez al dia basta
@@ -555,7 +586,7 @@ namespace VigilanteLoL
 
         // ------------------------------------------------------------------ ajustes
         ComboBox graficos;
-        CheckBox bajar;
+        CheckBox bajar, ligero;
         TextBox registro;
         Control deLol;
 
@@ -576,9 +607,12 @@ namespace VigilanteLoL
                 MessageBox.Show(this, r, Text);
             };
             t.Controls.Add(deLol = Fila(g, graficos));
-            bajar = Tema.Casilla("Si una partida de LoL va mal, bajar sus gráficos para la siguiente", Datos.Si("bajar", true));
+            bajar = Tema.Casilla("Bajar los gráficos de LoL lo necesario para pasar de 70 FPS", Datos.Si("bajar", true));
             bajar.CheckedChanged += delegate { Datos.Poner("bajar", bajar.Checked); };
             t.Controls.Add(bajar);
+            ligero = Tema.Casilla("Cerrar el cliente de LoL mientras juegas (gana procesador; vuelve a abrirse al terminar)", Datos.Si("cliente ligero", true));
+            ligero.CheckedChanged += delegate { Datos.Poner("cliente ligero", ligero.Checked); };
+            t.Controls.Add(ligero);
             Label h = Tema.Rotulo("Lo que he hecho", Tema.Negrita(11), Tema.Texto); h.Margin = new Padding(0, Tema.P(12), 0, Tema.P(6));
             t.Controls.Add(h);
             registro = new TextBox();
@@ -588,13 +622,13 @@ namespace VigilanteLoL
             Button q = Tema.Boton1("Deshacer todo y desinstalar", false);
             q.Click += delegate { Process.Start(Assembly.GetExecutingAssembly().Location, "--quitar"); };
             t.Controls.Add(Fila(q));
-            Filas(t, "----*-");
+            Filas(t, "-----*-");
             return t;
         }
 
         void LlenarAjustes()
         {
-            deLol.Visible = bajar.Visible = Lol.Carpeta != null;
+            deLol.Visible = bajar.Visible = ligero.Visible = Lol.Carpeta != null;
             graficos.SelectedIndex = Math.Max(0, Math.Min(2, Config.Nivel));
             try { registro.Text = File.Exists(Datos.RutaRegistro) ? File.ReadAllText(Datos.RutaRegistro, Encoding.UTF8) : "Todavía nada."; } catch { }
             registro.SelectionStart = registro.TextLength;
