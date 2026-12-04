@@ -29,6 +29,23 @@ namespace VigilanteLoL
             using (Process p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true })) { p.WaitForExit(); return p.ExitCode; }
         }
 
+        static string Plan()
+        {
+            using (Process p = Process.Start(new ProcessStartInfo("powercfg.exe", "/getactivescheme") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
+            {
+                string t = p.StandardOutput.ReadToEnd();
+                return System.Text.RegularExpressions.Regex.Match(t, "[0-9a-f]{8}-[0-9a-f-]{27}").Value;
+            }
+        }
+
+        /// <summary>El diario se escribe antes de cada cambio: si no sale ahi, no se toco.</summary>
+        static bool Apuntado(params Process[] l)
+        {
+            foreach (string[] c in Cambios.Lista(true))
+                foreach (Process p in l) if (c[0] == "proceso" && c[1].StartsWith(p.Id + ":")) return true;
+            return false;
+        }
+
         public static int Correr()
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Solo en una maquina de pruebas desechable (CI=true)."); return 2; }
@@ -43,6 +60,15 @@ namespace VigilanteLoL
             string micro = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged\" + Path.Combine(dir, "Telegram.exe").Replace('\\', '#');
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(micro)) k.SetValue("LastUsedTimeStop", 0L, RegistryValueKind.QWord);
             Thread.Sleep(1500);
+            // Un proceso nace con la prioridad baja de quien lo abre: se parte de Normal para ver quien la cambia.
+            Console.WriteLine("prioridad al nacer: yo=" + Process.GetCurrentProcess().PriorityClass + " vgtray=" + tray.PriorityClass + " Discord=" + discord.PriorityClass);
+            foreach (Process x in new Process[] { discord, tray, ux, fondo, ventana, terca, rara, nube, ventilador, llamada, word }) x.PriorityClass = ProcessPriorityClass.Normal;
+            const string EQUILIBRADO = "381b4222-f694-41f0-9685-ff5bb260df2e", ALTO = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+            Orden("powercfg.exe", "/setactive " + EQUILIBRADO);
+            Console.WriteLine("plan=" + Plan() + " de mesa=" + Ajustes.DeMesa);
+            foreach (string s in new string[] { "BITS", "DiagTrack", "DoSvc", "WSearch" })
+                try { using (ServiceController c = new ServiceController(s)) { if (c.Status == ServiceControllerStatus.Stopped) c.Start(); c.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)); Console.WriteLine("servicio encendido: " + s); } }
+                catch (Exception e) { Console.WriteLine("servicio " + s + ": " + e.Message); }
             Vigilante v = new Vigilante();
             v.Empezar();
 
@@ -72,12 +98,16 @@ namespace VigilanteLoL
             ventilador.Refresh(); nube.Refresh(); llamada.Refresh(); word.Refresh();
             Ver("en partida tampoco corta la llamada ni cierra Word, la nube o los ventiladores", !llamada.HasExited && !word.HasExited && !nube.HasExited && !ventilador.HasExited);
             Ver("no frena los ventiladores ni la llamada", ventilador.PriorityClass == ProcessPriorityClass.Normal && llamada.PriorityClass == ProcessPriorityClass.Normal);
+            Ver("ninguno de esos sale en el diario de cambios", !Apuntado(tray, ux, discord, ventilador, llamada) && Apuntado(rara));
+            Ver("PC de mesa: plan de alto rendimiento", Plan() == ALTO);
             juego.PriorityClass = ProcessPriorityClass.Normal;
             Thread.Sleep(5000); juego.Refresh();
             Ver("si la prioridad baja, la vuelve a subir", juego.PriorityClass != ProcessPriorityClass.Normal);
             List<string> servicios = new List<string>();
             foreach (string[] c in Cambios.Lista(true)) if (c[0] == "servicio") servicios.Add(c[1]);
             Console.WriteLine("         servicios pausados: " + string.Join(", ", servicios.ToArray()));
+            Ver("pausa servicios de Windows", servicios.Count > 0);
+            foreach (string s in servicios) using (ServiceController c = new ServiceController(s)) Ver("parado " + s, c.Status == ServiceControllerStatus.Stopped || c.Status == ServiceControllerStatus.StopPending);
             Process reabierto = Falso("vivaldi", "ventana");
             Thread.Sleep(65000);
             Ver("respeta el navegador reabierto en plena partida", !reabierto.HasExited);
@@ -87,6 +117,7 @@ namespace VigilanteLoL
             Thread.Sleep(15000); rara.Refresh();
             Ver("devuelve la prioridad al frenado", rara.PriorityClass == ProcessPriorityClass.Normal);
             Ver("no deja nada apuntado", Cambios.Lista(true).Count == 0);
+            Ver("devuelve el plan de energia", Plan() == EQUILIBRADO);
             foreach (string s in servicios) using (ServiceController c = new ServiceController(s)) Ver("vuelve a encender " + s, c.Status == ServiceControllerStatus.Running || c.Status == ServiceControllerStatus.StartPending);
 
             Console.WriteLine("SE VA LA LUZ A MITAD DE PARTIDA");
