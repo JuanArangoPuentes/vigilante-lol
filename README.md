@@ -8,7 +8,7 @@ Programa para Windows 10 y 11 que dedica todo el PC al juego que elijas: cierra 
 
 1. Descarga **[Instalar-PanasCrewGameBoost.exe](https://github.com/JuanArangoPuentes/vigilante-lol/releases/latest/download/Instalar-PanasCrewGameBoost.exe)** y ábrelo.
 2. Windows mostrará «Windows protegió su PC», porque el programa no tiene firma de pago: pulsa **Más información** y luego **Ejecutar de todas formas**.
-3. Da el permiso de administrador y sigue los pasos: permisos, carpeta e instalar.
+3. Sigue los pasos: dar permiso de administrador, elegir la carpeta e instalar.
 4. Revisa la lista de aplicaciones, desmarca las que quieras conservar y pulsa **Así está bien: empezar**.
 
 Solo funciona cuando lo abres tú: no arranca con Windows. Ábrelo antes de jugar y se queda junto al reloj.
@@ -17,7 +17,7 @@ Solo funciona cuando lo abres tú: no arranca con Windows. Ábrelo antes de juga
 
 - **Panel:** FPS, procesador, gráfica y memoria, y qué aplicaciones quitó de segundo plano.
 - **Juego:** encuentra los juegos del PC (Steam, Epic, Xbox, Riot y los que conoce Windows) y tú eliges a cuál darle toda la prioridad.
-- **Aplicaciones:** separa las del sistema de las instaladas. Todas las instaladas salen marcadas para cerrarse al jugar; tú desmarcas las que quieras. La copia en la nube (OneDrive y parecidos) viene sin marcar.
+- **Aplicaciones:** separa las del sistema de las instaladas. Todas las instaladas salen marcadas para cerrarse al abrir el cliente de LoL (o tu juego); tú desmarcas las que quieras. La copia en la nube (OneDrive y parecidos) viene sin marcar.
 - **Estado:** busca por qué el juego va lento, arregla lo que puede y, si no basta, da un código para pedir ayuda.
 
 Al terminar de jugar devuelve Windows a como estaba.
