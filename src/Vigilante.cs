@@ -41,6 +41,7 @@ namespace VigilanteLoL
         Proc juego;
         int ausente, subidas, sinVentana;
         bool barrido;
+        DateTime otraSubida;
         string clienteVisto = "";
         DateTime finPartida;
         /// <summary>Desde cuando no hay ni juego ni cliente abiertos.</summary>
@@ -278,14 +279,14 @@ namespace VigilanteLoL
         void Relevo(Proc j)
         {
             selectores.Add(juego.Pid + ":" + juego.Creado);
-            juego = j; subidas = 0; sinVentana = 0; consumo.Clear(); fps.Clear();
+            juego = j; subidas = 0; sinVentana = 0; otraSubida = DateTime.MinValue; consumo.Clear(); fps.Clear();
             if (cuadros != null) { cuadros.Dispose(); cuadros = new Cuadros(j.Pid); }
         }
 
         void Inicio(Proc j)
         {
             if (ahora.Fase == Fase.Esperando) lock (cerradas) cerradas.Clear();
-            juego = j; ausente = 0; subidas = 0; sinVentana = 0;
+            juego = j; ausente = 0; subidas = 0; sinVentana = 0; otraSubida = DateTime.MinValue;
             inicio = DateTime.FromFileTimeUtc(j.Creado).ToLocalTime();
             esLol = Juegos.EsLol;
             if (esLol) lector = new LectorPartida(inicio);
@@ -326,13 +327,15 @@ namespace VigilanteLoL
             return true;
         }
 
-        /// <summary>Si algo protege o cambia la prioridad del juego no se pelea con ello: se repite una vez y se deja.</summary>
+        /// <summary>Si algo protege o cambia la prioridad del juego no se pelea con ello: cinco intentos espaciados y se deja.</summary>
         void Subir(Proc j)
         {
-            if (subidas >= 2 || !Ajustes.JuegoBajo(j)) return;
+            if (subidas >= 5 || DateTime.UtcNow < otraSubida || !Ajustes.JuegoBajo(j)) return;
+            otraSubida = DateTime.UtcNow.AddSeconds(60);            // algo la baja mientras el juego carga: sin prisa no se gastan los intentos
             subidas++;
             bool hecho = Ajustes.SubirJuego(j);
-            if (subidas > 1 && hecho) Datos.Anotar("La prioridad del juego había bajado: la volví a subir.");
+            if (subidas == 5) Datos.Anotar("Algo baja la prioridad del juego una y otra vez. La dejo como está.");
+            else if (subidas > 1 && hecho) Datos.Anotar("La prioridad del juego había bajado: la volví a subir.");
         }
 
         void EnPartida(List<Proc> foto, Proc j)

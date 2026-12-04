@@ -361,7 +361,7 @@ namespace VigilanteLoL
 
         void OpcionesLol()
         {
-            if (Config.Cliente("closeLeagueClientDuringGame") == false)
+            if (Config.Cliente("closeLeagueClientDuringGame") == false && Datos.Si("cliente ligero", true))
                 PonerSolo(Nivel.Aviso, "El cliente de LoL sigue abierto mientras juegas", "Es una ventana pesada que se queda gastando memoria y procesador detrás de la partida. LoL trae una opción para cerrarla al jugar y volver a abrirla al terminar.", "Cerrarlo al jugar", delegate { return Config.PonerCliente("closeLeagueClientDuringGame", true); });
             if (Config.Cliente("potatoModeEnabled") == false)
                 PonerSolo(Nivel.Aviso, "El cliente de LoL no está en modo de bajos recursos", "Quita animaciones del cliente, que abre antes y pesa menos. No cambia nada en la partida.", "Activarlo", delegate { return Config.PonerCliente("potatoModeEnabled", true); });

@@ -162,7 +162,7 @@ namespace VigilanteLoL
             Ver("PC de mesa: plan de alto rendimiento", Plan() == ALTO);
             Ver("abre el juego una sola vez", subidas == 0);
             juego.PriorityClass = ProcessPriorityClass.Normal;
-            Thread.Sleep(5000); juego.Refresh();
+            Thread.Sleep(65000); juego.Refresh();
             Ver("si la prioridad baja, la vuelve a subir", juego.PriorityClass != ProcessPriorityClass.Normal);
             List<string> servicios = new List<string>();
             foreach (string[] c in Cambios.Lista(true)) if (c[0] == "servicio") servicios.Add(c[1]);

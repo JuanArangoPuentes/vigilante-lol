@@ -239,6 +239,7 @@ namespace VigilanteLoL
             estado.Text = primera ? "Falta un paso" : p ? "Jugando" : e.Fase == Fase.Cliente ? "LoL abierto" : Juegos.Carpeta == null ? "No encuentro " + Juegos.Corto : "Listo para jugar";
             explica.Text = primera ? "Entra en Aplicaciones, revisa la lista y pulsa Empezar. Hasta entonces no toco nada."
                 : p ? (e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el PC está dedicado al juego.")
+                : e.Fase == Fase.Cliente && cierraLol ? "Cierra el cliente de LoL del todo y vuelve a abrirlo una vez: así no gastará procesador mientras juegas."
                 : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar cierro todo lo demás, para que la partida empiece limpia."
                 : Juegos.Carpeta == null ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: yo me encargo del resto.";
 
@@ -531,14 +532,16 @@ namespace VigilanteLoL
         {
             serieVieja = null;
             if (r.Media <= 0 || r.Segundos < 600) return;
-            // Solo se bajan graficos si el problema era dibujar, no internet ni otro programa.
-            bool dibujar = r.Causa == "" || r.Causa.StartsWith("la tarjeta") || r.Causa.StartsWith("el procesador") || r.Causa.StartsWith("un momento");
+            // Se bajan graficos por la media de FPS, salvo que buena parte de la partida la frenara otra cosa.
+            int veces;
+            r.Causas.TryGetValue(r.Causa, out veces);
+            bool ajeno = System.Text.RegularExpressions.Regex.IsMatch(r.Causa, "^(otro programa|poca memoria|el disco|el portátil|el antivirus|Windows)") && veces * 2 > r.Segundos / 10;
             if (r.Juego == Juegos.LOL && Config.Nivel > 0 && Config.LosDeshizo())
             {
                 Datos.Anotar("El cliente de LoL deshizo los gráficos rápidos. Los pondré con LoL cerrado.");
-                Datos.Poner("gráficos con LoL cerrado", true); Datos.Poner("bajar_a", Config.Nivel);
+                Datos.Poner("gráficos con LoL cerrado", true); Datos.Poner("bajar_a", Config.Nivel); Datos.Poner("reponer", true);
             }
-            else if (r.Juego == Juegos.LOL && dibujar && Datos.Si("bajar", true) && Config.Nivel < 2 && r.Media < (Config.Nivel == 0 ? OBJETIVO : OBJETIVO - 10)) Datos.Poner("bajar_a", Config.Nivel + 1);
+            else if (r.Juego == Juegos.LOL && !ajeno && Datos.Si("bajar", true) && Config.Nivel < 2 && r.Media < OBJETIVO) Datos.Poner("bajar_a", Config.Nivel + 1);
             if (r.Media < 50 || r.Trabas * 10 > r.Segundos / 10) Datos.Poner("revisar", true);
         }
 
@@ -559,19 +562,43 @@ namespace VigilanteLoL
                 if (h.Count > 0 && s / h.Count < OBJETIVO) Datos.Poner("bajar_a", 1); else Datos.Poner("gráficos", 0);
             }
             int n;
-            if (int.TryParse(Datos.Texto("bajar_a", ""), out n) && n > 0 && !Config.Estorba())
+            if (int.TryParse(Datos.Texto("bajar_a", ""), out n) && n > 0 && (Datos.Si("bajar", true) || Datos.Si("reponer", false)) && !Config.Estorba())
             {
-                Datos.Poner("bajar_a", "");
+                Datos.Poner("bajar_a", ""); Datos.Poner("reponer", false);
                 string r = Config.Graficos(n);
                 EnVentana(delegate { Aviso("Ajustes", "Gráficos de LoL ajustados", r + " Es para pasar de " + OBJETIVO + " FPS. Puedes volver atrás en Ajustes.", ToolTipIcon.Info); });
             }
-            // El cliente gasta tanto procesador como el propio juego. LoL trae una opcion para cerrarlo mientras se juega.
+            ClienteLigero();
+        }
+
+        volatile bool cierraLol;                                    // hay que cerrar LoL del todo una vez para que se ponga la opcion
+        bool avisadoCierra;
+
+        /// <summary>
+        /// El cliente gasta tanto procesador como el propio juego, y LoL trae una opcion para cerrarlo mientras se
+        /// juega. Se pone una vez; si despues la cambia el usuario en LoL, se respeta.
+        /// </summary>
+        void ClienteLigero()
+        {
+            const string OPCION = "closeLeagueClientDuringGame";
             bool quiere = Datos.Si("cliente ligero", true);
-            if (Config.Cliente("closeLeagueClientDuringGame") == !quiere && !Config.LolAbierto())
+            string puesto = Datos.Texto("cliente ligero puesto", "");
+            bool? hay = Config.Cliente(OPCION);
+            cierraLol = false;
+            if (!hay.HasValue || (!quiere && puesto != "1")) return;
+            if (hay == quiere) { if (puesto != (quiere ? "1" : "0")) Datos.Poner("cliente ligero puesto", quiere); return; }
+            if (puesto == (quiere ? "1" : "0")) { Datos.Poner("cliente ligero", hay.Value); Datos.Poner("cliente ligero puesto", hay.Value); return; }
+            if (!Config.LolAbierto())
             {
-                Config.PonerCliente("closeLeagueClientDuringGame", quiere);
+                if (!Config.PonerCliente(OPCION, quiere).StartsWith("Listo")) return;
+                Datos.Poner("cliente ligero puesto", quiere);
                 Datos.Anotar(quiere ? "El cliente de LoL se cerrará mientras juegas y volverá al terminar." : "El cliente de LoL seguirá abierto mientras juegas.");
+                return;
             }
+            cierraLol = quiere;
+            if (!quiere || avisadoCierra) return;
+            avisadoCierra = true;
+            EnVentana(delegate { Aviso("Panel", "Cierra LoL una vez para ganar FPS", "Cierra el cliente de LoL del todo y vuelve a abrirlo. Así dejará de gastar procesador mientras juegas.", ToolTipIcon.Info); });
         }
 
         /// <summary>Con el juego del todo cerrado: busca por que fue lenta la ultima partida.</summary>
@@ -602,7 +629,9 @@ namespace VigilanteLoL
             graficos.SelectionChangeCommitted += delegate
             {
                 string r;
+                int antes = Config.Nivel;
                 try { r = Config.Graficos(graficos.SelectedIndex); } catch (Exception e) { r = "No se pudo: " + e.Message; }
+                if (r.StartsWith("Gráficos")) { Datos.Poner("bajar_a", ""); if (Config.Nivel < antes) { bajar.Checked = false; r += " No los volveré a bajar por mi cuenta."; } }
                 LlenarAjustes();
                 MessageBox.Show(this, r, Text);
             };
@@ -630,6 +659,7 @@ namespace VigilanteLoL
         {
             deLol.Visible = bajar.Visible = ligero.Visible = Lol.Carpeta != null;
             graficos.SelectedIndex = Math.Max(0, Math.Min(2, Config.Nivel));
+            ligero.Checked = Datos.Si("cliente ligero", true);
             try { registro.Text = File.Exists(Datos.RutaRegistro) ? File.ReadAllText(Datos.RutaRegistro, Encoding.UTF8) : "Todavía nada."; } catch { }
             registro.SelectionStart = registro.TextLength;
             registro.ScrollToCaret();
