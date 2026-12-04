@@ -55,6 +55,7 @@ namespace VigilanteLoL
         }
 
         // Lo que mas cuesta dibujar, de mas a menos. Cada clave solo se cambia si ya existe y solo a la baja.
+        public const string LISTA = "2";                            // cambia cuando cambia la lista: asi llega a quien ya la tenia
         static readonly string[] rapido = {
             "ShadowQuality=0", "EnvironmentQuality=0", "EffectsQuality=0", "CharacterQuality=0", "EnableFXAA=0", "CharacterInking=0",
             "EnableHUDAnimations=0", "EnableGrassSwaying=0", "PerPixelPointLighting=0", "ShowGodray=0", "EnableScreenShake=0", "WaitForVerticalSync=0", "HideEyeCandy=1" };
@@ -113,7 +114,7 @@ namespace VigilanteLoL
                 }
                 Escribir(f, t);
             }
-            Datos.Poner("gráficos", nivel);
+            Datos.Poner("gráficos", nivel); Datos.Poner("gráficos lista", LISTA);
             string r = nivel == 0 ? "Gráficos de LoL como los tenías." : nivel == 1 ? "Gráficos de LoL en modo rápido." : menos.Length == 0 ? "Gráficos de LoL en modo rápido. La resolución de tu pantalla no la puedo bajar." : "Gráficos de LoL en modo rápido y con menos resolución.";
             Datos.Anotar(r);
             return r;

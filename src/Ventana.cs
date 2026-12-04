@@ -541,6 +541,8 @@ namespace VigilanteLoL
                 Datos.Anotar("El cliente de LoL deshizo los gráficos rápidos. Los pondré con LoL cerrado.");
                 Datos.Poner("gráficos con LoL cerrado", true); Datos.Poner("bajar_a", Config.Nivel); Datos.Poner("reponer", true);
             }
+            else if (r.Topado && r.Media < OBJETIVO)
+                Aviso("Panel", "El juego está limitado a " + r.Media.ToString("0") + " FPS", "No lo frena tu PC. Quita la sincronización vertical o sube el límite de FPS en los ajustes de video del juego.", ToolTipIcon.Info);
             else if (r.Juego == Juegos.Clave && !ajeno && Datos.Si("bajar", true) && Graficos.Hay && Graficos.Nivel < 2 && r.Media < OBJETIVO) Datos.Poner(Pendiente, Graficos.Nivel + 1);
             if (r.Media < 50 || r.Trabas * 10 > r.Segundos / 10) Datos.Poner("revisar", true);
         }
@@ -565,11 +567,14 @@ namespace VigilanteLoL
                 foreach (Partida p in h) s += p.Fps;
                 if (h.Count > 0 && s / h.Count < OBJETIVO) Datos.Poner(Pendiente, 1);
             }
+            if (Juegos.EsLol && Config.Nivel > 0 && Datos.Texto("gráficos lista", "") != Config.LISTA && Datos.Texto(Pendiente, "") == "") { Datos.Poner(Pendiente, Config.Nivel); Datos.Poner("reponer", true); }
             int n;
             if (int.TryParse(Datos.Texto(Pendiente, ""), out n) && n > 0 && (Datos.Si("bajar", true) || Datos.Si("reponer", false)) && !Graficos.Estorba())
             {
                 Datos.Poner(Pendiente, ""); Datos.Poner("reponer", false);
-                string r = Graficos.Poner(n);
+                string r;
+                try { r = Graficos.Poner(n); }
+                catch (Exception e) { Graficos.Dejar(); Datos.Anotar("No pude cambiar los gráficos de " + Juegos.Nombre + ": " + e.Message); return; }
                 EnVentana(delegate { Aviso("Ajustes", "Gráficos ajustados", r + " Es para pasar de " + OBJETIVO + " FPS. Puedes volver atrás en Ajustes.", ToolTipIcon.Info); });
             }
             if (Juegos.EsLol) ClienteLigero();

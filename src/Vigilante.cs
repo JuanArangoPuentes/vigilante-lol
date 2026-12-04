@@ -22,6 +22,7 @@ namespace VigilanteLoL
     {
         public double Media, Minimo;
         public int Trabas, Segundos;
+        public bool Topado;                             // FPS clavados: los limita la sincronizacion o un tope, no el PC
         public string Juego;                            // con cual se empezo: el elegido puede cambiar a mitad
         public string Causa = "";
         public Dictionary<string, int> Causas = new Dictionary<string, int>();
@@ -83,16 +84,6 @@ namespace VigilanteLoL
             hilo = new Thread(Bucle);
             hilo.IsBackground = true;
             hilo.Name = "motor";
-        }
-
-        /// <summary>
-        /// Con el procesador al 100% un hilo normal se queda sin turno justo cuando hace falta. Solo en partida
-        /// va por encima de todo menos del juego, y gasta casi nada.
-        /// </summary>
-        void Delante(bool si)
-        {
-            System.Diagnostics.Process.GetCurrentProcess().PriorityClass = si ? System.Diagnostics.ProcessPriorityClass.AboveNormal : System.Diagnostics.ProcessPriorityClass.Normal;
-            hilo.Priority = si ? ThreadPriority.Highest : ThreadPriority.Normal;
         }
 
         public void Empezar()
@@ -296,7 +287,6 @@ namespace VigilanteLoL
             res = new Resumen();
             res.Juego = Juegos.Clave;
             Historia.Medida(null, null, null);
-            Delante(true);
             fps.Clear(); ultimaCausa = ""; seguidas = 0; anterior = null;
             veces.Clear(); frenados.Clear(); dejados.Clear(); consumo.Clear(); cola.Clear(); pedido = null;
             medida = DateTime.UtcNow.AddSeconds(10);
@@ -360,12 +350,17 @@ namespace VigilanteLoL
             foreach (Muestra m in Nuevas()) if (m.Tiempo > 15) fps.Add(m.Fps);
             if (cuadros != null) { cuadros.Dispose(); cuadros = null; }
             res.Media = Promedio(fps);
+            if (fps.Count > 15)
+            {
+                List<double> o = new List<double>(fps);
+                o.Sort();
+                res.Topado = o[o.Count * 9 / 10] - o[o.Count / 4] < 2;
+            }
             int mas = 0;
             foreach (KeyValuePair<string, int> c in res.Causas) if (c.Value > mas) { mas = c.Value; res.Causa = c.Key; }
             string red = Red.Terminar();
             if (red != "") Datos.Anotar(red);
             medidor.Dispose(); medidor = null; porEmpezar = false; finPartida = DateTime.UtcNow;
-            Delante(false);
             juego = null; cola.Clear(); pedido = null;
             int n = Ajustes.Restaurar();
             Datos.Anotar("TERMINA PARTIDA. " + (res.Media > 0 ? "Media " + res.Media.ToString("0") + " FPS, mínimo " + res.Minimo.ToString("0") + ", tirones " + res.Trabas + ". " : "")

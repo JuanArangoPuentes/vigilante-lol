@@ -111,10 +111,12 @@ namespace VigilanteLoL
             try
             {
                 if (pulso == null) return;
-                if (manija != IntPtr.Zero && ++vueltas % 3 == 0) Calmar();
+                if (manija != IntPtr.Zero && ++vueltas % 3 == 0) try { Calmar(); } catch (Exception) { }
             }
             finally { Monitor.Exit(candado); }
-            double a = Eco(Puerta()), b = Eco(FUERA);
+            double a, b;
+            try { a = Eco(Puerta()); b = Eco(FUERA); }
+            catch (Exception) { return; }                           // la tarjeta puede desaparecer a media partida
             lock (candado)
             {
                 if (a >= 0) casa.Add(a);

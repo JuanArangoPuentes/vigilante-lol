@@ -14,7 +14,6 @@ namespace VigilanteLoL
     static class Graficos
     {
         const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Multiline;
-        static readonly Encoding utf8 = new UTF8Encoding(false);
 
         static string Llave { get { return "gráficos " + Juegos.Clave; } }
         public static int Nivel { get { int n; return Juegos.EsLol ? Config.Nivel : int.TryParse(Datos.Texto(Llave, "0"), out n) ? n : 0; } }
@@ -41,6 +40,51 @@ namespace VigilanteLoL
             string r = "Gráficos de " + Juegos.Nombre + (nivel == 0 ? " como los tenías." : nivel == 1 ? " en modo rápido." : " en modo rápido y con menos resolución.");
             Datos.Anotar(r);
             return r;
+        }
+
+        /// <summary>Tras un fallo: se deja como esta y no se vuelve a intentar solo.</summary>
+        public static void Dejar() { Datos.Poner(Juegos.EsLol ? "gráficos" : Llave, Nivel); }
+
+        // ---------------------------------------------------------------- archivos del usuario
+        /// <summary>Latin-1 conserva cada byte tal cual; con marca de Unicode, se respeta.</summary>
+        static Encoding Codigo(string f)
+        {
+            byte[] b = File.Exists(f) ? File.ReadAllBytes(f) : new byte[0];
+            return b.Length > 1 && b[0] == 0xFF && b[1] == 0xFE ? Encoding.Unicode : b.Length > 2 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF ? new UTF8Encoding(true) : Encoding.GetEncoding(28591);
+        }
+        static string Leer(string f) { return File.Exists(f) ? File.ReadAllText(f, Codigo(f)) : ""; }
+        /// <summary>O queda entero el nuevo o queda entero el viejo, con los atributos que tenia.</summary>
+        static void Escribir(string f, string t)
+        {
+            if (!File.Exists(f)) { File.WriteAllText(f, t, Encoding.GetEncoding(28591)); return; }
+            string n = f + ".panas";
+            File.Delete(n);
+            File.WriteAllText(n, t, Codigo(f));
+            FileAttributes a = File.GetAttributes(f);
+            File.SetAttributes(f, a & ~FileAttributes.ReadOnly);
+            try { File.Replace(n, f, null); }
+            finally { File.SetAttributes(f, a); }
+        }
+
+        /// <summary>Un juego abierto al que se le cambiaron los graficos, o null.</summary>
+        public static string Abierto()
+        {
+            List<Proc> foto = null;
+            foreach (string[] c in Cambios.Lista(false))
+            {
+                if (c[0] != "cvar" && c[0] != "unreal") continue;
+                string donde = c[1].Substring(0, c[1].LastIndexOf('|')), carpeta = Path.GetDirectoryName(donde) + "\\";
+                Match m = Regex.Match(donde, @"\\([^\\]+)\\Saved\\Config\\", O);
+                if (foto == null) foto = Foto.Tomar();
+                Proc p = foto.Find(delegate(Proc x)
+                {
+                    if (x.Sesion != Reglas.MiSesion || Reglas.EsDeRiot(x)) return false;
+                    if (c[0] == "unreal") return m.Success && x.Nombre.StartsWith(m.Groups[1].Value, StringComparison.OrdinalIgnoreCase) && x.Nombre.EndsWith("Shipping", StringComparison.OrdinalIgnoreCase);
+                    return x.Ruta != null && x.Ruta.StartsWith(carpeta, StringComparison.OrdinalIgnoreCase);
+                });
+                if (p != null) return p.Nombre;
+            }
+            return null;
         }
 
         // ---------------------------------------------------------------- Team Fortress 2
@@ -73,26 +117,31 @@ namespace VigilanteLoL
         {
             List<string> g = new List<string>(tf2Guardadas);
             if (nivel > 1) g.AddRange(tf2Menos);
-            string cfg = Path.Combine(tf, @"cfg\config.cfg"), t = File.Exists(cfg) ? File.ReadAllText(cfg) : "";
+            string t = Leer(Path.Combine(tf, @"cfg\config.cfg")), f = Path.Combine(tf, @"cfg\autoexec.cfg"), suyo = Leer(f);
+            StringBuilder s = new StringBuilder();
             foreach (string l in g)
             {
                 string n = l.Substring(0, l.IndexOf(' ')), v = l.Substring(l.IndexOf(' ') + 1);
-                Match m = Regex.Match(t, "^" + n + "[ \t]+\"([^\"\r\n]*)\"", O);
+                Match m = Regex.Match(t, "^" + n + "[ \t]+\"([^\"\r\n]*)\"", O), a = Regex.Match(suyo, "^[ \t]*" + n + "[ \t]+\"?([^\"\\s]+)", O);
+                string hay = a.Success ? a.Groups[1].Value : m.Success ? m.Groups[1].Value : null;
+                // Solo a la baja: si el usuario ya lo tiene igual o mas ligero, o lo eligio en las de red, se respeta.
+                if (hay != null && (Regex.IsMatch(n, "^(cl_|rate|engine)", O) || (n == "mat_picmip" ? Lol.Num(hay) >= Lol.Num(v) : n != "mat_viewportupscale" && Lol.Num(hay) <= Lol.Num(v)))) continue;
                 Cambios.Apuntar(false, "cvar", tf + "|" + n, (m.Success ? m.Groups[1].Value : "") + "|" + v);
+                s.Append(l).Append('\n');
             }
-            string f = Path.Combine(tf, @"cfg\autoexec.cfg"), antes = File.Exists(f) ? File.ReadAllText(f) : "";
-            File.WriteAllText(f, (antes == "" || antes.EndsWith("\n") ? antes : antes + "\r\n") + (ABRE + "\n" + TF2 + string.Join("\n", g.ToArray()) + "\n" + CIERRA + "\n").Replace("\n", "\r\n"), utf8);
+            if (s.Length == 0) Cambios.Apuntar(false, "cvar", tf + "|nada", "|");                  // para saber que hay un bloque que quitar
+            Escribir(f, (suyo == "" || suyo.EndsWith("\n") ? suyo : suyo + "\r\n") + (ABRE + "\n" + TF2 + s + CIERRA + "\n").Replace("\n", "\r\n"));
         }
 
         static void QuitarBloque(string tf)
         {
             string f = Path.Combine(tf, @"cfg\autoexec.cfg");
             if (!File.Exists(f)) return;
-            string t = File.ReadAllText(f);
+            string t = Leer(f);
             int a = t.IndexOf(ABRE, StringComparison.Ordinal), b = t.IndexOf(CIERRA, StringComparison.Ordinal);
             if (a < 0 || b < a) return;
             t = t.Remove(a, b + CIERRA.Length - a).TrimEnd('\r', '\n');
-            if (t == "") File.Delete(f); else File.WriteAllText(f, t + "\r\n", utf8);
+            if (t == "") File.Delete(f); else Escribir(f, t + "\r\n");
         }
 
         // ---------------------------------------------------------------- motor Unreal
@@ -128,7 +177,7 @@ namespace VigilanteLoL
 
         static void PonerUnreal(string ini, int nivel)
         {
-            string t = File.ReadAllText(ini);
+            string t = Leer(ini);
             List<string> l = new List<string>(unreal);
             if (nivel > 1) l.Add("sg.ResolutionQuality=75");
             foreach (string par in l)
@@ -139,7 +188,7 @@ namespace VigilanteLoL
                 Cambios.Apuntar(false, "unreal", ini + "|" + k, m.Groups[1].Value + "|" + v);
                 t = t.Remove(m.Groups[1].Index, m.Groups[1].Length).Insert(m.Groups[1].Index, v);
             }
-            File.WriteAllText(ini, t, utf8);
+            Escribir(ini, t);
         }
 
         // ---------------------------------------------------------------- vuelta atras
@@ -160,12 +209,12 @@ namespace VigilanteLoL
                     string f = c[0] == "cvar" ? Path.Combine(donde, @"cfg\config.cfg") : donde;
                     if (c[0] == "cvar") tf2.Add(donde);
                     if (!File.Exists(f)) continue;
-                    string t = File.ReadAllText(f);
+                    string t = Leer(f);
                     Match m = c[0] == "cvar" ? Regex.Match(t, "^" + Regex.Escape(k) + "[ \t]+\"([^\"\r\n]*)\"[^\r\n]*\r?\n?", O) : Regex.Match(t, "^" + Regex.Escape(k) + "=([^\r\n]*)", O);
                     if (!m.Success || Lol.Num(m.Groups[1].Value) != Lol.Num(puse)) continue;     // lo cambio el usuario: manda lo suyo
                     if (c[0] == "cvar" && era == "") t = t.Remove(m.Index, m.Length);               // no estaba: el juego pone su valor normal
                     else t = t.Remove(m.Groups[1].Index, m.Groups[1].Length).Insert(m.Groups[1].Index, era);
-                    File.WriteAllText(f, t, utf8);
+                    Escribir(f, t);
                 }
                 catch (Exception) { quedan.Add(c); todo = false; }
             }
