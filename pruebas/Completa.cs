@@ -179,15 +179,21 @@ namespace VigilanteLoL
             Ver("LoL sale el primero", lista[0][0] == Juegos.LOL && Juegos.EsLol);
             Ver("aparece el juego anadido a mano", lista.Exists(delegate(string[] j) { return j[0] == carpeta; }));
             Juegos.Elegir(carpeta);
-            Process lanzador = Falso(carpeta, "MiJuegoLauncher", "ventana"), mio = Falso(carpeta, "MiJuego", "dibuja");
+            Process lanzador = Falso(carpeta, "MiJuegoLauncher", "ventana"), selector = Falso(carpeta, "MiSelector", "ventana");
+            Thread.Sleep(10000);
+            Process mio = Falso(carpeta, "MiJuego", "dibuja");
             Thread.Sleep(45000); mio.Refresh(); lanzador.Refresh();
             Console.WriteLine("         FPS medidos: " + v.Ahora.Fps.ToString("0.0") + (File.Exists(Path.Combine(carpeta, "MiJuego.exe.guardado")) ? " (" + File.ReadAllText(Path.Combine(carpeta, "MiJuego.exe.guardado")) + ")" : ""));
             Ver("lo detecta y le da la prioridad", v.Ahora.Fase == Fase.Partida && mio.PriorityClass != ProcessPriorityClass.Normal && mio.PriorityClass != ProcessPriorityClass.BelowNormal);
             Ver("no cierra su lanzador", !lanzador.HasExited);
             Ver("mide sus FPS sin tocarlo", v.Ahora.Fps > 45 && v.Ahora.Fps < 70);
-            mio.Kill(); lanzador.Kill();
+            Juegos.Elegir(Juegos.LOL);
+            Thread.Sleep(8000); mio.Refresh();
+            Ver("si se elige otro juego a mitad, suelta el de antes", v.Ahora.Fase == Fase.Esperando);
+            Juegos.Elegir(carpeta);
+            mio.Kill(); lanzador.Kill(); selector.Kill();
             Thread.Sleep(12000);
-            Ver("guarda la partida para el panel", Historia.Partidas().Count == 1 && Historia.Ultima().Length > 1);
+            Ver("guarda la partida para el panel", Historia.Partidas().Count >= 1 && Historia.Ultima().Length > 1);
             Juegos.Elegir(Juegos.LOL);
 
             Console.WriteLine("SE VA LA LUZ A MITAD DE PARTIDA");

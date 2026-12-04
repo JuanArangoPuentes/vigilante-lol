@@ -87,8 +87,9 @@ namespace VigilanteLoL
             try { JuegosDeEpic(d); } catch { }
             try { JuegosDeXbox(d); } catch { }
             try { JuegosQueConoceWindows(d); } catch { }
-            string mio = Datos.Texto("juego a mano", "");
-            if (File.Exists(mio)) PonerJuego(d, Path.GetDirectoryName(mio), Path.GetFileNameWithoutExtension(mio), "", mio);
+            string mc = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
+            if (Directory.Exists(mc)) PonerJuego(d, mc, "Minecraft", "Mojang", null);
+            foreach (string mio in Datos.Texto("juego a mano", "").Split('|')) if (File.Exists(mio)) PonerJuego(d, Path.GetDirectoryName(mio), Path.GetFileNameWithoutExtension(mio), "", mio);
             List<Programa> l = new List<Programa>(d.Values);
             l.Sort(delegate(Programa a, Programa b) { return (b.Carpeta ?? "").Length.CompareTo((a.Carpeta ?? "").Length); });     // la carpeta mas larga manda
             lock (candado)
@@ -135,6 +136,9 @@ namespace VigilanteLoL
             }
             if (p.Carpeta != null && Regex.IsMatch(p.Carpeta, @"\\(steamapps\\common|XboxGames|Epic Games|GOG Galaxy\\Games|GOG Games|EA Games|Ubisoft Game Launcher\\games)\\", O)
                 && p.Tipo == "" && !Regex.IsMatch(p.Carpeta, @"\\Launcher$", O)) p.Tipo = JUEGO;
+
+            if (p.Carpeta != null && p.Tipo == "" && Regex.IsMatch(p.Empresa, "^(blizzard|activision|rockstar games|ubisoft|electronic arts)", O)
+                && !Regex.IsMatch(p.Nombre, @"launcher|battle\.net|connect|social club|\bapp\b|anti-?cheat", O)) p.Tipo = JUEGO;
 
             if (Regex.IsMatch(p.Empresa, "^riot games", O) || Regex.IsMatch(p.Nombre, "^(riot |league of legends|valorant|teamfight)", O)) p.Sistema = RIOT;
             else if (p.Carpeta != null && p.Carpeta.StartsWith(Reglas.Windows, StringComparison.OrdinalIgnoreCase)) p.Sistema = WINDOWS;
@@ -258,7 +262,15 @@ namespace VigilanteLoL
             {
                 string c = u.Name + "XboxGames";
                 if (u.DriveType != DriveType.Fixed || !Directory.Exists(c)) continue;
-                foreach (string j in Directory.GetDirectories(c)) if (Directory.Exists(Path.Combine(j, "Content"))) PonerJuego(d, j, Path.GetFileName(j), "Xbox", null);
+                foreach (string j in Directory.GetDirectories(c))
+                {
+                    if (!Directory.Exists(Path.Combine(j, "Content"))) continue;
+                    PonerJuego(d, j, Path.GetFileName(j), "Xbox", null);
+                    // La Tienda lo apunta tambien por su lado, en una carpeta desde la que no se juega.
+                    string f = Path.Combine(j, @"Content\appxmanifest.xml");
+                    Match m = Regex.Match(File.Exists(f) ? File.ReadAllText(f) : "", "<Identity\\s[^>]*?\\bName=\"([^\"]+)\"");
+                    if (m.Success) foreach (string k in new List<string>(d.Keys)) if (k.StartsWith("tienda:" + m.Groups[1].Value + "_", StringComparison.OrdinalIgnoreCase)) d.Remove(k);
+                }
             }
         }
 

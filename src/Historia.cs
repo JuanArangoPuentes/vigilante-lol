@@ -19,7 +19,7 @@ namespace VigilanteLoL
             try
             {
                 List<string> l = new List<string>(File.Exists(Ruta) ? File.ReadAllLines(Ruta, Encoding.UTF8) : new string[0]);
-                l.Add(cuando.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "\t" + Juegos.Clave + "\t" + r.Media.ToString("0.0", CultureInfo.InvariantCulture) + "\t" + r.Minimo.ToString("0", CultureInfo.InvariantCulture) + "\t" + r.Trabas + "\t" + r.Causa + "\t" + s);
+                l.Add(cuando.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "\t" + r.Juego + "\t" + r.Media.ToString("0.0", CultureInfo.InvariantCulture) + "\t" + r.Minimo.ToString("0", CultureInfo.InvariantCulture) + "\t" + r.Trabas + "\t" + r.Causa + "\t" + s);
                 if (l.Count > 60) l.RemoveRange(0, l.Count - 60);
                 File.WriteAllLines(Ruta, l.ToArray(), Encoding.UTF8);
             }

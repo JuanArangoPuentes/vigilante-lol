@@ -37,8 +37,10 @@ class Falso : Form
     static extern int D3D11CreateDeviceAndSwapChain(IntPtr adaptador, int tipo, IntPtr software, int opciones, IntPtr niveles, int n, int sdk, ref CADENA c, out IntPtr cadena, out IntPtr equipo, out int nivel, out IntPtr contexto);
     delegate int Entregar(IntPtr yo, int espera, int opciones);
 
+    static byte[] peso;
     void Dibujar()
     {
+        peso = new byte[150 << 20]; for (int i = 0; i < peso.Length; i += 4096) peso[i] = 1;        // pesa como un juego
         CADENA c = new CADENA();
         c.Ancho = 200; c.Alto = 100; c.Hz = 60; c.HzDiv = 1; c.Formato = 28; c.Muestras = 1; c.Uso = 0x20; c.Buferes = 1; c.Ventana = h2; c.EnVentana = 1;
         IntPtr cadena, equipo, contexto; int nivel;

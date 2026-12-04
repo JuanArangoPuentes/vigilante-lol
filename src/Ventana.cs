@@ -71,6 +71,7 @@ namespace VigilanteLoL
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
+            Inventario.Renovar();                                   // puede haber programas o juegos nuevos
         }
         public void Salir() { salir = true; Close(); Application.ExitThread(); }
 
@@ -301,7 +302,7 @@ namespace VigilanteLoL
                 {
                     d.Title = "Busca el programa del juego"; d.Filter = "Programas (*.exe)|*.exe";
                     if (d.ShowDialog(this) != DialogResult.OK) return;
-                    Datos.Poner("juego a mano", d.FileName);
+                    Datos.Poner("juego a mano", Datos.Texto("juego a mano", "") + "|" + d.FileName);
                     Inventario.Renovar();
                 }
             };
@@ -530,7 +531,7 @@ namespace VigilanteLoL
             if (r.Media <= 0 || r.Segundos < 600) return;
             // Solo se bajan graficos si el problema era dibujar, no internet ni otro programa.
             bool dibujar = r.Causa == "" || r.Causa.StartsWith("la tarjeta") || r.Causa.StartsWith("el procesador") || r.Causa.StartsWith("un momento");
-            if (Juegos.EsLol && r.Media < 45 && dibujar && Datos.Si("bajar", true) && Config.Nivel < 2) Datos.Poner("bajar_a", Config.Nivel + 1);
+            if (r.Juego == Juegos.LOL && r.Media < 45 && dibujar && Datos.Si("bajar", true) && Config.Nivel < 2) Datos.Poner("bajar_a", Config.Nivel + 1);
             if (r.Media < 50 || r.Trabas * 10 > r.Segundos / 10) Datos.Poner("revisar", true);
         }
 

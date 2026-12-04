@@ -73,16 +73,20 @@ namespace VigilanteLoL
             }
         }
 
+        static string valorant;
         public static string Valorant
         {
             get
             {
-                foreach (string u in new string[] { "C", "D", "E", "F", "G" }) if (Directory.Exists(u + @":\Riot Games\VALORANT\live")) return u + @":\Riot Games\VALORANT";
+                if (valorant != null && Directory.Exists(valorant)) return valorant;
+                List<string> l = Lol.DeRiot("valorant");
+                foreach (string u in new string[] { "C", "D", "E", "F", "G" }) l.Add(u + @":\Riot Games\VALORANT\live");
+                foreach (string c in l) if (Directory.Exists(Path.Combine(c, "ShooterGame"))) return valorant = Path.GetDirectoryName(c.TrimEnd('\\'));
                 return null;
             }
         }
 
-        static readonly Regex ayudante = new Regex(@"launcher|crash|anti-?cheat|^be(service|launcher)|start_protected|redist|setup|install|unins|helper|cef|webview|report|updat|dxsetup|overlay|^steam|patcher|bootstrap|benchmark", O);
+        static readonly Regex ayudante = new Regex(@"launcher|crash(report|handler|pad|sender|dump|monitor)|anti-?cheat|_(be|eac)(_eos)?$|^minecraft$|^be(service|launcher)|start_protected|redist|setup|install|unins|helper|^cef|cef(sharp|sub|proc)|webview|report|updat|dxsetup|overlay|^steam(webhelper|service|errorreporter.*)?$|patcher|bootstrap|benchmark", O);
 
         /// <summary>Esta en la carpeta del juego, pero es su lanzador, su antitrampas o su instalador.</summary>
         public static bool NoEsElJuego(string exe)
@@ -108,7 +112,7 @@ namespace VigilanteLoL
             {
                 if (p.Sesion != Reglas.MiSesion || Reglas.EsDeRiot(p) || (mejor != null && p.Memoria <= mejor.Memoria)) continue;
                 string r = p.Ruta;
-                if (r == null || !Dentro(r, c) || ayudante.IsMatch(p.Nombre)) continue;
+                if (r == null || !Suyo(p.Nombre, r, c) || ayudante.IsMatch(p.Nombre)) continue;
                 if (v == null) v = Foto.Ventanas(false);
                 if (v.ContainsKey(p.Pid)) mejor = p;
             }
@@ -117,11 +121,17 @@ namespace VigilanteLoL
 
         static bool Dentro(string ruta, string carpeta) { return ruta.Length > carpeta.Length && ruta[carpeta.Length] == '\\' && ruta.StartsWith(carpeta, StringComparison.OrdinalIgnoreCase); }
 
+        /// <summary>De la carpeta del juego. Minecraft corre en un Java que esta en otra parte.</summary>
+        static bool Suyo(string nombre, string ruta, string c)
+        {
+            return Dentro(ruta, c) || (c.IndexOf("minecraft", StringComparison.OrdinalIgnoreCase) >= 0 && Regex.IsMatch(nombre, "^javaw?$", O));
+        }
+
         // De que tienda depende cada juego mientras se juega: cerrarla podria echarte de la partida.
         static readonly string[][] tiendas = new string[][] {
-            new string[] { @"\\steamapps\\", "^(steam|upc|ubisoft|uplay|ea[a-z]|origin)" }, new string[] { @"\\Ubisoft", "^(upc|ubisoft|uplay)" }, new string[] { @"\\(EA Games|Origin Games)\\", "^(ea[a-z]|origin)" },
+            new string[] { @"\\steamapps\\", "^(steam|gameoverlayui|vr(server|monitor|compositor|dashboard|webhelper)|ovr|upc|ubisoft|uplay|ea[a-z]|origin)" }, new string[] { @"\\Ubisoft", "^(upc|ubisoft|uplay)" }, new string[] { @"\\(EA Games|Origin Games)\\", "^(ea[a-z]|origin)" },
             new string[] { @"\\(XboxGames|WindowsApps)\\", "^(xbox|gaming)" }, new string[] { "Rockstar|Grand Theft|Red Dead", "rockstar|socialclub|^launcher$" },
-            new string[] { @"Battle\.net|Blizzard|Overwatch|Diablo|Warcraft|Hearthstone|StarCraft|Call of Duty", @"^battle\.net|^agent$" }, new string[] { @"\\GOG", "galaxy" } };
+            new string[] { @"Battle\.net|Blizzard|Overwatch|Diablo|Warcraft|Hearthstone|StarCraft|Call of Duty", @"^battle\.net|^agent$" }, new string[] { @"\\GOG", "galaxy" }, new string[] { "minecraft", "minecraft|tlauncher" } };
 
         /// <summary>true si el proceso es del juego elegido o le hace falta.</summary>
         public static bool Necesita(string nombre, string ruta)
@@ -129,7 +139,7 @@ namespace VigilanteLoL
             if (nombreLol != null) return false;                    // a lo de Riot ya no se llega: es intocable
             string c = Carpeta;
             if (c == null) return false;
-            if (Dentro(ruta, c)) return true;
+            if (Suyo(nombre, ruta, c)) return true;
             Programa p = Elegido;
             if (p != null && p.Empresa == "Epic Games" && Regex.IsMatch(nombre, "^(epic|eos|upc|ubisoft|uplay|ea[a-z]|origin|rockstar|socialclub)", O)) return true;
             foreach (string[] t in tiendas) if (Regex.IsMatch(c + "\\", t[0], O) && Regex.IsMatch(nombre, t[1], O)) return true;

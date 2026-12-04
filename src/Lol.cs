@@ -39,13 +39,14 @@ namespace VigilanteLoL
             }
         }
 
-        static IEnumerable<string> Candidatas()
+        /// <summary>Donde dice el cliente de Riot que instalo un juego suyo.</summary>
+        public static List<string> DeRiot(string producto)
         {
             string meta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Riot Games\Metadata");
             List<string> l = new List<string>();
             try
             {
-                foreach (string d in Directory.GetDirectories(meta, "league_of_legends.*"))
+                foreach (string d in Directory.GetDirectories(meta, producto + ".*"))
                     foreach (string f in Directory.GetFiles(d, "*.product_settings.yaml"))
                     {
                         Match m = Regex.Match(File.ReadAllText(f), "product_install_full_path:\\s*\"?([^\"\\r\\n]+)");
@@ -53,6 +54,12 @@ namespace VigilanteLoL
                     }
             }
             catch { }
+            return l;
+        }
+
+        static IEnumerable<string> Candidatas()
+        {
+            List<string> l = DeRiot("league_of_legends");
             foreach (string u in new string[] { "C", "D", "E", "F", "G" }) l.Add(u + @":\Riot Games\League of Legends");
             return l;
         }

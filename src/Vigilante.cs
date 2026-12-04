@@ -22,6 +22,7 @@ namespace VigilanteLoL
     {
         public double Media, Minimo;
         public int Trabas, Segundos;
+        public string Juego;                            // con cual se empezo: el elegido puede cambiar a mitad
         public string Causa = "";
         public Dictionary<string, int> Causas = new Dictionary<string, int>();
     }
@@ -37,7 +38,7 @@ namespace VigilanteLoL
 
         // --- partida en curso ---
         Proc juego;
-        int ausente, subidas;
+        int ausente, subidas, sinVentana;
         bool esLol;
         List<Muestra> Nuevas() { return esLol ? lector.Nuevas() : cuadros != null ? cuadros.Nuevas() : new List<Muestra>(); }
         LectorPartida lector;                           // con LoL
@@ -115,9 +116,14 @@ namespace VigilanteLoL
         int Vuelta()
         {
             List<Proc> foto = Foto.Tomar();
+            if (juego != null && res.Juego != Juegos.Clave) Fin();          // el usuario ha elegido otro
             // Mientras siga vivo es el mismo juego, aunque su ventana parpadee al cargar o al cambiar de pantalla.
             Proc j = juego == null ? null : foto.Find(delegate(Proc p) { return p.Pid == juego.Pid && p.Creado == juego.Creado; });
-            if (j == null) j = Juegos.Buscar(foto);
+            // Hay juegos que se quedan junto al reloj al cerrarlos (Roblox): un minuto sin ventana es haber terminado.
+            if (j != null && !esLol) { sinVentana = Foto.Ventanas(true).ContainsKey(j.Pid) ? 0 : sinVentana + 1; if (sinVentana > 30) j = null; }
+            // Lo primero que abre ventana puede ser un selector de servidores: si aparece otro mucho mas grande, ese es el juego.
+            Proc otro = j != null && esLol ? null : Juegos.Buscar(foto);
+            if (j == null || (otro != null && otro.Memoria > 2 * j.Memoria)) j = otro;
             if (!Datos.Si("aceptada " + Instalacion.Usuario, false) || !Inventario.Listo) { Publicar(Fase.Esperando); return 2000; }     // hasta que el usuario acepte la lista no se toca nada
             if (j != null && (juego == null || j.Pid != juego.Pid || j.Creado != juego.Creado))
             {
@@ -219,13 +225,14 @@ namespace VigilanteLoL
         void Inicio(Proc j)
         {
             if (ahora.Fase == Fase.Esperando) lock (cerradas) cerradas.Clear();
-            juego = j; ausente = 0; subidas = 0;
+            juego = j; ausente = 0; subidas = 0; sinVentana = 0;
             inicio = DateTime.FromFileTimeUtc(j.Creado).ToLocalTime();
             esLol = Juegos.EsLol;
             if (esLol) lector = new LectorPartida(inicio);
             else if (Datos.EsAdmin && !Datos.Simular && Juegos.Clave != Juegos.VALORANT) cuadros = new Cuadros(j.Pid);
             medidor = new Medidor();
             res = new Resumen();
+            res.Juego = Juegos.Clave;
             fps.Clear(); ultimaCausa = ""; seguidas = 0; anterior = null;
             veces.Clear(); frenados.Clear(); dejados.Clear(); consumo.Clear(); cola.Clear(); pedido = null;
             medida = DateTime.UtcNow.AddSeconds(10);
