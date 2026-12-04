@@ -6,6 +6,51 @@ namespace VigilanteLoL
 {
     static class Prueba
     {
+        /// <summary>Un TF2 y un juego Unreal de mentira: pone los dos niveles, imita lo que guarda el juego y lo deshace.</summary>
+        public static int Graficos2(string raiz)
+        {
+            int mal = 0;
+            Action<string, bool> ver = delegate(string q, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + q); if (!ok) mal++; };
+            string tf = Path.Combine(raiz, @"Tf2Falso"), cfg = Path.Combine(tf, @"tf\cfg\config.cfg"), auto = Path.Combine(tf, @"tf\cfg\autoexec.cfg");
+            Directory.CreateDirectory(Path.GetDirectoryName(cfg)); Directory.CreateDirectory(Path.Combine(tf, @"tf\custom\mihud"));
+            File.WriteAllText(Path.Combine(tf, @"tf\gameinfo.txt"), "x"); File.WriteAllText(Path.Combine(tf, "tf_win64.exe"), "x");
+            string original = "unbindall\r\nbind \"w\" \"+forward\"\r\nmat_antialias \"2\"\r\nmat_picmip \"-1\"\r\nname \"pana\"\r\n";
+            File.WriteAllText(cfg, original); File.WriteAllText(auto, "sensitivity 2\r\n");
+            string pro = "PanaJuego" + System.Diagnostics.Process.GetCurrentProcess().Id, ue = Path.Combine(raiz, "UnrealFalso"), bin = Path.Combine(ue, pro + @"\Binaries\Win64");
+            string ini = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), pro + @"\Saved\Config\WindowsClient\GameUserSettings.ini");
+            Directory.CreateDirectory(bin); Directory.CreateDirectory(Path.GetDirectoryName(ini));
+            File.WriteAllText(Path.Combine(bin, pro + "-Win64-Shipping.exe"), "x");
+            string uno = "[ScalabilityGroups]\r\nsg.ResolutionQuality=100.000000\r\nsg.ShadowQuality=3\r\nsg.TextureQuality=0\r\n[Otra]\r\nx=1\r\n";
+            File.WriteAllText(ini, uno);
+            Datos.Poner("juego a mano", Path.Combine(tf, "tf_win64.exe") + "|" + Path.Combine(ue, pro + ".exe"));
+            File.WriteAllText(Path.Combine(ue, pro + ".exe"), "x");
+            Inventario.Leer();
+
+            Juegos.Elegir(tf);
+            ver("reconoce TF2", Graficos.Hay && Juegos.Carpeta == tf);
+            Console.WriteLine("         " + Graficos.Poner(1));
+            string t = File.ReadAllText(auto);
+            ver("escribe su bloque sin tocar lo del usuario", t.StartsWith("sensitivity 2") && t.Contains("r_shadows 0") && !t.Contains("mat_viewportscale") && File.ReadAllText(cfg) == original);
+            Graficos.Poner(2);
+            t = File.ReadAllText(auto);
+            ver("el nivel 2 baja la resolucion y no repite el bloque", t.Contains("mat_viewportscale 0.75") && t.IndexOf(">>> Panas") == t.LastIndexOf(">>> Panas"));
+            // Al salir, TF2 guarda los valores que tenia puestos.
+            File.WriteAllText(cfg, original.Replace("mat_antialias \"2\"", "mat_antialias \"0\"").Replace("mat_picmip \"-1\"", "mat_picmip \"1\"") + "mat_viewportscale \"0.750000\"\r\ncl_interp \"0\"\r\n");
+            Graficos.Poner(0);
+            ver("al volver atras queda todo igual", File.ReadAllText(auto) == "sensitivity 2\r\n" && File.ReadAllText(cfg) == original && Graficos.Nivel == 0);
+
+            Juegos.Elegir(ue);
+            ver("reconoce un juego Unreal", Graficos.Hay);
+            Graficos.Poner(2);
+            t = File.ReadAllText(ini);
+            ver("solo baja, y solo lo que existe", t.Contains("sg.ShadowQuality=0") && t.Contains("sg.ResolutionQuality=75") && t.Contains("sg.TextureQuality=0") && !t.Contains("sg.EffectsQuality"));
+            ver("deshacer todo lo devuelve", Graficos.Deshacer(null) && File.ReadAllText(ini) == uno && Cambios.Lista(false).FindAll(delegate(string[] c) { return c[0] == "cvar" || c[0] == "unreal"; }).Count == 0);
+            Juegos.Elegir(Juegos.LOL);
+            Datos.Poner("juego a mano", "");
+            Directory.Delete(tf, true); Directory.Delete(ue, true); Directory.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), pro), true);
+            return mal;
+        }
+
         static int Main(string[] a)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -18,6 +63,18 @@ namespace VigilanteLoL
                 List<Proc> f = Foto.Tomar();
                 Console.WriteLine(f.Count + " procesos en " + (DateTime.UtcNow - t).TotalMilliseconds.ToString("0.0") + " ms; admin=" + Datos.EsAdmin + " datos=" + Datos.Carpeta);
                 foreach (App x in App.Lista(f)) Console.WriteLine("{0,-9} {1,-34} {2,5} MB {3} {4} | {5}", x.Trato, x.Nombre, x.Memoria >> 20, x.ConVentana ? "VENTANA" : "       ", Reglas.Tipo(x.Nombre), x.Titulo);
+            }
+            else if (modo == "graficos") return Graficos2(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
+            else if (modo == "red")
+            {
+                int seg = a.Length > 1 ? int.Parse(a[1]) : 20;
+                Datos.Anotado += delegate(string s) { Console.WriteLine(s); };
+                Console.WriteLine("canal " + Red.Canal());
+                double[] r = Red.Probar(); Console.WriteLine("antes:   router " + r[0] + " (peor " + r[1] + ")  fuera " + r[2] + " (peor " + r[3] + ")");
+                Red.Empezar(); Thread.Sleep(2000);
+                r = Red.Probar(); Console.WriteLine("durante: router " + r[0] + " (peor " + r[1] + ")  fuera " + r[2] + " (peor " + r[3] + ")");
+                Thread.Sleep(seg * 1000);
+                Console.WriteLine(Red.Terminar());
             }
             else if (modo == "inventario")
             {

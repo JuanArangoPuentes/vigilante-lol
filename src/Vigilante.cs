@@ -109,6 +109,7 @@ namespace VigilanteLoL
             parar.Set();
             if (hilo.IsAlive) hilo.Join(8000);
             if (cuadros != null) { cuadros.Dispose(); cuadros = null; }
+            Red.Terminar();
             Ajustes.Restaurar();
         }
 
@@ -320,9 +321,10 @@ namespace VigilanteLoL
             if (DateTime.UtcNow.ToFileTimeUtc() - j.Creado < 300000000) return false;
             if (!porEmpezar) return true;
             porEmpezar = false;
-            if (Datos.Si("energía", true) && Ajustes.EnergiaAlMaximo()) Datos.Anotar("Energía en modo de mejor rendimiento mientras dure la partida.");
+            if (Datos.Si("energía", true) && (esLol || Ajustes.DeMesa) && Ajustes.EnergiaAlMaximo()) Datos.Anotar("Energía en modo de mejor rendimiento mientras dure la partida.");
             int s = Datos.Si("servicios", true) ? Ajustes.PausarServicios() : 0;
             if (s > 0) Datos.Anotar("Pausados " + s + " servicios de Windows (indexador, descargas de fondo). Vuelven al terminar.");
+            if (Datos.Si("wifi", true)) Red.Empezar();
             Encolar(Foto.Tomar(), partidaNueva);
             return true;
         }
@@ -360,6 +362,8 @@ namespace VigilanteLoL
             res.Media = Promedio(fps);
             int mas = 0;
             foreach (KeyValuePair<string, int> c in res.Causas) if (c.Value > mas) { mas = c.Value; res.Causa = c.Key; }
+            string red = Red.Terminar();
+            if (red != "") Datos.Anotar(red);
             medidor.Dispose(); medidor = null; porEmpezar = false; finPartida = DateTime.UtcNow;
             Delante(false);
             juego = null; cola.Clear(); pedido = null;

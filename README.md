@@ -18,6 +18,8 @@ Solo funciona cuando lo abres tú: no arranca con Windows. Ábrelo antes de juga
 - **Panel:** FPS, procesador, gráfica y memoria, y qué aplicaciones quitó de segundo plano.
 - **Juego:** encuentra los juegos del PC (Steam, Epic, Xbox, Riot y los que conoce Windows) y tú eliges a cuál darle toda la prioridad.
 - **Aplicaciones:** separa las del sistema de las instaladas. Todas las instaladas salen marcadas para cerrarse al abrir el cliente de LoL (o tu juego); tú desmarcas las que quieras. La copia en la nube (OneDrive y parecidos) viene sin marcar.
+- **Gráficos:** si vas por debajo de 70 FPS, baja los gráficos para la siguiente partida. Sabe hacerlo en League of Legends, Team Fortress 2 y los juegos del motor Unreal. Se puede volver atrás en Ajustes.
+- **Internet:** mientras juegas, pide a Windows que el Wi-Fi no busque otras redes (cada búsqueda corta la conexión una décima de segundo) y pausa las descargas de Windows.
 - **Estado:** busca por qué el juego va lento, arregla lo que puede y, si no basta, da un código para pedir ayuda.
 
 Al terminar de jugar devuelve Windows a como estaba.
@@ -25,14 +27,18 @@ Al terminar de jugar devuelve Windows a como estaba.
 ## Qué no hace
 
 - No cierra ni frena nada de LoL, Riot o Vanguard, ni de Windows, el antivirus o los controladores.
-- No inyecta nada en el juego, no lee su memoria ni pulsa teclas. Solo le sube la prioridad en Windows y, en LoL, cambia opciones que ya están en sus menús.
+- No inyecta nada en el juego, no lee su memoria ni pulsa teclas. Solo cambia opciones normales del juego, con el juego cerrado, y en los de Riot le sube un escalón la prioridad en Windows.
 - No fuerza el cierre de un programa con una ventana abierta: puede haber algo sin guardar. A los demás les avisa antes, como hace Windows al apagar.
 - No corta una llamada en curso.
-- No envía datos. Solo pregunta a GitHub si hay una versión nueva.
+- No envía datos tuyos. Pregunta a GitHub si hay una versión nueva y, mientras juegas, hace ping a tu router y a 1.1.1.1 para medir la conexión.
 
 ## Quitarlo
 
 En **Configuración > Aplicaciones instaladas**, como cualquier otro. Devuelve cada cambio que hizo.
+
+## Créditos
+
+Las opciones de bajo consumo de Team Fortress 2 salen de [mastercomfig](https://github.com/mastercomfig/mastercomfig) (licencia MIT).
 
 ## Compilarlo
 

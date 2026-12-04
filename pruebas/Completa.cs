@@ -154,7 +154,7 @@ namespace VigilanteLoL
             Ver("cierra el navegador con ventana y el desconocido que se acepto", ventana.HasExited && otra.HasExited);
             Ver("no fuerza al que no quiere cerrarse", !terca.HasExited && !word.HasExited);
             Ver("no cierra el desconocido que se desmarco, lo frena", !rara.HasExited && rara.PriorityClass == ProcessPriorityClass.BelowNormal);
-            Ver("sube la prioridad del juego", juego.PriorityClass == (Environment.ProcessorCount >= 6 ? ProcessPriorityClass.High : ProcessPriorityClass.AboveNormal));
+            Ver("sube la prioridad del juego", juego.PriorityClass == ProcessPriorityClass.AboveNormal);
             Ver("no toca Vanguard ni el cliente", !tray.HasExited && !ux.HasExited && tray.PriorityClass == ProcessPriorityClass.Normal && ux.PriorityClass == ProcessPriorityClass.Normal);
             Ver("en partida tampoco corta la llamada, la nube ni los ventiladores", !llamada.HasExited && !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
             Ver("no frena los ventiladores ni la llamada", ventilador.PriorityClass == ProcessPriorityClass.Normal && gpu.PriorityClass == ProcessPriorityClass.Normal && llamada.PriorityClass == ProcessPriorityClass.Normal);
@@ -192,9 +192,10 @@ namespace VigilanteLoL
             Process lanzador = Falso(carpeta, "MiJuegoLauncher", "ventana"), selector = Falso(carpeta, "MiSelector", "ventana");
             Thread.Sleep(10000);
             Process mio = Falso(carpeta, "MiJuego", "dibuja");
+            mio.PriorityClass = ProcessPriorityClass.Normal;
             Thread.Sleep(45000); mio.Refresh(); lanzador.Refresh();
             Console.WriteLine("         FPS medidos: " + v.Ahora.Fps.ToString("0.0") + (File.Exists(Path.Combine(carpeta, "MiJuego.exe.guardado")) ? " (" + File.ReadAllText(Path.Combine(carpeta, "MiJuego.exe.guardado")) + ")" : ""));
-            Ver("lo detecta y le da la prioridad", v.Ahora.Fase == Fase.Partida && mio.PriorityClass != ProcessPriorityClass.Normal && mio.PriorityClass != ProcessPriorityClass.BelowNormal);
+            Ver("lo detecta y no le cambia la prioridad", v.Ahora.Fase == Fase.Partida && mio.PriorityClass == ProcessPriorityClass.Normal);
             Ver("pasar del selector al juego no es otra partida", partidas == 2);
             Ver("no cierra su lanzador", !lanzador.HasExited);
             Ver("mide sus FPS sin tocarlo", v.Ahora.Fps > 45 && v.Ahora.Fps < 70);
@@ -208,6 +209,9 @@ namespace VigilanteLoL
             lanzador.Kill(); selector.Kill();
             Ver("guarda la partida para el panel", Historia.Partidas().Count >= 1 && Historia.Ultima().Length > 1);
             Juegos.Elegir(Juegos.LOL);
+
+            Console.WriteLine("GRAFICOS DE TF2 Y DE UNREAL");
+            fallos += Prueba.Graficos2(@"C:\JuegosFalsos");
 
             Console.WriteLine("SE VA LA LUZ A MITAD DE PARTIDA");
             Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid == rara.Id; });

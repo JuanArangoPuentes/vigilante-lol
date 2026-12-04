@@ -66,6 +66,7 @@ namespace VigilanteLoL
             Intentar("Programas que arrancan solos", Arranque);
             Intentar("Antivirus", Antivirus);
             Intentar("Errores guardados por Windows", Eventos);
+            Intentar("Internet", Internet);
             if (Juegos.EsLol) Intentar("Conexión", Conexion);
             Ordenar();
         }
@@ -461,6 +462,18 @@ namespace VigilanteLoL
             if (hardware > 0) Poner(Nivel.Grave, "Windows anotó " + hardware + " errores graves de hardware", "Suelen venir de RAM, calor o subir de velocidad el procesador. Si tienes overclock, quitalo.");
             if (memoria > 0) Poner(Nivel.Grave, "El PC se quedó sin memoria " + memoria + " veces en 2 semanas", "Cierro programas antes de jugar, pero piensa en ponerle más RAM.");
             if (calor > 0 && velocidad < 85) Poner(Nivel.Aviso, "El equipo frenó el procesador " + calor + " veces en 2 semanas", "Casi siempre es calor. " + Calor);
+        }
+
+        void Internet()
+        {
+            double[] r = Red.Probar();
+            int canal = Red.Canal();
+            ficha.AppendLine("Internet: router " + r[0].ToString("0") + " ms (peor " + r[1].ToString("0") + "), fuera " + r[2].ToString("0") + " ms (peor " + r[3].ToString("0") + "), canal Wi-Fi " + canal);
+            string remedio = canal > 0 && canal <= 14 ? "Estás en la banda de 2,4 GHz: pásate a la red de 5 GHz o usa un cable." : canal > 0 ? "Acércate al router o usa un cable." : "Cambia el cable de red o prueba otro puerto del router.";
+            if (r[2] < 0) Poner(Nivel.Aviso, "Internet no responde", "Revisa la conexión antes de jugar.");
+            else if (r[0] > 15 || r[1] > 100) Poner(Nivel.Aviso, "La conexión con tu router tiene tirones (hasta " + r[1].ToString("0") + " ms)", remedio);
+            else if (r[2] > 150 || r[3] > 400) Poner(Nivel.Aviso, "Internet va lento fuera de tu casa (" + r[2].ToString("0") + " ms)", "Mira si alguien está descargando o viendo video. Si no, es tu operador.");
+            else Poner(Nivel.Bien, "Internet responde bien", r[2].ToString("0") + " ms hasta fuera y " + Math.Max(0, r[0]).ToString("0") + " ms hasta tu router.");
         }
 
         void Conexion()

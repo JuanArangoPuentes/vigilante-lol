@@ -57,7 +57,7 @@ namespace VigilanteLoL
         // Lo que mas cuesta dibujar, de mas a menos. Cada clave solo se cambia si ya existe y solo a la baja.
         static readonly string[] rapido = {
             "ShadowQuality=0", "EnvironmentQuality=0", "EffectsQuality=0", "CharacterQuality=0", "EnableFXAA=0", "CharacterInking=0",
-            "EnableHUDAnimations=0", "EnableGrassSwaying=0", "PerPixelPointLighting=0", "ShowGodray=0", "EnableScreenShake=0", "WaitForVerticalSync=0" };
+            "EnableHUDAnimations=0", "EnableGrassSwaying=0", "PerPixelPointLighting=0", "ShowGodray=0", "EnableScreenShake=0", "WaitForVerticalSync=0", "HideEyeCandy=1" };
 
         /// <summary>Nivel aplicado ahora: 0 los tuyos, 1 rapido, 2 rapido y con menos resolución.</summary>
         public static int Nivel { get { int n; return int.TryParse(Datos.Texto("gráficos", "0"), out n) ? n : 0; } }
@@ -107,7 +107,7 @@ namespace VigilanteLoL
                 {
                     string k = par.Substring(0, par.IndexOf('=')), v = par.Substring(par.IndexOf('=') + 1);
                     Match m = Linea(k).Match(t);
-                    if (!m.Success || Lol.Num(m.Groups[2].Value) <= Lol.Num(v)) continue;
+                    if (!m.Success || (k == "HideEyeCandy" ? Lol.Num(m.Groups[2].Value) >= Lol.Num(v) : Lol.Num(m.Groups[2].Value) <= Lol.Num(v))) continue;
                     Cambios.Apuntar(false, "cfg", k, m.Groups[2].Value.Trim() + "|" + v);
                     t = Linea(k).Replace(t, delegate(Match x) { return x.Groups[1].Value + v + x.Groups[3].Value; }, 1);
                 }

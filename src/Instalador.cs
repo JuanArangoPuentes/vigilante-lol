@@ -59,7 +59,7 @@ namespace VigilanteLoL
 
             Titulo(1, "Permisos");
             Parrafo(1, "Para funcionar necesita:");
-            foreach (string t in new string[] { "Ver qué programas hay y cerrar los que elijas al jugar.", "Dar prioridad al juego, poner la energía al máximo y pausar servicios de Windows mientras juegas. Al terminar lo devuelve todo.", "Leer los registros de rendimiento del juego.", "Mirar en GitHub si hay una versión nueva. No envía datos tuyos." }) Parrafo(1, "•  " + t);
+            foreach (string t in new string[] { "Ver qué programas hay y cerrar los que elijas al jugar.", "Dar prioridad al juego, poner la energía al máximo y pausar servicios de Windows mientras juegas. Al terminar lo devuelve todo.", "Leer los registros de rendimiento del juego.", "Mirar en GitHub si hay una versión nueva y medir tu conexión con un ping. No envía datos tuyos." }) Parrafo(1, "•  " + t);
             admin = Parrafo(1, "");
             paginas[1].Controls.Add(acepto);
             acepto.CheckedChanged += delegate { Ver(); };

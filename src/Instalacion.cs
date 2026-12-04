@@ -189,6 +189,8 @@ namespace VigilanteLoL
             }
             try { if (!Config.Deshacer()) no.Add("los gráficos de LoL"); }
             catch { no.Add("los gráficos de LoL"); }
+            try { if (!Graficos.Deshacer(null)) no.Add("los gráficos de un juego"); }
+            catch { no.Add("los gráficos de un juego"); }
             return string.Join(", ", no.ToArray());
         }
 

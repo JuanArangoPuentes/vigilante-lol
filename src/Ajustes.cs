@@ -10,7 +10,7 @@ namespace VigilanteLoL
     /// <summary>Cambios de Windows que solo duran lo que dura la partida.</summary>
     static class Ajustes
     {
-        const uint ALTA = 0x80, SOBRE_NORMAL = 0x8000, BAJO_NORMAL = 0x4000;
+        const uint SOBRE_NORMAL = 0x8000, BAJO_NORMAL = 0x4000;
         static readonly Guid MAXIMO = new Guid("ded574b5-45a0-4f42-8737-46345c09c238");        // "Mejor rendimiento"
         static readonly Guid AHORRADOR = new Guid("a1841308-3541-4fab-bc81-f71556f20b4a");
         static readonly Guid EQUILIBRADO = new Guid("381b4222-f694-41f0-9685-ff5bb260df2e");
@@ -24,17 +24,15 @@ namespace VigilanteLoL
         static readonly string[] servicios = { "WSearch", "DiagTrack", "BITS", "DoSvc" };
 
         // ---------- prioridad del juego ----------
-        public static uint PrioridadBuscada
-        {
-            get { return Environment.ProcessorCount >= 6 ? ALTA : SOBRE_NORMAL; }   // con pocos nucleos, Alta dejaria sin CPU al sonido y la red
-        }
+        /// <summary>Un escalon, no Alta: con Alta los controladores y el antitrampas se quedan sin turno y no da mas FPS.</summary>
+        public static uint PrioridadBuscada { get { return SOBRE_NORMAL; } }
 
-        static int BaseBuscada { get { return PrioridadBuscada == ALTA ? 13 : 10; } }
+        const int BaseBuscada = 10;
 
         /// <summary>Se mira en la lista de procesos de Windows: no hace falta abrir el juego para saberlo.</summary>
         public static bool JuegoBajo(Proc juego)
         {
-            return !Datos.Simular && juego.Base != BaseBuscada;
+            return !Datos.Simular && Juegos.DeRiot && juego.Base != BaseBuscada;        // a los demas no les aporta y puede perjudicarles
         }
 
         /// <summary>Lo unico que se toca del juego, y solo una vez por partida si nadie la cambia: su prioridad.</summary>

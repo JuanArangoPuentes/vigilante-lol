@@ -13,6 +13,7 @@ namespace VigilanteLoL
 
         public static string Clave { get { return Datos.Texto("juego", LOL); } }
         public static bool EsLol { get { return Clave == LOL; } }
+        public static bool DeRiot { get { return EsLol || Clave == VALORANT; } }
 
         public static void Elegir(string clave)
         {
