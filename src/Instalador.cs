@@ -131,22 +131,22 @@ namespace VigilanteLoL
                 pega.Text = no ?? "Ocupa menos de 1 MB. Libre en ese disco: " + libre + " GB.";
                 pega.ForeColor = no == null ? Tema.Tenue : Tema.Aviso;
             }
-            bool pedir = en == 1 && Permisos.PuedeSubir && !sinPermiso;
+            bool pedir = en == 1 && Permisos.PuedeSubir;
             if (admin != null && en == 1)
             {
-                admin.Text = Datos.EsAdmin ? "Permiso de administrador: concedido." : pedir ? "Al pulsar el botón, Windows te pedirá el permiso de administrador. Pulsa «Sí»."
+                admin.Text = Datos.EsAdmin ? "Permiso de administrador: concedido." : pedir ? (sinPermiso ? "No diste el permiso, y sin él no puedo instalar. " : "") + "Al pulsar el botón, Windows te pedirá el permiso de administrador. Pulsa «Sí»."
                     : "Sin permiso de administrador funciona a medias: no podrá pausar servicios ni medir los FPS de todos los juegos.";
-                admin.ForeColor = Datos.EsAdmin ? Tema.Bien : pedir ? Tema.Texto : Tema.Aviso;
+                admin.ForeColor = Datos.EsAdmin ? Tema.Bien : pedir && !sinPermiso ? Tema.Texto : Tema.Aviso;
             }
             atras.Visible = en == 1 || en == 2; cancela.Visible = en < 3;
-            sigue.Visible = en != 3; sigue.Text = en == 2 ? (antes != null ? "Actualizar" : "Instalar") : en == 4 ? "Terminar" : pedir ? "Dar permiso de administrador" : sinPermiso && en == 1 ? "Seguir sin permiso" : "Siguiente";
+            sigue.Visible = en != 3; sigue.Text = en == 2 ? (antes != null ? "Actualizar" : "Instalar") : en == 4 ? "Terminar" : pedir ? "Dar permiso de administrador" : "Siguiente";
             sigue.Enabled = en == 1 ? acepto.Checked : no == null;
         }
 
         void Seguir()
         {
             if (en == 4) { Close(); return; }
-            if (en == 1 && Permisos.PuedeSubir && !sinPermiso)
+            if (en == 1 && Permisos.PuedeSubir)
             {
                 if (Permisos.Subir(new string[] { "--con-permiso" })) { Close(); return; }
                 sinPermiso = true;

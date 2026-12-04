@@ -40,6 +40,10 @@ namespace VigilanteLoL
         Proc juego;
         int ausente, subidas, sinVentana;
         bool barrido;
+        string clienteVisto = "";
+        DateTime finPartida;
+        /// <summary>Desde cuando no hay ni juego ni cliente abiertos.</summary>
+        public DateTime OciosoDesde = DateTime.UtcNow;
         bool esLol;
         List<Muestra> Nuevas() { return esLol ? lector.Nuevas() : cuadros != null ? cuadros.Nuevas() : new List<Muestra>(); }
         LectorPartida lector;                           // con LoL
@@ -133,13 +137,15 @@ namespace VigilanteLoL
             if (otro != null && selectores.Contains(otro.Pid + ":" + otro.Creado)) otro = null;
             if (j == null) j = otro;
             else if (otro != null && otro.Creado > j.Creado && otro.Memoria > 2 * j.Memoria) { Relevo(otro); j = otro; }
+            bool cliente = Juegos.EsLol && ClienteAbierto(foto);
             if (!Datos.Si("aceptada " + Instalacion.Usuario, false) || !Inventario.Listo) { Publicar(Fase.Esperando); return 2000; }     // hasta que el usuario acepte la lista no se toca nada
             if (j != null && (juego == null || j.Pid != juego.Pid || j.Creado != juego.Creado))
             {
                 if (juego != null) Fin();
                 Inicio(j);
             }
-            if (limpiar)
+            if (juego != null || cliente) OciosoDesde = DateTime.UtcNow;
+            if (limpiar && !porEmpezar)
             {
                 limpiar = false;
                 veces.Clear(); dejados.Clear(); cola.Clear(); pedido = null;
@@ -155,7 +161,6 @@ namespace VigilanteLoL
                 return 2000;
             }
 
-            bool cliente = Juegos.EsLol && ClienteAbierto(foto);
             if (cliente)
             {
                 if (ahora.Fase != Fase.Cliente)
@@ -163,7 +168,12 @@ namespace VigilanteLoL
                     Datos.Anotar("Cliente de LoL abierto: cuando Vanguard termine de arrancar cierro todo lo demás.");
                     if (ahora.Fase == Fase.Esperando) lock (cerradas) cerradas.Clear();
                     veces.Clear(); dejados.Clear();
-                    barrido = ahora.Fase == Fase.Partida;           // al volver de una partida se respeta lo que se abrio despues
+                }
+                Proc c = ClienteLol(foto);
+                if (c != null && c.Pid + ":" + c.Creado != clienteVisto)
+                {
+                    clienteVisto = c.Pid + ":" + c.Creado;
+                    barrido = (DateTime.UtcNow - finPartida).TotalSeconds < 120;        // vuelve solo tras la partida: se respeta lo que se abrio despues
                     repaso = DateTime.MinValue;
                 }
                 if (!VanguardListo(foto)) { Publicar(Fase.Cliente); return 2000; }
@@ -191,6 +201,13 @@ namespace VigilanteLoL
             return 3000;
         }
 
+        static Proc ClienteLol(List<Proc> foto)
+        {
+            Proc c = null;                                          // el mas antiguo: los demas son ayudantes suyos
+            foreach (Proc p in foto) if (p.Sesion == Reglas.MiSesion && p.Nombre.StartsWith("LeagueClient", StringComparison.OrdinalIgnoreCase) && (c == null || p.Creado < c.Creado)) c = p;
+            return c;
+        }
+
         /// <summary>
         /// Vanguard arranca a la vez que el cliente, y si el PC esta ocupado en ese momento puede fallar. No se
         /// cierra ni se mueve nada hasta que su servicio lleva un rato en marcha. Solo se mira la lista de procesos.
@@ -199,11 +216,9 @@ namespace VigilanteLoL
         {
             const long SEGUNDO = 10000000;
             long ya = DateTime.UtcNow.ToFileTimeUtc();
-            Proc c = foto.Find(delegate(Proc p) { return p.Nombre.StartsWith("LeagueClient", StringComparison.OrdinalIgnoreCase); });
-            Proc g = foto.Find(delegate(Proc p) { return p.Nombre.Equals("vgc", StringComparison.OrdinalIgnoreCase); });
+            Proc c = ClienteLol(foto), g = foto.Find(delegate(Proc p) { return p.Nombre.Equals("vgc", StringComparison.OrdinalIgnoreCase); });
             if (c == null) return false;                            // solo esta abierto el cliente de Riot
-            if (g != null && ya - g.Creado > 30 * SEGUNDO && ya - c.Creado > 30 * SEGUNDO) return true;
-            return ya - c.Creado > 180 * SEGUNDO;
+            return g != null ? ya - g.Creado > 30 * SEGUNDO && ya - c.Creado > 30 * SEGUNDO : ya - c.Creado > 180 * SEGUNDO;
         }
 
         /// <summary>El cliente de LoL, o el de Riot cuando se esta viendo (en la bandeja esta siempre).</summary>
@@ -326,8 +341,7 @@ namespace VigilanteLoL
                 medida = DateTime.UtcNow.AddSeconds(5);
                 medidor.Medir(juego.Pid);
                 List<KeyValuePair<Proc, double[]>> gasto = Gasto(foto);
-                foreach (Muestra m in Nuevas()) Mirar(m, gasto);
-                Colgado(gasto);
+                if (!porEmpezar) { foreach (Muestra m in Nuevas()) Mirar(m, gasto); Colgado(gasto); }
             }
             Publicar(Fase.Partida);
         }
@@ -340,7 +354,7 @@ namespace VigilanteLoL
             res.Media = Promedio(fps);
             int mas = 0;
             foreach (KeyValuePair<string, int> c in res.Causas) if (c.Value > mas) { mas = c.Value; res.Causa = c.Key; }
-            medidor.Dispose(); medidor = null;
+            medidor.Dispose(); medidor = null; porEmpezar = false; finPartida = DateTime.UtcNow;
             Delante(false);
             juego = null; cola.Clear(); pedido = null;
             int n = Ajustes.Restaurar();

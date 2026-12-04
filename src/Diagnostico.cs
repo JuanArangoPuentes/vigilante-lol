@@ -72,6 +72,7 @@ namespace VigilanteLoL
 
         void Intentar(string que, Prueba p)
         {
+            if (SoloSiLibre && Config.LolAbierto()) return;         // se abrio LoL mientras tanto: no se le quita nada
             if (paso != null) paso(que);
             try { p(); }
             catch (Exception e) { ficha.AppendLine("(no se pudo revisar " + que + ": " + e.GetType().Name + ")"); }
@@ -81,6 +82,7 @@ namespace VigilanteLoL
         /// <summary>Como Poner, pero se arregla sin preguntar al pulsar el boton de buscar y solucionar.</summary>
         void PonerSolo(Nivel n, string titulo, string detalle, string boton, Func<string> arreglo) { Poner(n, titulo, detalle, boton, arreglo); Lista[Lista.Count - 1].Solo = true; }
         double media;
+        public bool SoloSiLibre;
 
         /// <summary>Arregla lo que se puede arreglar sin preguntar.</summary>
         public void Solucionar()

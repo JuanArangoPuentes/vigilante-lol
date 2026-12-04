@@ -25,7 +25,12 @@ namespace VigilanteLoL
             // El programa instalado y el desinstalador necesitan el permiso desde el principio; el instalador lo pide en su paso.
             if (Permisos.PuedeSubir && !Pide(args, "--probar"))
             {
-                if ((Pide(args, "--quitar") || Pide(args, "--instalar") || Instalacion.SoyLaInstalada) && Permisos.Subir(args)) return 0;
+                if (Pide(args, "--quitar") || Pide(args, "--instalar") || Instalacion.SoyLaInstalada)
+                {
+                    if (Permisos.Subir(args)) return 0;
+                    if (!Pide(args, "--silencio")) MessageBox.Show("Necesito el permiso de administrador. Ábreme otra vez y pulsa «Sí».", Datos.NOMBRE);
+                    return 1;
+                }
             }
             if (Pide(args, "--quitar")) return Instalador.Quitar(Pide(args, "--silencio"));
             if (Pide(args, "--instalar")) return Instalador.Silencio(args[args.Length - 1]);

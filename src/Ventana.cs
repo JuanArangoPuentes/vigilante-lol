@@ -499,6 +499,7 @@ namespace VigilanteLoL
             veredicto.Text = "Buscando la causa";
             while (tarjetas.Controls.Count > 0) tarjetas.Controls[0].Dispose();
             Diagnostico d = new Diagnostico(delegate(string s) { EnVentana(delegate { progreso.Text = "Revisando: " + s + "..."; }); });
+            d.SoloSiLibre = solo;
             Thread h = new Thread(delegate()
             {
                 d.Hacer();
@@ -545,6 +546,7 @@ namespace VigilanteLoL
                 string r = Config.Graficos(n);
                 EnVentana(delegate { Aviso("Ajustes", "Gráficos de LoL ajustados", r + " La última partida fue lenta. Puedes volver atrás en Ajustes.", ToolTipIcon.Info); });
             }
+            if ((DateTime.UtcNow - vigilante.OciosoDesde).TotalMinutes < 3) return;        // puede estar a punto de abrir el juego
             string hoy = DateTime.Now.ToString("yyyy-MM-dd");
             if (!Datos.Si("revisar", false) || Datos.Texto("revisado", "") == hoy) return;      // una vez al dia basta
             Datos.Poner("revisar", false); Datos.Poner("revisado", hoy);
