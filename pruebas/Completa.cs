@@ -125,20 +125,30 @@ namespace VigilanteLoL
             Ver("solo guarda lo que decidio la persona", Datos.Decision("otrorara") == true && Datos.Decision("OneDrive") == null && Datos.Decision("vivaldi") == null);
 
             Console.WriteLine("CLIENTE ABIERTO");
-            Thread.Sleep(40000);
+            Thread.Sleep(15000);
+            Ver("sin Vanguard en marcha no cierra nada", v.Ahora.Fase == Fase.Cliente && !fondo.HasExited && !discord.HasExited && !ventana.HasExited);
+            Process vgc = Falso("vgc", "fondo");
+            vgc.PriorityClass = ProcessPriorityClass.Normal;
+            Thread.Sleep(20000);
+            Ver("ni mientras Vanguard arranca", !fondo.HasExited && !discord.HasExited && !ventana.HasExited);
+            Thread.Sleep(100000);
             Ver("cierra lo que esta de fondo, tambien Discord sin llamada", fondo.HasExited && discord.HasExited);
+            Ver("y lo que tiene ventana, antes de empezar la partida", ventana.HasExited && otra.HasExited);
             Ver("avisa antes de cerrar y le da tiempo a guardar", educada.HasExited && File.Exists(Path.Combine(dir, "Spotify.exe.guardado")));
             Ver("si un programa pide no cerrarse, lo respeta", !noquiere.HasExited);
-            Ver("respeta lo que tiene ventana", !ventana.HasExited && !terca.HasExited);
+            Ver("no fuerza una ventana que no se quiere cerrar", !terca.HasExited && !word.HasExited);
             Ver("fase = Cliente", v.Ahora.Fase == Fase.Cliente);
             Ver("no corta una llamada", !llamada.HasExited);
             Ver("no mata la copia en la nube ni el control de ventiladores", !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
-            Ver("apunta lo que cierra para el panel (" + v.Cerradas.Count + ")", v.Cerradas.Count >= 3);
+            Ver("apunta lo que cierra para el panel (" + v.Cerradas.Count + ")", v.Cerradas.Count >= 5);
 
             Console.WriteLine("EMPIEZA LA PARTIDA");
             Process juego = Falso("League of Legends", "ventana");
-            Thread.Sleep(50000);
+            Thread.Sleep(15000); juego.Refresh();
+            Ver("no toca el juego mientras arranca", juego.PriorityClass != ProcessPriorityClass.High && juego.PriorityClass != ProcessPriorityClass.AboveNormal);
+            Thread.Sleep(40000);
             foreach (Process x in todos) x.Refresh();
+            vgc.Refresh(); Ver("no toca el servicio de Vanguard", !vgc.HasExited && vgc.PriorityClass == ProcessPriorityClass.Normal && !Apuntado(vgc));
             juego.Refresh();
             Ver("fase = Partida", v.Ahora.Fase == Fase.Partida);
             Ver("cierra el navegador con ventana y el desconocido que se acepto", ventana.HasExited && otra.HasExited);
@@ -162,7 +172,7 @@ namespace VigilanteLoL
             Ver("respeta el navegador reabierto en plena partida", !reabierto.HasExited);
 
             Console.WriteLine("TERMINA LA PARTIDA");
-            juego.Kill(); ux.Kill();
+            juego.Kill(); ux.Kill(); vgc.Kill();
             Thread.Sleep(15000); rara.Refresh();
             Ver("devuelve la prioridad al frenado", rara.PriorityClass == ProcessPriorityClass.Normal);
             Ver("no deja nada apuntado", Cambios.Lista(true).Count == 0);

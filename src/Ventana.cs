@@ -238,7 +238,7 @@ namespace VigilanteLoL
             estado.Text = primera ? "Falta un paso" : p ? "Jugando" : e.Fase == Fase.Cliente ? "LoL abierto" : Juegos.Carpeta == null ? "No encuentro " + Juegos.Corto : "Listo para jugar";
             explica.Text = primera ? "Entra en Aplicaciones, revisa la lista y pulsa Empezar. Hasta entonces no toco nada."
                 : p ? (e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el PC está dedicado al juego.")
-                : e.Fase == Fase.Cliente ? "Estoy cerrando poco a poco lo que está de fondo."
+                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar cierro todo lo demás, para que la partida empiece limpia."
                 : Juegos.Carpeta == null ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: yo me encargo del resto.";
 
             if (p && medidor != null) { medidor.Dispose(); medidor = null; }
@@ -433,7 +433,7 @@ namespace VigilanteLoL
             sistema.BeginUpdate(); sistema.Items.Clear(); sistema.Items.AddRange(s.ToArray()); sistema.EndUpdate();
             cargando = false;
             verInstaladas.Text = "Instaladas (" + l.Count + ")"; verSistema.Text = "Del sistema (" + s.Count + ")";
-            resumenApps.Text = "Marcada: se cierra cuando empiezas a jugar. Desmarca las que quieras conservar. Las del sistema, " + (Juegos.EsLol ? "" : "tu juego, ") + "LoL, Vanguard y los controladores nunca se tocan.";
+            resumenApps.Text = "Marcada: se cierra al abrir " + (Juegos.EsLol ? "el cliente de LoL" : "tu juego") + ". Desmarca las que quieras conservar. Las del sistema, " + (Juegos.EsLol ? "" : "tu juego, ") + "LoL, Vanguard y los controladores nunca se tocan.";
             Iconos(instaladas, exes);
         }
 

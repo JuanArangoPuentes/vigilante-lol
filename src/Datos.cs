@@ -24,15 +24,15 @@ namespace VigilanteLoL
 
         static Datos()
         {
-            using (WindowsIdentity yo = WindowsIdentity.GetCurrent())
-                EsAdmin = new WindowsPrincipal(yo).IsInRole(WindowsBuiltInRole.Administrator);
+            EsAdmin = Permisos.Admin;
+
             string otra = Environment.GetEnvironmentVariable("PANAS_DATOS");
             // Con permisos altos, los datos van donde un usuario normal no puede plantar ni cambiar nada.
             Carpeta = EsAdmin ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), NOMBRE + @"\datos")
                 : !string.IsNullOrEmpty(otra) ? otra
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), NOMBRE + @"\datos");
             Simular = !EsAdmin && Environment.GetEnvironmentVariable("PANAS_SIMULAR") == "1";
-            try { Directory.CreateDirectory(Carpeta); } catch { }       // sin carpeta no se puede apuntar, y sin apuntar no se cambia nada
+            if (!Permisos.PuedeSubir) try { Directory.CreateDirectory(Carpeta); } catch { }       // sin carpeta no se puede apuntar, y sin apuntar no se cambia nada
             try { Leer(); } catch { }
         }
 

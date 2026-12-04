@@ -83,6 +83,7 @@ namespace VigilanteLoL
         public static void Instalar(string carpeta, bool escritorio, Action<int, string> paso)
         {
             string antes = Instalada;
+            Directory.CreateDirectory(Datos.Carpeta);
             paso(5, "Cerrando la versión anterior");
             if (antes != null) CerrarAbierto(Path.Combine(antes, EXE), UNICO);
             QuitarVigilante();

@@ -21,7 +21,11 @@ namespace VigilanteLoL
         bool instalando;
         readonly string antes = Instalacion.Instalada;
 
-        public Instalador()
+        bool sinPermiso;                                // se le pidio y dijo que no
+        Label admin;
+
+        /// <param name="conPermiso">viene de pulsar «Dar permiso»: sigue donde lo dejo.</param>
+        public Instalador(bool conPermiso)
         {
             using (Graphics g = CreateGraphics()) Tema.Escala = g.DpiX / 96f;
             AutoScaleMode = AutoScaleMode.None;
@@ -56,8 +60,7 @@ namespace VigilanteLoL
             Titulo(1, "Permisos");
             Parrafo(1, "Para funcionar necesita:");
             foreach (string t in new string[] { "Ver qué programas hay y cerrar los que elijas al jugar.", "Dar prioridad al juego, poner la energía al máximo y pausar servicios de Windows mientras juegas. Al terminar lo devuelve todo.", "Leer los registros de rendimiento del juego.", "Mirar en GitHub si hay una versión nueva. No envía datos tuyos." }) Parrafo(1, "•  " + t);
-            Label admin = Parrafo(1, Datos.EsAdmin ? "Permiso de administrador: concedido." : "Sin permiso de administrador funciona a medias: no podrá pausar servicios ni medir los FPS de todos los juegos.");
-            admin.ForeColor = Datos.EsAdmin ? Tema.Bien : Tema.Aviso;
+            admin = Parrafo(1, "");
             paginas[1].Controls.Add(acepto);
             acepto.CheckedChanged += delegate { Ver(); };
 
@@ -99,6 +102,7 @@ namespace VigilanteLoL
             cancela.Click += delegate { Close(); };
             sigue.Click += delegate { Seguir(); };
             AcceptButton = sigue;
+            if (conPermiso) { acepto.Checked = true; en = 2; }
             Ver();
         }
 
@@ -127,14 +131,28 @@ namespace VigilanteLoL
                 pega.Text = no ?? "Ocupa menos de 1 MB. Libre en ese disco: " + libre + " GB.";
                 pega.ForeColor = no == null ? Tema.Tenue : Tema.Aviso;
             }
+            bool pedir = en == 1 && Permisos.PuedeSubir && !sinPermiso;
+            if (admin != null && en == 1)
+            {
+                admin.Text = Datos.EsAdmin ? "Permiso de administrador: concedido." : pedir ? "Al pulsar el botón, Windows te pedirá el permiso de administrador. Pulsa «Sí»."
+                    : "Sin permiso de administrador funciona a medias: no podrá pausar servicios ni medir los FPS de todos los juegos.";
+                admin.ForeColor = Datos.EsAdmin ? Tema.Bien : pedir ? Tema.Texto : Tema.Aviso;
+            }
             atras.Visible = en == 1 || en == 2; cancela.Visible = en < 3;
-            sigue.Visible = en != 3; sigue.Text = en == 2 ? (antes != null ? "Actualizar" : "Instalar") : en == 4 ? "Terminar" : "Siguiente";
+            sigue.Visible = en != 3; sigue.Text = en == 2 ? (antes != null ? "Actualizar" : "Instalar") : en == 4 ? "Terminar" : pedir ? "Dar permiso de administrador" : sinPermiso && en == 1 ? "Seguir sin permiso" : "Siguiente";
             sigue.Enabled = en == 1 ? acepto.Checked : no == null;
         }
 
         void Seguir()
         {
             if (en == 4) { Close(); return; }
+            if (en == 1 && Permisos.PuedeSubir && !sinPermiso)
+            {
+                if (Permisos.Subir(new string[] { "--con-permiso" })) { Close(); return; }
+                sinPermiso = true;
+                Ver();
+                return;
+            }
             en++;
             Ver();
             if (en != 3) return;

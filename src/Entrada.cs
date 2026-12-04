@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Panas crew game boost")]
 [assembly: AssemblyProduct("Panas crew game boost")]
-[assembly: AssemblyVersion("2.0.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
+[assembly: AssemblyVersion("2.1.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
 // Las DLL de Windows solo se cargan de System32, nunca de la carpeta de Descargas.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
@@ -22,9 +22,15 @@ namespace VigilanteLoL
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            // El programa instalado y el desinstalador necesitan el permiso desde el principio; el instalador lo pide en su paso.
+            if (Permisos.PuedeSubir && !Pide(args, "--probar"))
+            {
+                if ((Pide(args, "--quitar") || Pide(args, "--instalar") || Instalacion.SoyLaInstalada) && Permisos.Subir(args)) return 0;
+            }
             if (Pide(args, "--quitar")) return Instalador.Quitar(Pide(args, "--silencio"));
             if (Pide(args, "--instalar")) return Instalador.Silencio(args[args.Length - 1]);
-            if (!Instalacion.SoyLaInstalada && !Pide(args, "--probar")) { Application.Run(new Instalador()); return 0; }
+            if (!Instalacion.SoyLaInstalada && !Pide(args, "--probar")) { Application.Run(new Instalador(Pide(args, "--con-permiso"))); return 0; }
+            System.IO.Directory.CreateDirectory(Datos.Carpeta);      // sin permiso, los datos van con los del usuario
 
             bool mio;
             using (Mutex unico = new Mutex(true, Instalacion.UNICO, out mio))
