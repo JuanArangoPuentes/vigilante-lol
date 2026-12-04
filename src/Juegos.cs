@@ -114,7 +114,10 @@ namespace VigilanteLoL
                 string r = p.Ruta;
                 if (r == null || !Suyo(p.Nombre, r, c) || ayudante.IsMatch(p.Nombre)) continue;
                 if (v == null) v = Foto.Ventanas(false);
-                if (v.ContainsKey(p.Pid)) mejor = p;
+                List<IntPtr> w;
+                if (!v.TryGetValue(p.Pid, out w)) continue;
+                // Un Java de otra carpeta solo es Minecraft si lo dice su ventana.
+                if (Dentro(r, c) || w.Exists(delegate(IntPtr x) { return Regex.IsMatch(Nativo.Titulo(x), "^(Minecraft|Lunar Client|Badlion|Feather)", O); })) mejor = p;
             }
             return mejor;
         }

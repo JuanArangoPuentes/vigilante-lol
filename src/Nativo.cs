@@ -65,6 +65,9 @@ namespace VigilanteLoL
         public static extern bool IsWindowVisible(IntPtr v);
         [DllImport("user32.dll")]
         public static extern int GetWindowTextLength(IntPtr v);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr v, StringBuilder t, int largo);
+        public static string Titulo(IntPtr v) { StringBuilder b = new StringBuilder(200); GetWindowText(v, b, b.Capacity); return b.ToString(); }
         [DllImport("user32.dll")]
         public static extern int GetWindowLong(IntPtr v, int indice);
         [DllImport("user32.dll")]

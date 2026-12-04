@@ -123,7 +123,9 @@ namespace VigilanteLoL
             if (j != null && !esLol) { sinVentana = Foto.Ventanas(true).ContainsKey(j.Pid) ? 0 : sinVentana + 1; if (sinVentana > 30) j = null; }
             // Lo primero que abre ventana puede ser un selector de servidores: si aparece otro mucho mas grande, ese es el juego.
             Proc otro = j != null && esLol ? null : Juegos.Buscar(foto);
-            if (j == null || (otro != null && otro.Memoria > 2 * j.Memoria)) j = otro;
+            if (otro != null && selectores.Contains(otro.Pid + ":" + otro.Creado)) otro = null;
+            if (j == null) j = otro;
+            else if (otro != null && otro.Creado > j.Creado && otro.Memoria > 2 * j.Memoria) { Relevo(otro); j = otro; }
             if (!Datos.Si("aceptada " + Instalacion.Usuario, false) || !Inventario.Listo) { Publicar(Fase.Esperando); return 2000; }     // hasta que el usuario acepte la lista no se toca nada
             if (j != null && (juego == null || j.Pid != juego.Pid || j.Creado != juego.Creado))
             {
@@ -222,6 +224,16 @@ namespace VigilanteLoL
         }
 
         // ------------------------------------------------------------------ partida
+        readonly HashSet<string> selectores = new HashSet<string>();
+
+        /// <summary>Lo que parecia el juego era su selector. Sigue siendo la misma partida: no se vuelve a cerrar nada.</summary>
+        void Relevo(Proc j)
+        {
+            selectores.Add(juego.Pid + ":" + juego.Creado);
+            juego = j; subidas = 0; sinVentana = 0; consumo.Clear(); fps.Clear();
+            if (cuadros != null) { cuadros.Dispose(); cuadros = new Cuadros(j.Pid); }
+        }
+
         void Inicio(Proc j)
         {
             if (ahora.Fase == Fase.Esperando) lock (cerradas) cerradas.Clear();

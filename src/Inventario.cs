@@ -315,6 +315,14 @@ namespace VigilanteLoL
             }
         }
 
+        /// <summary>Cambia si se instala o se quita algo.</summary>
+        static string Firma()
+        {
+            List<string> l = Todos.ConvertAll(delegate(Programa p) { return p.Clave; });
+            l.Sort(StringComparer.Ordinal);
+            return string.Join("|", l.ToArray());
+        }
+
         static int leyendo;
         public static event Action Leido;
         /// <summary>Lo vuelve a leer por detras, sin molestar, y avisa al acabar.</summary>
@@ -323,10 +331,12 @@ namespace VigilanteLoL
             if (Interlocked.Exchange(ref leyendo, 1) == 1) return;
             Thread h = new Thread(delegate()
             {
+                bool primera = !Listo;
+                string antes = Firma();
                 try { Leer(); }
                 catch (Exception e) { Datos.Anotar("No pude leer la lista de programas: " + e.Message); }
                 finally { leyendo = 0; Listo = true; }
-                Action l = Leido; if (l != null) l();
+                Action l = Leido; if (l != null && (primera || Firma() != antes)) l();
             });
             h.IsBackground = true; h.Priority = ThreadPriority.Lowest; h.Start();
         }

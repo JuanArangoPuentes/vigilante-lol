@@ -19,7 +19,7 @@ namespace VigilanteLoL
     /// </summary>
     static class Completa
     {
-        static int fallos, subidas;
+        static int fallos, subidas, partidas;
         static string dir;
 
         static void Ver(string que, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + que); if (!ok) fallos++; }
@@ -91,7 +91,7 @@ namespace VigilanteLoL
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Solo en una maquina de pruebas desechable (CI=true)."); return 2; }
             dir = AppDomain.CurrentDomain.BaseDirectory;
-            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; };
+            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; if (s.Contains("EMPIEZA PARTIDA")) partidas++; };
             Console.WriteLine("admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
 
             Process discord = Falso("Discord", "fondo"), tray = Falso("vgtray", "fondo"), ux = Falso("LeagueClientUx", "fondo");
@@ -185,14 +185,17 @@ namespace VigilanteLoL
             Thread.Sleep(45000); mio.Refresh(); lanzador.Refresh();
             Console.WriteLine("         FPS medidos: " + v.Ahora.Fps.ToString("0.0") + (File.Exists(Path.Combine(carpeta, "MiJuego.exe.guardado")) ? " (" + File.ReadAllText(Path.Combine(carpeta, "MiJuego.exe.guardado")) + ")" : ""));
             Ver("lo detecta y le da la prioridad", v.Ahora.Fase == Fase.Partida && mio.PriorityClass != ProcessPriorityClass.Normal && mio.PriorityClass != ProcessPriorityClass.BelowNormal);
+            Ver("pasar del selector al juego no es otra partida", partidas == 2);
             Ver("no cierra su lanzador", !lanzador.HasExited);
             Ver("mide sus FPS sin tocarlo", v.Ahora.Fps > 45 && v.Ahora.Fps < 70);
             Juegos.Elegir(Juegos.LOL);
             Thread.Sleep(8000); mio.Refresh();
             Ver("si se elige otro juego a mitad, suelta el de antes", v.Ahora.Fase == Fase.Esperando);
             Juegos.Elegir(carpeta);
-            mio.Kill(); lanzador.Kill(); selector.Kill();
-            Thread.Sleep(12000);
+            Thread.Sleep(5000);
+            mio.Kill(); Thread.Sleep(14000);
+            Ver("al cerrar el juego no toma a su selector por otra partida", v.Ahora.Fase == Fase.Esperando);
+            lanzador.Kill(); selector.Kill();
             Ver("guarda la partida para el panel", Historia.Partidas().Count >= 1 && Historia.Ultima().Length > 1);
             Juegos.Elegir(Juegos.LOL);
 
