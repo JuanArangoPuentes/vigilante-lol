@@ -20,8 +20,11 @@ namespace VigilanteLoL
         /// <summary>PC de mesa: sin bateria. Cambia que conviene hacer y que aconsejar.</summary>
         public static bool DeMesa { get { return SystemInformation.PowerStatus.BatteryChargeStatus == BatteryChargeStatus.NoSystemBattery; } }
 
-        // Indexador, telemetria y descargas de Windows. Solo se paran; su tipo de inicio no se toca.
-        static readonly string[] servicios = { "WSearch", "DiagTrack", "BITS", "DoSvc" };
+        // Telemetria y descargas de Windows. Solo se paran; su tipo de inicio no se toca. El indexador (WSearch) ya no:
+        // Windows lo vuelve a encender solo a los pocos segundos y pararlo solo costaba un reinicio del servicio.
+        static readonly string[] servicios = { "DiagTrack", "BITS", "DoSvc" };
+        // Lo que se puede encontrar apuntado y hay que volver a encender, tambien de versiones anteriores.
+        static readonly string[] devolver = { "WSearch", "DiagTrack", "BITS", "DoSvc" };
 
         // ---------- prioridad del juego ----------
         /// <summary>Un escalon, no Alta: con Alta los controladores y el antitrampas se quedan sin turno y no da mas FPS.</summary>
@@ -111,6 +114,56 @@ namespace VigilanteLoL
         /// <summary>Windows guarda un modo para enchufado y otro para bateria: cada uno se devuelve a su sitio.</summary>
         static string Fuente() { return SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline ? "bateria" : "enchufe"; }
 
+        /// <summary>
+        /// El modo guardado para una fuente ("enchufe" o "bateria"). Se lee y se escribe cada uno en su sitio: asi,
+        /// si se enchufa o desenchufa a mitad, no se le pone a una fuente el modo de la otra. false en Windows 10.
+        /// </summary>
+        static bool ModoDe(string fuente, out Guid g)
+        {
+            g = Guid.Empty;
+            try { return (fuente == "enchufe" ? Nativo.PowerGetUserConfiguredACPowerMode(out g) : Nativo.PowerGetUserConfiguredDCPowerMode(out g)) == 0; }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
+        static bool PonerModo(string fuente, Guid g)
+        {
+            try { return (fuente == "enchufe" ? Nativo.PowerSetUserConfiguredACPowerMode(ref g) : Nativo.PowerSetUserConfiguredDCPowerMode(ref g)) == 0; }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
+        /// <summary>
+        /// Portatil que, enchufado, no esta en «Mejor rendimiento»: recibe menos vatios y todo va mas lento. Los modos
+        /// solo cuentan con el plan Equilibrado; con otro plan no se avisa.
+        /// </summary>
+        public static bool EnchufeLento()
+        {
+            Guid g;
+            return !DeMesa && Plan() == EQUILIBRADO && ModoDe("enchufe", out g) && g != MAXIMO;
+        }
+
+        /// <summary>
+        /// Lo pide el usuario desde Estado: «Mejor rendimiento» siempre que este enchufado, no solo al jugar. Se apunta
+        /// como cambio permanente, para que «Deshacer todo» lo devuelva a como estaba.
+        /// </summary>
+        public static string EnchufeAlMaximo()
+        {
+            if (Datos.Simular) return "Listo (simulado).";
+            string[] t = Cambios.Buscar(true, "modo", "enchufe");          // si LoL esta abierto, el original es el apuntado
+            Guid antes;
+            string original = t != null ? t[2] : ModoDe("enchufe", out antes) ? antes.ToString() : null;
+            if (original == null || !PonerModo("enchufe", MAXIMO)) return "No se pudo. Cámbialo en Configuración > Sistema > Energía y batería > Modo de energía.";
+            Cambios.Apuntar(false, "modo", "enchufe", original);
+            if (t != null) Cambios.Quitar(true, new List<string[]> { t });         // ya no se devuelve al cerrar LoL
+            return "Listo. Con el cargador puesto, Windows irá siempre en «Mejor rendimiento».";
+        }
+
+        /// <summary>Devuelve el modo de una fuente. En Windows 10 solo se puede con esa fuente puesta.</summary>
+        public static bool DevolverModo(string fuente, string modo)
+        {
+            Guid g = new Guid(modo);
+            return PonerModo(fuente, g) || (fuente == Fuente() && Nativo.PowerSetActiveOverlayScheme(g) == 0);
+        }
+
         /// <summary>true si cambio algo.</summary>
         public static bool EnergiaAlMaximo()
         {
@@ -129,11 +182,21 @@ namespace VigilanteLoL
                 Guid e = EQUILIBRADO;
                 hizo = Nativo.PowerSetActiveScheme(IntPtr.Zero, ref e) == 0;
             }
+            string f = Fuente();
+            if (ModoDe(f, out modo))
+            {
+                if (modo != MAXIMO)
+                {
+                    Cambios.Apuntar(true, "modo", f, modo.ToString());
+                    hizo |= PonerModo(f, MAXIMO);
+                }
+                return hizo;
+            }
             try
             {
                 if (Nativo.PowerGetActualOverlayScheme(out modo) == 0 && modo != MAXIMO)
                 {
-                    Cambios.Apuntar(true, "modo", Fuente(), modo.ToString());
+                    Cambios.Apuntar(true, "modo", f, modo.ToString());
                     hizo |= Nativo.PowerSetActiveOverlayScheme(MAXIMO) == 0;
                 }
             }
@@ -167,18 +230,25 @@ namespace VigilanteLoL
 
         // ---------- vuelta atras ----------
         /// <summary>Devuelve Windows a como estaba antes de la partida. Se puede llamar siempre.</summary>
-        public static int Restaurar()
+        public static int Restaurar() { return Restaurar(false); }
+
+        /// <param name="dejarEnergia">
+        /// true: el cliente de LoL sigue abierto y enchufado, y la energia de enchufe (o el plan del PC de mesa) se queda
+        /// alta. El modo de bateria y todo lo demas se devuelve.
+        /// </param>
+        public static int Restaurar(bool dejarEnergia)
         {
             List<string[]> lista = Cambios.Lista(true), quedan = new List<string[]>();
             if (lista.Count == 0) return 0;
             foreach (string[] c in lista)
             {
+                if (dejarEnergia && (c[0] == "plan" || (c[0] == "modo" && c[1] == "enchufe"))) { quedan.Add(c); continue; }
                 try
                 {
                     if (c[0] == "proceso") Soltar(c[1], c[2]);
                     else if (c[0] == "plan") { Guid g = new Guid(c[2]); if (Nativo.PowerSetActiveScheme(IntPtr.Zero, ref g) != 0) quedan.Add(c); }
-                    else if (c[0] == "modo") { if (c[1] != Fuente() || Nativo.PowerSetActiveOverlayScheme(new Guid(c[2])) != 0) quedan.Add(c); }
-                    else if (c[0] == "servicio" && Array.IndexOf(servicios, c[1]) >= 0)
+                    else if (c[0] == "modo") { if (!DevolverModo(c[1], c[2])) quedan.Add(c); }
+                    else if (c[0] == "servicio" && Array.IndexOf(devolver, c[1]) >= 0)
                         using (ServiceController s = new ServiceController(c[1]))
                         {
                             if (s.Status == ServiceControllerStatus.StopPending) s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
@@ -187,8 +257,16 @@ namespace VigilanteLoL
                 }
                 catch { quedan.Add(c); }
             }
-            Cambios.Quedan(true, quedan);
-            return lista.Count - quedan.Count;
+            // Solo se borra lo devuelto: lo que otro hilo apunto o quito mientras tanto se respeta.
+            List<string[]> hechos = lista.FindAll(delegate(string[] c) { return !quedan.Contains(c); });
+            Cambios.Quitar(true, hechos);
+            return hechos.Count;                                // lo que se deja a proposito no cuenta como devuelto
+        }
+
+        /// <summary>Queda la energia subida (y apuntada para devolverla al cerrar LoL).</summary>
+        public static bool EnergiaSubida()
+        {
+            return Cambios.Lista(true).Exists(delegate(string[] c) { return c[0] == "plan" || c[0] == "modo"; });
         }
     }
 }

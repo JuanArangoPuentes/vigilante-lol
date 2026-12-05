@@ -59,6 +59,11 @@ namespace VigilanteLoL
         int seguidas;
         Muestra anterior;
 
+        bool energiaCliente;                            // ya se subio la energia en esta apertura del cliente
+        PowerLineStatus lineaVista;
+        /// <summary>PC de mesa, o portatil con el cargador puesto.</summary>
+        public static bool Enchufado { get { return Ajustes.DeMesa || SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online; } }
+
         volatile bool limpiar;
         /// <summary>Cierra ahora lo que no hace falta, sin esperar a la partida.</summary>
         public void LimpiarYa() { limpiar = true; }
@@ -74,6 +79,9 @@ namespace VigilanteLoL
         readonly Dictionary<string, int> veces = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> frenados = new HashSet<string>();
         readonly HashSet<string> dejados = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // De las dejadas, las que se dejaron porque se reabren solas. Si se les ve ventana es que las abrio la persona:
+        // vuelven a tener su intento al empezar la partida.
+        readonly HashSet<string> reabiertas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // --- consumo por proceso ---
         Dictionary<string, long[]> consumo = new Dictionary<string, long[]>();
@@ -142,7 +150,7 @@ namespace VigilanteLoL
             if (limpiar && !porEmpezar)
             {
                 limpiar = false;
-                veces.Clear(); dejados.Clear(); cola.Clear(); pedido = null;
+                veces.Clear(); dejados.Clear(); reabiertas.Clear(); cola.Clear(); pedido = null;
                 Encolar(foto, true);
                 Datos.Anotar(cola.Count == 0 ? "No hay nada que cerrar." : "Cierro " + cola.Count + " programas que no hacen falta.");
             }
@@ -159,9 +167,15 @@ namespace VigilanteLoL
             {
                 if (ahora.Fase != Fase.Cliente)
                 {
-                    Datos.Anotar("Cliente de LoL abierto: cuando Vanguard termine de arrancar cierro todo lo demás.");
-                    if (ahora.Fase == Fase.Esperando) lock (cerradas) cerradas.Clear();
-                    veces.Clear(); dejados.Clear();
+                    // Tras una partida es el mismo LoL: se recuerda lo que ya se dejo de cerrar y no se vuelve a pelear.
+                    if (ahora.Fase == Fase.Esperando)
+                    {
+                        Datos.Anotar("Cliente de LoL abierto: cuando Vanguard termine de arrancar cierro todo lo demás.");
+                        lock (cerradas) cerradas.Clear();
+                        veces.Clear(); dejados.Clear(); reabiertas.Clear();
+                    }
+                    // Tras una partida enchufado la energia se quedo alta: no se vuelve a subir (respeta un cambio a mano).
+                    energiaCliente = ahora.Fase == Fase.Partida && Ajustes.EnergiaSubida();
                 }
                 Proc c = ClienteLol(foto);
                 if (c != null && c.Pid + ":" + c.Creado != clienteVisto)
@@ -170,7 +184,16 @@ namespace VigilanteLoL
                     barrido = (DateTime.UtcNow - finPartida).TotalSeconds < 120;        // vuelve solo tras la partida: se respeta lo que se abrio despues
                     repaso = DateTime.MinValue;
                 }
+                // Solo queda la ventana del Riot Client: LoL ya se cerro y la energia vuelve a como estaba.
+                if (c == null && energiaCliente) { energiaCliente = false; Ajustes.Restaurar(); }
                 if (!VanguardListo(foto)) { Publicar(Fase.Cliente); return 2000; }
+                if (!energiaCliente && Datos.Si("energía", true) && Enchufado)
+                {
+                    // El cliente tambien sufre con poca energia: en un portatil con 15 W, el modo de ahorro le quita
+                    // un 20 % de velocidad. Solo enchufado, y una vez por apertura para respetar un cambio a mano.
+                    energiaCliente = true;
+                    if (Ajustes.EnergiaAlMaximo()) Datos.Anotar("Energía en modo de mejor rendimiento mientras LoL esté abierto: también el cliente va más suelto.");
+                }
                 Action libre = Libre;
                 if (libre != null) libre();
                 if (DateTime.UtcNow >= repaso)
@@ -190,6 +213,9 @@ namespace VigilanteLoL
             }
 
             if (ahora.Fase != Fase.Esperando) { cola.Clear(); pedido = null; Ajustes.Restaurar(); }
+            // En Windows 10 el modo de una fuente solo se devuelve con esa fuente puesta: al enchufar o desenchufar se reintenta.
+            PowerLineStatus linea = SystemInformation.PowerStatus.PowerLineStatus;
+            if (linea != lineaVista) { lineaVista = linea; if (Ajustes.EnergiaSubida()) Ajustes.Restaurar(); }
             Publicar(Fase.Esperando);
             if (cola.Count > 0 || pedido != null) { Cerrar(foto); return 1500; }
             Action d = Libre + Desocupado;
@@ -277,7 +303,11 @@ namespace VigilanteLoL
 
         void Inicio(Proc j)
         {
-            if (ahora.Fase == Fase.Esperando) lock (cerradas) cerradas.Clear();
+            // Cada partida da un intento a todo, tambien a lo que la persona reabrio en el cliente (Encolar se lo devuelve al
+            // verle ventana). Pero desde el cliente de LoL es la misma sesion: lo que Windows reabre solo, o lo que no quiso
+            // cerrarse, no se vuelve a pelear: se frena.
+            veces.Clear();
+            if (ahora.Fase == Fase.Esperando) { lock (cerradas) cerradas.Clear(); dejados.Clear(); reabiertas.Clear(); }
             juego = j; ausente = 0; subidas = 0; sinVentana = 0; otraSubida = DateTime.MinValue;
             inicio = DateTime.FromFileTimeUtc(j.Creado).ToLocalTime();
             esLol = Juegos.EsLol;
@@ -288,7 +318,7 @@ namespace VigilanteLoL
             res.Juego = Juegos.Clave;
             Historia.Medida(null, null, null);
             fps.Clear(); ultimaCausa = ""; seguidas = 0; anterior = null;
-            veces.Clear(); frenados.Clear(); dejados.Clear(); consumo.Clear(); cola.Clear(); pedido = null;
+            frenados.Clear(); consumo.Clear(); cola.Clear(); pedido = null;
             medida = DateTime.UtcNow.AddSeconds(10);
             repaso = DateTime.UtcNow.AddSeconds(60);
 
@@ -313,7 +343,7 @@ namespace VigilanteLoL
             porEmpezar = false;
             if (Datos.Si("energía", true) && (esLol || Ajustes.DeMesa) && Ajustes.EnergiaAlMaximo()) Datos.Anotar("Energía en modo de mejor rendimiento mientras dure la partida.");
             int s = Datos.Si("servicios", true) ? Ajustes.PausarServicios() : 0;
-            if (s > 0) Datos.Anotar("Pausados " + s + " servicios de Windows (indexador, descargas de fondo). Vuelven al terminar.");
+            if (s > 0) Datos.Anotar("Pausados " + s + " servicios de Windows (telemetría y descargas de fondo). Vuelven al terminar.");
             if (Datos.Si("wifi", true)) Red.Empezar();
             Encolar(Foto.Tomar(), partidaNueva);
             return true;
@@ -362,9 +392,13 @@ namespace VigilanteLoL
             if (red != "") Datos.Anotar(red);
             medidor.Dispose(); medidor = null; porEmpezar = false; finPartida = DateTime.UtcNow;
             juego = null; cola.Clear(); pedido = null;
-            int n = Ajustes.Restaurar();
+            repaso = DateTime.UtcNow.AddSeconds(60);            // el cliente se esta volviendo a abrir: nada de cierres ahora
+            // Con el cliente de LoL aun abierto la energia se queda alta: bajarla justo cuando se recarga lo hace ir lento.
+            bool sigue = esLol && Juegos.EsLol && Enchufado && ClienteLol(Foto.Tomar()) != null;
+            int n = Ajustes.Restaurar(sigue);
             Datos.Anotar("TERMINA PARTIDA. " + (res.Media > 0 ? "Media " + res.Media.ToString("0") + " FPS, mínimo " + res.Minimo.ToString("0") + ", tirones " + res.Trabas + ". " : "")
-                + (res.Causa != "" ? "Lo que más la freno: " + res.Causa + ". " : "") + "Windows quedó como estaba (" + n + " ajustes devueltos).");
+                + (res.Causa != "" ? "Lo que más la freno: " + res.Causa + ". " : "") + "Windows quedó como estaba (" + n + " ajustes devueltos)"
+                + (sigue && Ajustes.EnergiaSubida() ? "; la energía sigue al máximo hasta que cierres LoL." : "."));
             if (res.Media > 0)
             {
                 Historia.Guardar(inicio, fps, res);
@@ -380,15 +414,35 @@ namespace VigilanteLoL
         void Encolar(List<Proc> foto, bool todo)
         {
             if (cola.Count > 0 || pedido != null) return;
+            Dictionary<int, List<IntPtr>> vistas = Foto.Ventanas(true);        // una vez por repaso, no por programa
             foreach (App a in App.Lista(foto))
             {
                 if (a.Trato == Trato.Frenar) Frenar(a);
-                if (a.Trato != Trato.Cerrar || dejados.Contains(a.Nombre)) continue;
+                if (a.Trato != Trato.Cerrar) continue;
+                bool aMano = AMano(a, foto, vistas);
+                if (aMano && reabiertas.Remove(a.Nombre)) dejados.Remove(a.Nombre);         // no era Windows: era la persona
+                if (dejados.Contains(a.Nombre)) { Frenar(a); continue; }            // no se deja cerrar: en partida, al menos cede el paso
                 if (EsAyudante(a, foto)) continue;
                 if (juego == null && a.ConVentana && a.Programa != null && a.Programa.Tipo == Inventario.JUEGO) continue;      // se esta jugando a otra cosa
-                if (!todo && (a.ConVentana || Foto.TieneVentana(a))) continue;            // lo abrio a proposito: se respeta
+                if (!todo && aMano) continue;                   // lo abrio a proposito: se respeta hasta la proxima partida
                 cola.Enqueue(a);
             }
+        }
+
+        /// <summary>
+        /// Lo abrio la persona: tiene ventana, o lo lanzo el escritorio de Windows (menu Inicio, acceso directo, barra de
+        /// tareas). Asi se distingue aunque despues lo mande a la bandeja. Lo que Windows reabre solo no viene del escritorio.
+        /// </summary>
+        static bool AMano(App a, List<Proc> foto, Dictionary<int, List<IntPtr>> vistas)
+        {
+            if (a.ConVentana) return true;
+            foreach (Proc p in a.Procesos)
+            {
+                if (vistas.ContainsKey(p.Pid)) return true;
+                Proc padre = foto.Find(delegate(Proc x) { return x.Pid == p.Padre && x.Creado <= p.Creado; });
+                if (padre != null && padre.Sesion == p.Sesion && padre.Nombre.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
 
         /// <summary>Lo abrio otra aplicacion que sigue en marcha: se cerrara cuando se cierre ella.</summary>
@@ -450,10 +504,10 @@ namespace VigilanteLoL
             int v;
             veces.TryGetValue(b.Nombre, out v);
             veces[b.Nombre] = v + 1;
-            if (v >= (juego != null ? 1 : 3))                   // en partida, reabrirse y cerrarse gasta mas que dejarlo
+            if (v >= 1)                                         // la vuelve a abrir Windows: cerrarla otra vez gasta mas que dejarla
             {
-                dejados.Add(b.Nombre);
-                Datos.Anotar(b.Titulo + " vuelve a abrirse sola. Dejo de pelear y solo la freno.");
+                dejados.Add(b.Nombre); reabiertas.Add(b.Nombre);
+                Datos.Anotar(b.Titulo + " vuelve a abrirse sola. Dejo de pelear: " + (juego != null ? "solo la freno." : "en la partida solo la freno."));
                 Frenar(real);
                 return;
             }

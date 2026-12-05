@@ -184,6 +184,7 @@ namespace VigilanteLoL
                 {
                     if (c[0] == "registro:" + Usuario) Cambios.DeshacerRegistro(c[1], c[2]);
                     else if (c[0] == "cliente" && !Config.PonerCliente(c[1], c[2] == "true", false).StartsWith("Listo")) no.Add("una opción del cliente de LoL");
+                    else if (c[0] == "modo" && !Ajustes.DevolverModo(c[1], c[2])) no.Add("el modo de energía");
                 }
                 catch { no.Add("un ajuste de Windows"); }
             }

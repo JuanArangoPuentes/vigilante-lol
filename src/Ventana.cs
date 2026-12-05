@@ -239,8 +239,8 @@ namespace VigilanteLoL
             estado.Text = primera ? "Falta un paso" : p ? "Jugando" : e.Fase == Fase.Cliente ? "LoL abierto" : Juegos.Carpeta == null ? "No encuentro " + Juegos.Corto : "Listo para jugar";
             explica.Text = primera ? "Entra en Aplicaciones, revisa la lista y pulsa Empezar. Hasta entonces no toco nada."
                 : p ? (e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el PC está dedicado al juego.")
-                : e.Fase == Fase.Cliente && cierraLol ? "Cierra el cliente de LoL del todo y vuelve a abrirlo una vez: así no gastará procesador mientras juegas."
-                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar cierro todo lo demás, para que la partida empiece limpia."
+                : e.Fase == Fase.Cliente && cierraLol ? "Cierra el cliente de LoL del todo y vuelve a abrirlo una vez: así gastará menos procesador mientras juegas."
+                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar " + (Datos.Si("energía", true) && Vigilante.Enchufado ? "subo la energía y " : "") + "cierro todo lo demás, para que el cliente vaya suelto y la partida empiece limpia."
                 : Juegos.Carpeta == null ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: yo me encargo del resto.";
 
             if (p && medidor != null) { medidor.Dispose(); medidor = null; }
@@ -607,7 +607,7 @@ namespace VigilanteLoL
             cierraLol = quiere;
             if (!quiere || avisadoCierra) return;
             avisadoCierra = true;
-            EnVentana(delegate { Aviso("Panel", "Cierra LoL una vez para ganar FPS", "Cierra el cliente de LoL del todo y vuelve a abrirlo. Así dejará de gastar procesador mientras juegas.", ToolTipIcon.Info); });
+            EnVentana(delegate { Aviso("Panel", "Cierra LoL una vez para ganar FPS", "Cierra el cliente de LoL del todo y vuelve a abrirlo. Así gastará menos procesador mientras juegas.", ToolTipIcon.Info); });
         }
 
         /// <summary>Con el juego del todo cerrado: busca por que fue lenta la ultima partida.</summary>
@@ -649,7 +649,7 @@ namespace VigilanteLoL
             bajar = Tema.Casilla("Bajar los gráficos del juego lo necesario para pasar de 70 FPS", Datos.Si("bajar", true));
             bajar.CheckedChanged += delegate { Datos.Poner("bajar", bajar.Checked); };
             t.Controls.Add(bajar);
-            ligero = Tema.Casilla("Cerrar el cliente de LoL mientras juegas (gana procesador; vuelve a abrirse al terminar)", Datos.Si("cliente ligero", true));
+            ligero = Tema.Casilla("Cerrar la ventana del cliente de LoL mientras juegas (gana procesador; vuelve a abrirse al terminar)", Datos.Si("cliente ligero", true));
             ligero.CheckedChanged += delegate { Datos.Poner("cliente ligero", ligero.Checked); };
             t.Controls.Add(ligero);
             wifi = Tema.Casilla("Que el Wi-Fi no busque otras redes mientras juegas (evita tirones de internet)", Datos.Si("wifi", true));

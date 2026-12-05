@@ -162,6 +162,26 @@ namespace VigilanteLoL
             }
         }
 
+        /// <summary>
+        /// Borra del diario lo que ya se devolvio. Lee y escribe dentro del candado: lo que otro hilo apunte o quite
+        /// mientras tanto se conserva.
+        /// </summary>
+        public static void Quitar(bool temporal, List<string[]> hechos)
+        {
+            lock (candado)
+            {
+                List<string[]> l = Lista(temporal);
+                l.RemoveAll(delegate(string[] c) { return hechos.Exists(delegate(string[] h) { return h[0] == c[0] && h[1] == c[1] && h[2] == c[2]; }); });
+                Quedan(temporal, l);
+            }
+        }
+
+        /// <summary>Lo apuntado de un tipo y para una cosa, o null.</summary>
+        public static string[] Buscar(bool temporal, string tipo, string que)
+        {
+            return Lista(temporal).Find(delegate(string[] c) { return c[0] == tipo && c[1] == que; });
+        }
+
         /// <summary>Deja apuntado solo lo que no se pudo deshacer, para reintentarlo.</summary>
         public static void Quedan(bool temporal, List<string[]> pendientes)
         {

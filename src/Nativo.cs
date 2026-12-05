@@ -98,6 +98,15 @@ namespace VigilanteLoL
         public static extern uint PowerGetActualOverlayScheme(out Guid modo);
         [DllImport("powrprof.dll")]
         public static extern uint PowerSetActiveOverlayScheme(Guid modo);
+        // Windows 11: el modo de cada fuente (enchufado o con bateria) por separado, sin depender de cual haya ahora.
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerGetUserConfiguredACPowerMode(out Guid modo);
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerSetUserConfiguredACPowerMode(ref Guid modo);
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerGetUserConfiguredDCPowerMode(out Guid modo);
+        [DllImport("powrprof.dll")]
+        public static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid modo);
         [DllImport("kernel32.dll")]
         public static extern IntPtr LocalFree(IntPtr p);
 

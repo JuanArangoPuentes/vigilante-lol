@@ -324,6 +324,8 @@ namespace VigilanteLoL
                 ficha.AppendLine("Procesador: " + T(o, "Name") + ", " + T(o, "NumberOfCores") + " núcleos, " + T(o, "NumberOfLogicalProcessors") + " hilos");
             if (SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline)
                 Poner(Nivel.Grave, "El portátil está con batería", "Con batería el procesador y la gráfica van a medias. Juega siempre enchufado y con su cargador original.");
+            if (Ajustes.EnchufeLento())
+                Poner(Nivel.Aviso, "Enchufado, Windows no está en «Mejor rendimiento»", "En los otros modos el procesador recibe menos energía: en un portátil de 15 W va un 20 % más lento, y se nota en todo, también en el cliente del juego. " + (Datos.Si("energía", true) ? "Mientras juegas ya lo subo yo; con el botón queda así" : "Con el botón queda así") + " siempre que esté enchufado (con batería no cambia nada).", "Ponerlo siempre", delegate { return Ajustes.EnchufeAlMaximo(); });
 
             // Quien gasta procesador sin que nadie haga nada.
             Dictionary<int, Proc> antes = new Dictionary<int, Proc>();

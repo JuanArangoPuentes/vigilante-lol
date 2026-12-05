@@ -19,7 +19,7 @@ namespace VigilanteLoL
     /// </summary>
     static class Completa
     {
-        static int fallos, subidas, partidas;
+        static int fallos, subidas, partidas, negadas;
         static string dir;
 
         static void Ver(string que, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + que); if (!ok) fallos++; }
@@ -91,7 +91,7 @@ namespace VigilanteLoL
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Solo en una maquina de pruebas desechable (CI=true)."); return 2; }
             dir = AppDomain.CurrentDomain.BaseDirectory;
-            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; if (s.Contains("EMPIEZA PARTIDA")) partidas++; };
+            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; if (s.Contains("EMPIEZA PARTIDA")) partidas++; if (s.Contains("Rainmeter no quiso cerrarse") || s.Contains("Slack pidió no cerrarse")) negadas++; };
             Console.WriteLine("admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
 
             Process discord = Falso("Discord", "fondo"), tray = Falso("vgtray", "fondo"), ux = Falso("LeagueClientUx", "fondo");
@@ -127,6 +127,7 @@ namespace VigilanteLoL
             Console.WriteLine("CLIENTE ABIERTO");
             Thread.Sleep(15000);
             Ver("sin Vanguard en marcha no cierra nada", v.Ahora.Fase == Fase.Cliente && !fondo.HasExited && !discord.HasExited && !ventana.HasExited);
+            Ver("ni sube la energia", Plan() == EQUILIBRADO);
             Process vgc = Falso("vgc", "fondo");
             vgc.PriorityClass = ProcessPriorityClass.Normal;
             Thread.Sleep(20000);
@@ -141,6 +142,7 @@ namespace VigilanteLoL
             Ver("no corta una llamada", !llamada.HasExited);
             Ver("no mata la copia en la nube ni el control de ventiladores", !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
             Ver("apunta lo que cierra para el panel (" + v.Cerradas.Count + ")", v.Cerradas.Count >= 5);
+            Ver("con el cliente listo sube la energia (PC de mesa: plan de alto rendimiento)", Plan() == ALTO);
 
             Console.WriteLine("EMPIEZA LA PARTIDA");
             Process juego = Falso("League of Legends", "ventana");
@@ -153,6 +155,7 @@ namespace VigilanteLoL
             Ver("fase = Partida", v.Ahora.Fase == Fase.Partida);
             Ver("cierra el navegador con ventana y el desconocido que se acepto", ventana.HasExited && otra.HasExited);
             Ver("no fuerza al que no quiere cerrarse", !terca.HasExited && !word.HasExited);
+            Ver("lo que ya se nego en el cliente no se reintenta, se frena", negadas == 2 && terca.PriorityClass == ProcessPriorityClass.BelowNormal && Apuntado(terca) && Apuntado(noquiere));
             Ver("no cierra el desconocido que se desmarco, lo frena", !rara.HasExited && rara.PriorityClass == ProcessPriorityClass.BelowNormal);
             Ver("sube la prioridad del juego", juego.PriorityClass == ProcessPriorityClass.AboveNormal);
             Ver("no toca Vanguard ni el cliente", !tray.HasExited && !ux.HasExited && tray.PriorityClass == ProcessPriorityClass.Normal && ux.PriorityClass == ProcessPriorityClass.Normal);
@@ -172,12 +175,16 @@ namespace VigilanteLoL
             Ver("respeta el navegador reabierto en plena partida", !reabierto.HasExited);
 
             Console.WriteLine("TERMINA LA PARTIDA");
-            juego.Kill(); ux.Kill(); vgc.Kill();
-            Thread.Sleep(15000); rara.Refresh();
-            Ver("devuelve la prioridad al frenado", rara.PriorityClass == ProcessPriorityClass.Normal);
-            Ver("no deja nada apuntado", Cambios.Lista(true).Count == 0);
-            Ver("devuelve el plan de energia", Plan() == EQUILIBRADO);
+            juego.Kill();
+            Thread.Sleep(15000); rara.Refresh(); terca.Refresh();
+            Ver("devuelve la prioridad al frenado", rara.PriorityClass == ProcessPriorityClass.Normal && terca.PriorityClass == ProcessPriorityClass.Normal);
             foreach (string s in servicios) using (ServiceController c = new ServiceController(s)) Ver("vuelve a encender " + s, c.Status == ServiceControllerStatus.Running || c.Status == ServiceControllerStatus.StartPending);
+            Ver("con el cliente aun abierto la energia sigue alta", Plan() == ALTO && v.Ahora.Fase == Fase.Cliente);
+            Ver("y lo que no quiso cerrarse no se vuelve a intentar", !terca.HasExited && !noquiere.HasExited);
+            ux.Kill(); vgc.Kill();
+            Thread.Sleep(10000);
+            Ver("al cerrar LoL no deja nada apuntado", Cambios.Lista(true).Count == 0);
+            Ver("y devuelve el plan de energia", Plan() == EQUILIBRADO);
 
             Console.WriteLine("OTRO JUEGO CON PRIORIDAD TOTAL");
             string carpeta = @"C:\JuegoDePrueba";

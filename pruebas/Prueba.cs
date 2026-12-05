@@ -133,6 +133,9 @@ namespace VigilanteLoL
             {
                 Guid g;
                 Console.WriteLine("lee=" + Nativo.PowerGetActualOverlayScheme(out g) + " modo=" + g);
+                Guid ac, dc;
+                try { Console.WriteLine("enchufado=" + Nativo.PowerGetUserConfiguredACPowerMode(out ac) + " " + ac + "  bateria=" + Nativo.PowerGetUserConfiguredDCPowerMode(out dc) + " " + dc + "  lento enchufado=" + Ajustes.EnchufeLento()); }
+                catch (EntryPointNotFoundException) { Console.WriteLine("enchufado/bateria: no existe en este Windows"); }
                 if (a.Length > 1) { Console.WriteLine("pone=" + Nativo.PowerSetActiveOverlayScheme(new Guid(a[1]))); Nativo.PowerGetActualOverlayScheme(out g); Console.WriteLine("ahora=" + g); }
             }
             else if (modo == "config")
