@@ -522,7 +522,7 @@ namespace VigilanteLoL
                     return;
                 }
                 if ((DateTime.UtcNow - pedido.Despedido).TotalSeconds < 5) return;
-                if (Matar(viva)) Cerrado(a);
+                if (Matar(viva) || !SigueViva(viva)) Cerrado(a);
                 else NoSeDeja(viva);
                 pedido = null;
                 return;
@@ -593,7 +593,7 @@ namespace VigilanteLoL
                     pedido = null;
                     return;
                 }
-            if (v.Count == 0) { if (Matar(a)) Cerrado(a); else NoSeDeja(a); pedido = null; }          // sin nada a lo que avisar
+            if (v.Count == 0) { if (Matar(a) || !SigueViva(a)) Cerrado(a); else NoSeDeja(a); pedido = null; }          // sin nada a lo que avisar
         }
 
         /// <summary>true si termino alguno de sus procesos.</summary>
@@ -609,6 +609,13 @@ namespace VigilanteLoL
                 Nativo.CloseHandle(h);
             }
             return alguno;
+        }
+
+        /// <summary>Si no se pudo terminar ninguno, puede que ya se hubiera ido solo: se mira con una foto nueva.</summary>
+        static bool SigueViva(App a)
+        {
+            List<Proc> ahora = Foto.Tomar();
+            return a.Procesos.Exists(delegate(Proc p) { return Reglas.Decidir(p) == Trato.Cerrar && ahora.Exists(delegate(Proc x) { return x.Pid == p.Pid && x.Creado == p.Creado; }); });
         }
 
         /// <summary>No hubo forma (por ejemplo, va como administrador y yo no): no se reintenta mientras sea el mismo.</summary>
