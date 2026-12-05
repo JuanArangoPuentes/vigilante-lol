@@ -164,19 +164,25 @@ namespace VigilanteLoL
             return PonerModo(fuente, g) || (fuente == Fuente() && Nativo.PowerSetActiveOverlayScheme(g) == 0);
         }
 
+        /// <summary>Windows 11: el modo de cada fuente se puede leer y devolver aunque no sea la que esta puesta.</summary>
+        public static bool PorFuente { get { Guid g; return ModoDe("enchufe", out g); } }
+
         /// <summary>true si cambio algo.</summary>
-        public static bool EnergiaAlMaximo()
+        public static bool EnergiaAlMaximo() { return EnergiaAlMaximo(true); }
+
+        /// <param name="tocarPlan">false: solo el modo. El plan vale para enchufado y bateria a la vez.</param>
+        public static bool EnergiaAlMaximo(bool tocarPlan)
         {
             if (Datos.Simular) return false;
             bool hizo = false;
             Guid plan = Plan(), modo;
-            if (DeMesa && (plan == AHORRADOR || plan == EQUILIBRADO))
+            if (tocarPlan && DeMesa && (plan == AHORRADOR || plan == EQUILIBRADO))
             {
                 Cambios.Apuntar(true, "plan", "energia", plan.ToString());
                 Guid a = ALTO;
                 if (Nativo.PowerSetActiveScheme(IntPtr.Zero, ref a) == 0) return true;      // si ese plan no existe, sigue abajo
             }
-            if (plan == AHORRADOR)
+            if (tocarPlan && plan == AHORRADOR)
             {
                 Cambios.Apuntar(true, "plan", "energia", plan.ToString());
                 Guid e = EQUILIBRADO;
@@ -242,7 +248,7 @@ namespace VigilanteLoL
             if (lista.Count == 0) return 0;
             foreach (string[] c in lista)
             {
-                if (dejarEnergia && (c[0] == "plan" || (c[0] == "modo" && c[1] == "enchufe"))) { quedan.Add(c); continue; }
+                if (dejarEnergia && Queda(c)) { quedan.Add(c); continue; }
                 try
                 {
                     if (c[0] == "proceso") Soltar(c[1], c[2]);
@@ -263,8 +269,17 @@ namespace VigilanteLoL
             return hechos.Count;                                // lo que se deja a proposito no cuenta como devuelto
         }
 
-        /// <summary>Queda la energia subida (y apuntada para devolverla al cerrar LoL).</summary>
-        public static bool EnergiaSubida()
+        /// <summary>
+        /// Lo que se deja subido entre partidas con el cliente abierto: el plan solo en PC de mesa, y el modo de enchufe
+        /// solo si luego se puede devolver aunque se desenchufe (Windows 11). Lo demas, tambien la bateria, se devuelve.
+        /// </summary>
+        static bool Queda(string[] c) { return (c[0] == "plan" && DeMesa) || (c[0] == "modo" && c[1] == "enchufe" && PorFuente); }
+
+        /// <summary>Queda la energia subida a proposito (y apuntada para devolverla al cerrar LoL).</summary>
+        public static bool EnergiaSubida() { return Cambios.Lista(true).Exists(Queda); }
+
+        /// <summary>Hay algo de energia sin devolver, de la fuente que sea.</summary>
+        public static bool EnergiaPendiente()
         {
             return Cambios.Lista(true).Exists(delegate(string[] c) { return c[0] == "plan" || c[0] == "modo"; });
         }

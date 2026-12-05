@@ -240,7 +240,7 @@ namespace VigilanteLoL
             explica.Text = primera ? "Entra en Aplicaciones, revisa la lista y pulsa Empezar. Hasta entonces no toco nada."
                 : p ? (e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el PC está dedicado al juego.")
                 : e.Fase == Fase.Cliente && cierraLol ? "Cierra el cliente de LoL del todo y vuelve a abrirlo una vez: así gastará menos procesador mientras juegas."
-                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar " + (Datos.Si("energía", true) && Vigilante.Enchufado ? "subo la energía y " : "") + "cierro todo lo demás, para que el cliente vaya suelto y la partida empiece limpia."
+                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar " + (Vigilante.SubeEnCliente ? "subo la energía y " : "") + "cierro todo lo demás, para que el cliente vaya suelto y la partida empiece limpia."
                 : Juegos.Carpeta == null ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: yo me encargo del resto.";
 
             if (p && medidor != null) { medidor.Dispose(); medidor = null; }
