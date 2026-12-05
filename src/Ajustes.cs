@@ -178,9 +178,12 @@ namespace VigilanteLoL
             Guid plan = Plan(), modo;
             if (tocarPlan && DeMesa && (plan == AHORRADOR || plan == EQUILIBRADO))
             {
+                bool nuevo = Cambios.Buscar(true, "plan", "energia") == null;
                 Cambios.Apuntar(true, "plan", "energia", plan.ToString());
                 Guid a = ALTO;
-                if (Nativo.PowerSetActiveScheme(IntPtr.Zero, ref a) == 0) return true;      // si ese plan no existe, sigue abajo
+                if (Nativo.PowerSetActiveScheme(IntPtr.Zero, ref a) == 0) return true;
+                // Ese plan no existe: no se apunta un cambio que no se hizo, y se sigue abajo.
+                if (nuevo) Cambios.Quitar(true, new List<string[]> { new string[] { "plan", "energia", plan.ToString() } });
             }
             if (tocarPlan && plan == AHORRADOR)
             {
@@ -273,7 +276,7 @@ namespace VigilanteLoL
         /// Lo que se deja subido entre partidas con el cliente abierto: el plan solo en PC de mesa, y el modo de enchufe
         /// solo si luego se puede devolver aunque se desenchufe (Windows 11). Lo demas, tambien la bateria, se devuelve.
         /// </summary>
-        static bool Queda(string[] c) { return (c[0] == "plan" && DeMesa) || (c[0] == "modo" && c[1] == "enchufe" && PorFuente); }
+        static bool Queda(string[] c) { return (c[0] == "plan" && DeMesa) || (c[0] == "modo" && c[1] == "enchufe" && (PorFuente || DeMesa)); }
 
         /// <summary>Queda la energia subida a proposito (y apuntada para devolverla al cerrar LoL).</summary>
         public static bool EnergiaSubida() { return Cambios.Lista(true).Exists(Queda); }

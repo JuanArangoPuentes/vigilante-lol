@@ -449,6 +449,7 @@ namespace VigilanteLoL
                 if (a.Trato == Trato.Frenar) Frenar(a);
                 if (a.Trato != Trato.Cerrar) continue;
                 bool aMano = AMano(a, foto, vistas);
+                if (aMano) foreach (Proc p in a.Procesos) reabiertas.Remove(Clave(p));     // ahora lo usa la persona: vuelve a tener su intento
                 if (Dejada(a)) { Frenar(a); continue; }                      // no se deja cerrar: en partida, al menos cede el paso
                 if (EsAyudante(a, foto)) continue;
                 if (juego == null && a.ConVentana && a.Programa != null && a.Programa.Tipo == Inventario.JUEGO) continue;      // se esta jugando a otra cosa
@@ -521,8 +522,8 @@ namespace VigilanteLoL
                     return;
                 }
                 if ((DateTime.UtcNow - pedido.Despedido).TotalSeconds < 5) return;
-                Matar(viva);
-                Cerrado(a);
+                if (Matar(viva)) Cerrado(a);
+                else NoSeDeja(viva);
                 pedido = null;
                 return;
             }
@@ -532,10 +533,17 @@ namespace VigilanteLoL
             if (real == null || real.Trato != Trato.Cerrar) return;
             if (real.ConVentana && !b.ConVentana) return;       // la abrio mientras esperaba turno: se respeta
             if (Dejada(real)) return;
-            DateTime cuando;
-            long nacio = 0;
-            foreach (Proc p in real.Procesos) nacio = Math.Max(nacio, p.Creado);
-            double tras = cerradoEn.TryGetValue(b.Nombre, out cuando) ? (DateTime.FromFileTimeUtc(nacio) - cuando).TotalSeconds : -1;
+            DateTime cuando, primero = DateTime.MaxValue;
+            bool antes = false;
+            if (cerradoEn.TryGetValue(b.Nombre, out cuando))
+                foreach (Proc p in real.Procesos)
+                {
+                    DateTime c = DateTime.FromFileTimeUtc(p.Creado);
+                    if (c <= cuando) antes = true;              // ya estaba cuando se cerro: no se dejo cerrar
+                    else if (c < primero) primero = c;
+                }
+            if (antes) { NoSeDeja(real); return; }
+            double tras = primero == DateTime.MaxValue ? -1 : (primero - cuando).TotalSeconds;
             if (tras >= 0 && tras < REABRE && !AMano(real, foto, Foto.Ventanas(true)))
             {
                 // Volvio nada mas cerrarlo sin que nadie lo abriera: lo reabre Windows. Cerrarlo otra vez gasta mas que dejarlo.
@@ -585,19 +593,30 @@ namespace VigilanteLoL
                     pedido = null;
                     return;
                 }
-            if (v.Count == 0) { Matar(a); Cerrado(a); pedido = null; }          // sin nada a lo que avisar
+            if (v.Count == 0) { if (Matar(a)) Cerrado(a); else NoSeDeja(a); pedido = null; }          // sin nada a lo que avisar
         }
 
-        static void Matar(App a)
+        /// <summary>true si termino alguno de sus procesos.</summary>
+        static bool Matar(App a)
         {
+            bool alguno = false;
             foreach (Proc p in a.Procesos)
             {
                 if (Reglas.Decidir(p) != Trato.Cerrar) continue;
                 IntPtr h = p.Abrir(Nativo.TERMINAR);
                 if (h == IntPtr.Zero) continue;
-                Nativo.TerminateProcess(h, 0);
+                alguno |= Nativo.TerminateProcess(h, 0);
                 Nativo.CloseHandle(h);
             }
+            return alguno;
+        }
+
+        /// <summary>No hubo forma (por ejemplo, va como administrador y yo no): no se reintenta mientras sea el mismo.</summary>
+        void NoSeDeja(App a)
+        {
+            foreach (Proc p in a.Procesos) negadas.Add(Clave(p));
+            Datos.Anotar(a.Titulo + " no se deja cerrar. La dejo abierta" + (juego != null ? " y la freno." : "."));
+            Frenar(a);
         }
 
         void Cerrado(App a)
