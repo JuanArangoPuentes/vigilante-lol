@@ -104,6 +104,12 @@ namespace VigilanteLoL
             return t != "" && t != NUBE && t != TRABAJO;
         }
 
+        /// <summary>Puede preguntar si se guarda: cerrarlo con un juego a pantalla completa lo taparia.</summary>
+        public static bool ConTrabajo(string tipo) { return tipo == TRABAJO; }
+
+        /// <summary>Suena o transmite: si cede el paso, la voz, la musica o el directo se cortan.</summary>
+        public static bool Suena(string tipo) { return tipo == "Chat de voz" || tipo == "Llamadas" || tipo == "Música o video" || tipo == "Grabar o transmitir"; }
+
         public static bool EmpresaIntocable(string empresa) { return empresaIntocable.IsMatch(empresa); }
 
         static readonly Dictionary<string, bool> controladores = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -144,8 +150,12 @@ namespace VigilanteLoL
         static bool edgeDeJuegos;
         static int edgeHora = -99999;
 
+        /// <summary>Hay una partida en marcha (lo pone el vigilante).</summary>
+        public static volatile bool EnPartida;
+
         /// <summary>
-        /// Con «Microsoft Edge para Game Bar» en marcha, el Edge de fondo es suyo: si se cierra, lo vuelve a abrir al momento.
+        /// «Microsoft Edge para Game Bar» abre un Edge con cada juego. En la partida, si se cierra, vuelve a abrirlo y su
+        /// ventana asoma; fuera de ella no, y Edge sigue la regla de cualquier navegador.
         /// </summary>
         static bool EdgeDeJuegos()
         {
@@ -243,7 +253,7 @@ namespace VigilanteLoL
             bool? d = g == null ? null : Datos.Decision(g.Clave);
             if (!d.HasValue) d = Datos.Decision(p.Nombre);
             // Ni aunque este marcado para cerrar: volveria a abrirse en mitad de la partida.
-            if (EsDeWindows(g, p.Nombre) || (p.Nombre.Equals("msedge", StringComparison.OrdinalIgnoreCase) && EdgeDeJuegos()))
+            if (EsDeWindows(g, p.Nombre) || (EnPartida && p.Nombre.Equals("msedge", StringComparison.OrdinalIgnoreCase) && EdgeDeJuegos()))
                 return d == false ? Trato.Conservar : Trato.Frenar;
             return d.HasValue ? (d.Value ? Trato.Cerrar : Trato.Conservar) : PorDefecto(g, p.Nombre);
         }

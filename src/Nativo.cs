@@ -107,6 +107,10 @@ namespace VigilanteLoL
         public static extern uint PowerGetUserConfiguredDCPowerMode(out Guid modo);
         [DllImport("powrprof.dll")]
         public static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid modo);
+        [DllImport("shell32.dll")]
+        static extern int SHQueryUserNotificationState(out int estado);
+        /// <summary>Hay un juego, un video o una presentacion a pantalla completa, sea cual sea.</summary>
+        public static bool PantallaCompleta() { int e; return SHQueryUserNotificationState(out e) == 0 && e >= 2 && e <= 4; }
         [DllImport("kernel32.dll")]
         public static extern IntPtr LocalFree(IntPtr p);
 

@@ -76,7 +76,12 @@ namespace VigilanteLoL
         }
         public void Salir() { salir = true; Close(); Application.ExitThread(); }
 
-        void Aviso(string pagina, string titulo, string texto, ToolTipIcon i) { alClic = pagina; bandeja.ShowBalloonTip(8000, titulo, texto, i); }
+        /// <summary>Nunca encima de un juego: un globo puede sacarlo de la pantalla completa. Ahi solo queda en el registro.</summary>
+        void Aviso(string pagina, string titulo, string texto, ToolTipIcon i)
+        {
+            if (vigilante.Ahora.Fase == Fase.Partida || Nativo.PantallaCompleta()) { Datos.Anotar(titulo + ". " + texto); return; }
+            alClic = pagina; bandeja.ShowBalloonTip(8000, titulo, texto, i);
+        }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
@@ -405,7 +410,7 @@ namespace VigilanteLoL
                 App a;
                 abiertas.TryGetValue(p.Clave, out a);
                 if (p.Clave.Equals(Juegos.Clave, StringComparison.OrdinalIgnoreCase)) continue;
-                if (p.Sistema != null) { s.Add(new ListViewItem(new string[] { p.Nombre, p.Sistema })); continue; }
+                if (p.Sistema != null || Reglas.EsDeWindows(p, "")) { s.Add(new ListViewItem(new string[] { p.Nombre, p.Sistema ?? "La abre Windows con cada juego: solo se frena" })); continue; }
                 l.Add(Linea(p.Clave, p.Nombre, p.Tipo, a, Reglas.PorDefecto(p, "") == Trato.Cerrar, false));
                 if (p.Exe != null || a != null) exes[p.Clave] = p.Exe ?? a.Procesos[0].Ruta;
             }
@@ -413,6 +418,7 @@ namespace VigilanteLoL
             {
                 if (a.Programa != null) continue;
                 string nombre = a.Procesos[0].Nombre;
+                if (Reglas.EsDeWindows(null, nombre)) { s.Add(new ListViewItem(new string[] { a.Titulo, "La abre Windows con cada juego: solo se frena" })); continue; }
                 l.Add(Linea(a.Nombre, a.Titulo, Reglas.Tipo(nombre), a, Reglas.PorDefecto(null, nombre) == Trato.Cerrar, primera && Reglas.Proponer(nombre)));
                 exes[a.Nombre] = a.Procesos[0].Ruta;
             }
@@ -522,7 +528,8 @@ namespace VigilanteLoL
                     codigo.Text = texto.Replace("\n", "\r\n"); copiar.Text = "Copiar código"; ayuda.Visible = true;
                     buscar.Text = "Buscar otra vez"; buscar.Enabled = true;
                     Acomodar();
-                    if (solo) Aviso("Estado", Juegos.Corto + " fue lento: ya busqué por qué", arregle + (causa != null ? causa.Titulo + ". " : "") + "Haz clic para verlo.", ToolTipIcon.Info);
+                    if (solo && Config.LolAbierto()) Datos.Poner("revisar", true);          // se quedo a medias: otro dia
+                    else if (solo) Aviso("Estado", Juegos.Corto + " fue lento: ya busqué por qué", arregle + (causa != null ? causa.Titulo + ". " : "") + "Haz clic para verlo.", ToolTipIcon.Info);
                 });
             });
             h.IsBackground = true; h.SetApartmentState(ApartmentState.MTA); h.Start();
@@ -616,6 +623,7 @@ namespace VigilanteLoL
             if ((DateTime.UtcNow - vigilante.OciosoDesde).TotalMinutes < 3) return;        // puede estar a punto de abrir el juego
             string hoy = DateTime.Now.ToString("yyyy-MM-dd");
             if (!Datos.Si("revisar", false) || Datos.Texto("revisado", "") == hoy) return;      // una vez al dia basta
+            if (Nativo.PantallaCompleta() || Vigilante.RiotArrancando(Foto.Tomar())) return;    // se juega a otra cosa o se abre Riot
             Datos.Poner("revisar", false); Datos.Poner("revisado", hoy);
             EnVentana(delegate { Buscar(true); });
         }

@@ -223,10 +223,10 @@ namespace VigilanteLoL
                 double libre = d.AvailableFreeSpace / 1073741824.0;
                 if (libre < 15) Poner(libre < 6 ? Nivel.Grave : Nivel.Aviso, "Queda poco espacio en " + d.Name.Substring(0, 2) + " (" + libre.ToString("0") + " GB)", "Con el disco lleno Windows y LoL van a tirones y las actualizaciones fallan. Deja al menos 20 GB.", "Liberar espacio", Abrir("ms-settings:storagesense"));
             }
-            double v = Velocidad();
+            double v = SoloSiLibre ? -1 : Velocidad();              // la revision automatica no carga el disco
             bool? mecanico = EsMecanico(c[0]);
-            ficha.AppendLine("LoL en " + c.Substring(0, 2) + ", lectura " + v.ToString("0") + " MB/s, mecánico=" + mecanico);
-            if (mecanico == true) Poner(Nivel.Grave, "LoL está en un disco mecánico", "Lee a " + v.ToString("0") + " MB/s; un SSD lee más de 400. Es la causa número uno de que LoL tarde en abrir y la pantalla de carga no acabe. Si el PC tiene un SSD, instala LoL allí; si no, es lo primero que conviene comprar.");
+            ficha.AppendLine("LoL en " + c.Substring(0, 2) + ", lectura " + (v < 0 ? "sin medir" : v.ToString("0") + " MB/s") + ", mecánico=" + mecanico);
+            if (mecanico == true) Poner(Nivel.Grave, "LoL está en un disco mecánico", (v < 0 ? "" : "Lee a " + v.ToString("0") + " MB/s; ") + (v < 0 ? "Un" : "un") + " SSD lee más de 400 MB/s. Es la causa número uno de que LoL tarde en abrir y la pantalla de carga no acabe. Si el PC tiene un SSD, instala LoL allí; si no, es lo primero que conviene comprar.");
             else if (v > 0 && v < 90) Poner(Nivel.Aviso, "El disco de LoL lee lento (" + v.ToString("0") + " MB/s)", "Puede estar ocupado ahora mismo, muy lleno o gastado. Vuelve a buscar después de reiniciar.");
             else if (v > 0) Poner(Nivel.Bien, "El disco de LoL es rápido", v.ToString("0") + " MB/s leyendo archivos del juego.");
         }
@@ -343,6 +343,7 @@ namespace VigilanteLoL
                 else if (uso > 12) Poner(Nivel.Aviso, p.Nombre + " gasta el " + uso.ToString("0") + "% del procesador ahora mismo", "Si no sabes que es, buscalo: un programa desconocido que gasta siempre así puede ser un virus minero. Pasa un análisis completo.", "Analizar con Windows", Abrir("windowsdefender://threat"));
             }
 
+            if (SoloSiLibre) { ficha.AppendLine("(revisión automática: sin prueba de carga del procesador)"); return; }      // puede estar abriendose un juego
             bool sigue = true;
             List<Thread> carga = new List<Thread>();
             for (int i = 0; i < Environment.ProcessorCount; i++)
@@ -393,7 +394,7 @@ namespace VigilanteLoL
                 return "Listo. Modo de juego encendido.";
             });
             if (HayEdgeDeJuegos()) Poner(Nivel.Aviso, "Windows abre un navegador entero con cada partida",
-                "Es «Microsoft Edge para Game Bar»: gasta unos 500 MB y procesador justo al empezar a jugar, y su ventana puede asomar y sacarte del juego. Tu navegador Edge normal no se toca. Si algún día lo quieres, está gratis en la Microsoft Store.",
+                "Es «Microsoft Edge para Game Bar»: gasta unos 500 MB y procesador justo al empezar a jugar, y su ventana puede asomar y sacarte del juego. Tu navegador Edge normal no se toca. Si algún día lo quieres, se vuelve a poner desde la configuración de Edge.",
                 "Quitarlo", QuitarEdgeDeJuegos);
         }
 
@@ -403,18 +404,25 @@ namespace VigilanteLoL
             return Inventario.Todos.Exists(delegate(Programa g) { return g.Clave.StartsWith("tienda:" + EDGE_JUEGOS + "_", StringComparison.OrdinalIgnoreCase); });
         }
 
-        /// <summary>Lo quita solo para este usuario, con la orden de Windows para apps de la Tienda.</summary>
+        /// <summary>Lo quita solo para este usuario, con la orden de Windows para apps de la Tienda, sin dejar parada la ventana.</summary>
         static string QuitarEdgeDeJuegos()
         {
             if (Datos.Simular) return "Listo (simulado).";
-            if (Config.LolAbierto()) return "Cierra antes el juego y su cliente, y vuelve a pulsar.";
+            if (Config.LolAbierto() || Nativo.PantallaCompleta()) return "Cierra antes el juego y su cliente, y vuelve a pulsar.";
             ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
                 "-NoProfile -NonInteractive -Command \"Get-AppxPackage " + EDGE_JUEGOS + " | Remove-AppxPackage; exit @(Get-AppxPackage " + EDGE_JUEGOS + ").Count\"");
             i.UseShellExecute = false; i.CreateNoWindow = true;
-            using (Process p = Process.Start(i))
-                if (!p.WaitForExit(90000) || p.ExitCode != 0) return "No se pudo. Quítalo en Configuración > Aplicaciones > Aplicaciones instaladas.";
-            Inventario.Renovar();
-            return "Listo. Windows ya no abrirá ese navegador con cada partida.";
+            Process p = Process.Start(i);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                using (p)
+                {
+                    p.WaitForExit();
+                    Datos.Anotar(p.ExitCode == 0 ? "Quitado «Microsoft Edge para Game Bar»." : "Windows no dejó quitar «Microsoft Edge para Game Bar». Quítalo en Configuración > Aplicaciones.");
+                }
+                Inventario.Renovar();
+            });
+            return "Listo: Windows lo está quitando, tarda unos segundos. Si Edge lo vuelve a instalar algún día, aquí te avisaré.";
         }
 
         static int Dword(string clave, string nombre, int defecto)
@@ -477,27 +485,30 @@ namespace VigilanteLoL
             return n;
         }
 
-        /// <summary>Sucesos de las ultimas horas que cumplen el filtro y, si se pide, cuyos datos contienen un texto.</summary>
+        /// <summary>Cuantas veces paso en las ultimas horas: los sucesos del mismo minuto cuentan como uno.</summary>
         static int ContarCon(string filtro, int horas, Regex datos)
         {
-            int n = 0;
+            HashSet<long> minutos = new HashSet<long>();
             EventLogQuery q = new EventLogQuery("System", PathType.LogName, "*[System[" + filtro + " and TimeCreated[timediff(@SystemTime) <= " + (horas * 3600000L) + "]]]");
             using (EventLogReader r = new EventLogReader(q))
-                for (EventRecord e; n < 500 && (e = r.ReadEvent(TimeSpan.FromSeconds(5))) != null; e.Dispose())
-                    if (datos.IsMatch(e.ToXml())) n++;
-            return n;
+                for (EventRecord e; minutos.Count < 500 && (e = r.ReadEvent(TimeSpan.FromSeconds(5))) != null; e.Dispose())
+                    if (e.TimeCreated.HasValue && datos.IsMatch(e.ToXml())) minutos.Add(e.TimeCreated.Value.Ticks / TimeSpan.TicksPerMinute);
+            return minutos.Count;
         }
 
-        /// <summary>Errores de Vanguard (VAN) y el motivo mas comun en un portatil: que se apague de golpe mientras duerme.</summary>
+        /// <summary>Errores de Vanguard (VAN) y su motivo mas comun en un portatil: que se apague de golpe mientras duerme.</summary>
         void Antitrampas()
         {
-            int caidas = Juegos.DeRiot ? ContarCon("Provider[@Name='Service Control Manager'] and EventID=7023", 48, new Regex(@"<Data Name='param1'>vgc</Data>", RegexOptions.IgnoreCase)) : 0;
-            int dormido = ContarCon("Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41", 14 * 24, new Regex(@"<Data Name='SleepInProgress'>[1-9]"));
-            int golpe = ContarCon("Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41", 14 * 24, new Regex("."));
-            ficha.AppendLine("Vanguard caído en 2 días: " + caidas + ". Apagados de golpe en 14 días: " + golpe + " (dormido " + dormido + ")");
-            if (caidas > 0) Poner(Nivel.Grave, "Vanguard se cayó " + caidas + (caidas == 1 ? " vez" : " veces") + " en 2 días", "Es el antitrampas: sin él el cliente se vuelve lento, no carga cosas y se cierra con un error VAN. Cierra el juego y el Riot Client del todo (también junto al reloj) y usa Reiniciar, no Apagar. Si sigue, desinstala Riot Vanguard en Aplicaciones, reinicia y abre el juego: se instala solo.");
+            const string APAGADO = "Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41";
+            // Se cayo (7023, 7024, 7031, 7034) o no llego a arrancar (7000, 7009).
+            int caidas = ContarCon("Provider[@Name='Service Control Manager'] and (EventID=7000 or EventID=7009 or EventID=7023 or EventID=7024 or EventID=7031 or EventID=7034)", 48, new Regex(@"<Data Name='param[12]'>vgc</Data>", RegexOptions.IgnoreCase));
+            int golpe = ContarCon(APAGADO, 14 * 24, new Regex(".")), dormido = ContarCon(APAGADO, 14 * 24, new Regex(@"<Data Name='SleepInProgress'>[1-9]")),
+                azul = ContarCon(APAGADO, 14 * 24, new Regex(@"<Data Name='BugcheckCode'>[1-9]")), despierto = golpe - dormido;
+            ficha.AppendLine("Vanguard falló en 2 días: " + caidas + ". Apagados de golpe en 14 días: " + golpe + " (dormido " + dormido + ", pantallazo azul " + azul + ")");
+            if (caidas > 0) Poner(Nivel.Grave, "Vanguard falló " + caidas + (caidas == 1 ? " vez" : " veces") + " en 2 días", "Es el antitrampas de Riot: sin él su cliente se vuelve lento, no carga cosas y se cierra con un error VAN. Cierra el juego y el Riot Client del todo (también junto al reloj) y usa Reiniciar, no Apagar. Si sigue, desinstala Riot Vanguard en Aplicaciones, reinicia y abre el juego: se instala solo.");
             if (dormido > 0) Poner(Nivel.Grave, "El PC se apagó de golpe mientras dormía " + dormido + (dormido == 1 ? " vez" : " veces") + " en 2 semanas", "Se suspende y no consigue despertar, así que arranca de cero, y eso deja a medias Windows y el antitrampas. Mientras tanto usa Apagar en vez de cerrar la tapa, y actualiza la BIOS y los controladores desde la página del fabricante.");
-            else if (golpe > 1) Poner(Nivel.Aviso, "El PC se apagó de golpe " + golpe + " veces en 2 semanas", "Puede ser la corriente, la batería, el calor o mantener pulsado el botón. Si pasa jugando, mira el cargador o la fuente.");
+            if (azul > 0) Poner(Nivel.Grave, "Windows se cayó con pantallazo azul " + azul + (azul == 1 ? " vez" : " veces") + " en 2 semanas", "Suele ser un controlador o la memoria RAM. Actualiza los controladores desde la página del fabricante y pasa el Diagnóstico de memoria de Windows.");
+            else if (despierto > 1) Poner(Nivel.Aviso, "El PC se apagó de golpe encendido " + despierto + " veces en 2 semanas", "Sin pantallazo azul suele ser la corriente, la batería, el calor o mantener pulsado el botón. Si pasa jugando, mira el cargador o la fuente.");
         }
 
         void Eventos()

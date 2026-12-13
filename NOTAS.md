@@ -2,10 +2,11 @@ Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque 
 
 **Novedades de la 2.5**
 
-- **Ya no te saca de la partida:** Game Bar, Xbox y el Edge que abre Windows con cada juego no se cierran nunca, solo se frenan. Antes se cerraban al empezar, Windows los volvía a abrir y su ventana asomaba un instante.
-- **Quita ese navegador con un botón:** Estado avisa si está «Microsoft Edge para Game Bar», que gasta unos 500 MB con cada partida, y lo quita. Tu Edge normal no se toca.
-- **Menos contacto con LoL:** la prioridad del juego se sube una sola vez por partida, cuando ya ha cargado, y no se insiste.
-- **El botón de cerrar programas también espera a Vanguard.**
-- **Estado avisa si Vanguard se está cayendo** (errores VAN) o si el PC se apaga de golpe mientras duerme, y dice qué hacer.
+- **Ya no te saca de la partida:** con LoL, todo se cierra en el cliente y dentro de la partida no se cierra ninguna ventana, solo se frena lo que quede abierto. Game Bar y Xbox no se cierran nunca: Windows las abre solas con cada juego y al cerrarlas volvían y asomaban. Tampoco salen avisos encima de un juego a pantalla completa.
+- **Quita el navegador de la Game Bar con un botón:** Estado avisa si está «Microsoft Edge para Game Bar», que gasta unos 500 MB con cada partida, y lo quita. Tu Edge normal no se toca.
+- **Menos contacto con LoL:** la prioridad del juego se sube una sola vez por partida, a los 90 segundos, y no se insiste.
+- **El botón de cerrar programas también espera a Vanguard**, sea cual sea el juego elegido.
+- **Estado avisa si Vanguard está fallando** (errores VAN), si el PC se apaga de golpe mientras duerme o si hubo pantallazos azules, y dice qué hacer.
+- La revisión automática ya no carga el procesador ni el disco.
 
 `VigilanteLoL.exe` es el mismo instalador, para quien tenga el enlace antiguo.
