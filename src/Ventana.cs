@@ -79,7 +79,7 @@ namespace VigilanteLoL
         /// <summary>Nunca encima de un juego: un globo puede sacarlo de la pantalla completa. Ahi solo queda en el registro.</summary>
         void Aviso(string pagina, string titulo, string texto, ToolTipIcon i)
         {
-            if (vigilante.Ahora.Fase == Fase.Partida || Nativo.PantallaCompleta()) { Datos.Anotar(titulo + ". " + texto); return; }
+            if (Reglas.EnPartida || Nativo.PantallaCompleta()) { Datos.Anotar(titulo + ". " + texto); return; }
             alClic = pagina; bandeja.ShowBalloonTip(8000, titulo, texto, i);
         }
 

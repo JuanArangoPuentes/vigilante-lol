@@ -159,6 +159,7 @@ namespace VigilanteLoL
             Ver("ni en el primer minuto", juego.PriorityClass != ProcessPriorityClass.High && juego.PriorityClass != ProcessPriorityClass.AboveNormal);
             Thread.Sleep(40000);
             foreach (Process x in todos) x.Refresh();
+            foreach (Process x in deWindows) x.Refresh();
             vgc.Refresh(); Ver("no toca el servicio de Vanguard", !vgc.HasExited && vgc.PriorityClass == ProcessPriorityClass.Normal && !Apuntado(vgc));
             juego.Refresh();
             Ver("fase = Partida", v.Ahora.Fase == Fase.Partida);

@@ -69,6 +69,8 @@ namespace VigilanteLoL
         /// </summary>
         public static bool SubeEnCliente { get { return Datos.Si("energía", true) && Enchufado && (Ajustes.DeMesa || Ajustes.PorFuente); } }
 
+        bool delBoton;                                  // lo que hay en la cola lo pidio la persona con el boton
+        bool clienteBarrido;                            // al empezar la partida ya se habia empezado a cerrar en el cliente
         volatile bool limpiar;
         /// <summary>Cierra ahora lo que no hace falta, sin esperar a la partida.</summary>
         public void LimpiarYa() { limpiar = true; }
@@ -168,7 +170,7 @@ namespace VigilanteLoL
             // El boton tambien espera a Vanguard: cerrar programas mientras arranca puede tumbarlo.
             if (limpiar && !porEmpezar && (juego != null || !RiotArrancando(foto)))
             {
-                limpiar = false;
+                limpiar = false; delBoton = true;
                 Olvidar(); cola.Clear(); pedido = null;
                 Encolar(foto, true);
                 Datos.Anotar(cola.Count == 0 ? "No hay nada que cerrar." : "Cierro " + cola.Count + " programas que no hacen falta.");
@@ -214,7 +216,8 @@ namespace VigilanteLoL
                 if (c != null && c.Pid + ":" + c.Creado != clienteVisto)
                 {
                     clienteVisto = c.Pid + ":" + c.Creado;
-                    barrido = (DateTime.UtcNow - finPartida).TotalSeconds < 120;        // vuelve solo tras la partida: se respeta lo que se abrio despues
+                    // Vuelve solo tras una partida de LoL y ya se habia cerrado todo: se respeta lo que se abrio despues.
+                    barrido = barrido && res != null && res.Juego == Juegos.LOL && (DateTime.UtcNow - finPartida).TotalSeconds < 120;
                     repaso = DateTime.MinValue;
                 }
                 // Solo queda la ventana del Riot Client: LoL ya se cerro y la energia vuelve a como estaba.
@@ -222,7 +225,7 @@ namespace VigilanteLoL
                 if (!VanguardListo(foto))
                 {
                     // Solo esta la ventana del Riot Client: lo que se haya pedido con el boton se cierra igual.
-                    if (c == null && (cola.Count > 0 || pedido != null) && !RiotArrancando(foto)) Cerrar(foto);
+                    if (c == null && delBoton && (cola.Count > 0 || pedido != null) && !RiotArrancando(foto)) Cerrar(foto);
                     Publicar(Fase.Cliente);
                     return 2000;
                 }
@@ -243,7 +246,7 @@ namespace VigilanteLoL
                         if (Lol.Carpeta != null && Diagnostico.EsMecanico(Lol.Carpeta[0]) == true) Config.Precargar();
                     });
                     // La primera vez, todo, tambien lo que tiene ventana: asi la partida empieza con el PC ya limpio.
-                    repaso = DateTime.UtcNow.AddSeconds(180);
+                    repaso = DateTime.UtcNow.AddSeconds(180); delBoton = false;
                     Encolar(foto, !barrido);
                     barrido = true;
                 }
@@ -362,6 +365,8 @@ namespace VigilanteLoL
             res.Juego = Juegos.Clave;
             Historia.Medida(null, null, null);
             fps.Clear(); ultimaCausa = ""; seguidas = 0; anterior = null;
+            clienteBarrido = barrido;
+            if (cola.Count > 0 || pedido != null) barrido = false;     // se quedo a medias: se acaba al volver al cliente, no en la partida
             frenados.Clear(); consumo.Clear(); cola.Clear(); pedido = null;
             medida = DateTime.UtcNow.AddSeconds(10);
             repaso = DateTime.UtcNow.AddSeconds(60);
@@ -391,7 +396,7 @@ namespace VigilanteLoL
             if (Datos.Si("wifi", true)) Red.Empezar();
             // Con LoL ya se cerro todo en el cliente: lo que tiene ventana lo abrio la persona despues, y cerrarlo con el juego
             // a pantalla completa puede sacarla de la partida. Se frena. En los demas juegos este es el unico momento.
-            Encolar(Foto.Tomar(), partidaNueva && !(esLol && barrido));
+            Encolar(Foto.Tomar(), partidaNueva && !(esLol && clienteBarrido));
             return true;
         }
 
@@ -471,12 +476,8 @@ namespace VigilanteLoL
                 if (Dejada(a)) { Frenar(a); continue; }                      // no se deja cerrar: en partida, al menos cede el paso
                 if (EsAyudante(a, foto)) continue;
                 if (juego == null && a.ConVentana && a.Programa != null && a.Programa.Tipo == Inventario.JUEGO) continue;      // se esta jugando a otra cosa
-                string tipo = a.Programa != null && a.Programa.Tipo != "" ? a.Programa.Tipo : Reglas.Tipo(a.Procesos[0].Nombre);
-                if (aMano && (!todo || (juego != null && Reglas.ConTrabajo(tipo))))         // lo abrio a proposito: se respeta
-                {
-                    if (!Reglas.Suena(tipo)) Frenar(a);         // solo en partida: cede el paso al juego
-                    continue;
-                }
+                // Lo abrio a proposito: se respeta, y en la partida cede el paso al juego.
+                if (aMano && (!todo || (juego != null && Reglas.ConTrabajo(TipoDe(a))))) { Frenar(a); continue; }
                 cola.Enqueue(a);
             }
         }
@@ -511,9 +512,12 @@ namespace VigilanteLoL
             return false;
         }
 
+        static string TipoDe(App a) { return a.Programa != null && a.Programa.Tipo != "" ? a.Programa.Tipo : Reglas.Tipo(a.Procesos[0].Nombre); }
+
         void Frenar(App a)
         {
             if (juego == null) return;                          // en el cliente todavia no hace falta
+            if (Reglas.Suena(TipoDe(a))) return;                // la voz, la musica o el directo se cortarian
             bool alguno = false;
             foreach (Proc p in a.Procesos)
                 if (frenados.Add(p.Pid + ":" + p.Creado)) alguno |= Ajustes.Frenar(p);
