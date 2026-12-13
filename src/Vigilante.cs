@@ -40,9 +40,9 @@ namespace VigilanteLoL
 
         // --- partida en curso ---
         Proc juego;
-        int ausente, subidas, sinVentana;
+        int ausente, sinVentana;
+        bool subido;                                    // la prioridad del juego: una vez por partida, y nada mas
         bool barrido;
-        DateTime otraSubida;
         string clienteVisto = "";
         DateTime finPartida;
         /// <summary>Desde cuando no hay ni juego ni cliente abiertos.</summary>
@@ -165,7 +165,8 @@ namespace VigilanteLoL
                 Inicio(j);
             }
             if (juego != null || cliente) OciosoDesde = DateTime.UtcNow;
-            if (limpiar && !porEmpezar)
+            // El boton tambien espera a Vanguard: cerrar programas mientras arranca puede tumbarlo.
+            if (limpiar && !porEmpezar && (juego != null || !cliente || ClienteLol(foto) == null || VanguardListo(foto)))
             {
                 limpiar = false;
                 Olvidar(); cola.Clear(); pedido = null;
@@ -327,7 +328,7 @@ namespace VigilanteLoL
         void Relevo(Proc j)
         {
             selectores.Add(juego.Pid + ":" + juego.Creado);
-            juego = j; subidas = 0; sinVentana = 0; otraSubida = DateTime.MinValue; consumo.Clear(); fps.Clear();
+            juego = j; subido = false; sinVentana = 0; consumo.Clear(); fps.Clear();
             if (cuadros != null) { cuadros.Dispose(); cuadros = new Cuadros(j.Pid); }
         }
 
@@ -337,7 +338,7 @@ namespace VigilanteLoL
             // lo que se nego a cerrarse, no se vuelve a pelear mientras siga siendo el mismo: se frena.
             avisados.Clear();
             if (ahora.Fase == Fase.Esperando) { lock (cerradas) cerradas.Clear(); Olvidar(); }
-            juego = j; ausente = 0; subidas = 0; sinVentana = 0; otraSubida = DateTime.MinValue;
+            juego = j; ausente = 0; subido = false; sinVentana = 0;
             inicio = DateTime.FromFileTimeUtc(j.Creado).ToLocalTime();
             esLol = Juegos.EsLol;
             if (esLol) lector = new LectorPartida(inicio);
@@ -378,15 +379,15 @@ namespace VigilanteLoL
             return true;
         }
 
-        /// <summary>Si algo protege o cambia la prioridad del juego no se pelea con ello: cinco intentos espaciados y se deja.</summary>
+        /// <summary>
+        /// El unico contacto con el juego: subirle la prioridad una vez por partida, cuando ya cargo (LoL se la cambia el
+        /// mismo mientras carga). Si despues la baja, se deja: abrir el juego una y otra vez es lo que no quiere ver Vanguard.
+        /// </summary>
         void Subir(Proc j)
         {
-            if (subidas >= 5 || DateTime.UtcNow < otraSubida || !Ajustes.JuegoBajo(j)) return;
-            otraSubida = DateTime.UtcNow.AddSeconds(60);            // algo la baja mientras el juego carga: sin prisa no se gastan los intentos
-            subidas++;
-            bool hecho = Ajustes.SubirJuego(j);
-            if (subidas == 5) Datos.Anotar("Algo baja la prioridad del juego una y otra vez. La dejo como está.");
-            else if (subidas > 1 && hecho) Datos.Anotar("La prioridad del juego había bajado: la volví a subir.");
+            if (subido || DateTime.UtcNow.ToFileTimeUtc() - j.Creado < 900000000) return;       // 90 segundos
+            subido = true;
+            if (Ajustes.JuegoBajo(j)) Ajustes.SubirJuego(j);
         }
 
         void EnPartida(List<Proc> foto, Proc j)

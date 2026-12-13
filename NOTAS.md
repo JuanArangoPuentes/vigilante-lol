@@ -1,12 +1,11 @@
 Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque no tiene firma de pago: **Más información > Ejecutar de todas formas**. Si ya la tienes, se actualiza y conserva tus ajustes.
 
-**Novedades de la 2.4**
+**Novedades de la 2.5**
 
-- **El cliente de LoL va más suelto:** en cuanto Vanguard termina de arrancar, con el cargador puesto, la energía pasa a «Mejor rendimiento» y ya no baja entre partida y partida, solo al cerrar LoL o al desenchufar. En un portátil de 15 W eso es un 20 % más de velocidad del procesador para el cliente. (Windows 11 o PC de mesa; en Windows 10, como antes, solo en la partida.)
-- **Sin peleas:** si Windows vuelve a abrir Edge, Game Bar o Xbox nada más cerrarlos, se dejan y en la partida solo se frenan, en vez de cerrarlos una y otra vez. Lo mismo con un programa que pide no cerrarse, mientras siga abierto.
-- **Estado avisa** si enchufado Windows no está en «Mejor rendimiento», y lo deja así con un botón.
-- **Más seguro:** el modo de energía con cargador y el de batería se guardan y se devuelven cada uno a su sitio, aunque se enchufe o desenchufe a mitad (en Windows 10, en cuanto vuelve la misma fuente).
-- **Respeta lo que abres tú:** si abres un programa con LoL abierto, se deja hasta la siguiente partida aunque lo mandes a la bandeja.
-- Ya no para el indexador de Windows: se volvía a encender solo a los pocos segundos.
+- **Ya no te saca de la partida:** Game Bar, Xbox y el Edge que abre Windows con cada juego no se cierran nunca, solo se frenan. Antes se cerraban al empezar, Windows los volvía a abrir y su ventana asomaba un instante.
+- **Quita ese navegador con un botón:** Estado avisa si está «Microsoft Edge para Game Bar», que gasta unos 500 MB con cada partida, y lo quita. Tu Edge normal no se toca.
+- **Menos contacto con LoL:** la prioridad del juego se sube una sola vez por partida, cuando ya ha cargado, y no se insiste.
+- **El botón de cerrar programas también espera a Vanguard.**
+- **Estado avisa si Vanguard se está cayendo** (errores VAN) o si el PC se apaga de golpe mientras duerme, y dice qué hacer.
 
 `VigilanteLoL.exe` es el mismo instalador, para quien tenga el enlace antiguo.

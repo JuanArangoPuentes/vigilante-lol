@@ -38,11 +38,12 @@ namespace VigilanteLoL
             @"equalizerapo.*|voicemeeter.*|ds4windows|rewasd.*|joytokey|lghub.*|vigilantelol.*|panascrewgameboost.*)$", O);
 
         // No hacen falta para jugar. Agrupados por lo que son, para explicarlo en la ventana.
-        const string NUBE = "Copia en la nube", TRABAJO = "Puede tener algo sin guardar";
+        const string NUBE = "Copia en la nube", TRABAJO = "Puede tener algo sin guardar", DE_WINDOWS = "La abre Windows con cada juego";
         static readonly string[][] conocidos = new string[][] {
+            new string[] { DE_WINDOWS, @"gamebar.*|xboxgamebar.*|xboxpcapp.*|xboxappservices|gamingservicesui|edgegameassist.*" },
             new string[] { TRABAJO, @"winword|excel|powerpnt|outlook|onenote.*|msaccess|mspub|visio|acrobat|acrord32|notepad.*|code|devenv|idea64|photoshop|illustrator|afterfx|adobe (premiere|media encoder|audition|bridge|substance).*|blender|figma.*|obsidian|notion|paintstudio.*|mspaint|screensketch|snippingtool|krita|gimp.*|audacity|soffice.*|unity|unrealeditor|vegas.*|resolve|capcut" },
             new string[] { "Navegador", @"chrome|msedge|firefox|opera|opera_.*|brave|vivaldi|browser|iexplore|arc|chromium|waterfox|librewolf" },
-            new string[] { "Tienda de juegos", @"steam|steamwebhelper|epicgameslauncher|epicwebhelper|epiconlineservices.*|eosoverlayrenderer.*|battle\.net|eadesktop|ealauncher|eaconnect.*|origin|originwebhelper.*|upc|uplaywebcore|ubisoftconnect|ubisoftgamelauncher.*|galaxyclient.*|gog galaxy.*|socialclubhelper|wgc|playnite.*|curseforge.*|xboxpcapp.*|xboxappservices|gamingservicesui" },
+            new string[] { "Tienda de juegos", @"steam|steamwebhelper|epicgameslauncher|epicwebhelper|epiconlineservices.*|eosoverlayrenderer.*|battle\.net|eadesktop|ealauncher|eaconnect.*|origin|originwebhelper.*|upc|uplaywebcore|ubisoftconnect|ubisoftgamelauncher.*|galaxyclient.*|gog galaxy.*|socialclubhelper|wgc|playnite.*|curseforge.*" },
             new string[] { "Otro juego de fondo", @"robloxplayerbeta|robloxcrashhandler|tlauncher.*|minecraftlauncher" },
             new string[] { NUBE, @"onedrive.*|filecoauth|googledrivefs|googledrivesync|dropbox.*|icloud.*|apsdaemon|megasync|box|boxui|pcloud" },
             new string[] { "Chat", @"whatsapp.*|telegram|slack|signal|messenger|line|wechat|viber|skype.*|hxoutlook|hxtsr|hxaccounts|olk|thunderbird" },
@@ -50,7 +51,7 @@ namespace VigilanteLoL
             new string[] { "Grabar o transmitir", @"obs64|obs32|obsstudio|streamlabs.*|xsplit.*|bandicam.*" },
             new string[] { "Llamadas", @"ms-teams|teams|msteams.*|zoom|webex.*|ciscocollabhost" },
             new string[] { "Música o video", @"spotify.*|itunes.*|applemusic|amazon music.*|deezer|tidal.*|vlc|stremio.*|netflix.*|video\.ui|microsoft\.media\.player" },
-            new string[] { "Capa encima del juego", @"overwolf.*|owelectron.*|porofessor.*|blitz|op\.?gg|mobalytics.*|u\.gg|facecheck.*|itero.*|medal.*|outplayed.*|gamebar.*|xboxgamebar.*|raptr.*|plays.*|allstar.*|buff|buffclient" },
+            new string[] { "Capa encima del juego", @"overwolf.*|owelectron.*|porofessor.*|blitz|op\.?gg|mobalytics.*|u\.gg|facecheck.*|itero.*|medal.*|outplayed.*|raptr.*|plays.*|allstar.*|buff|buffclient" },
             new string[] { "Adorno del escritorio", @"wallpaper(32|64)|wallpaperservice.*|livelywpf|lively.*|rainmeter|wallpaperalive.*|xwidget" },
             new string[] { "Descargas", @"utorrent.*|bittorrent.*|qbittorrent|utweb|btweb|webtorrent.*|idman|fdm|jdownloader.*|transmission-qt|deluge" },
             new string[] { "Extra de Windows", @"widgets|widgetservice|widgetboard|phoneexperiencehost|yourphone.*|copilot.*|m365copilot|cortana|photosservice|photos|photosapp|clipchamp.*|gethelp|feedbackhub|people\.?.*app|maps|winstore\.app|crossdeviceservice" },
@@ -127,12 +128,42 @@ namespace VigilanteLoL
         static readonly Regex generico = new Regex(@"^(javaw?|pythonw?|node|update|updater|launcher|setup|install(er)?|app|main|game|client|helper|electron|nw|service|start|run|host)$", O);
 
         /// <summary>Suelto y desconocido, pero con nombre propio: se propone cerrarlo y el usuario lo ve en la lista.</summary>
-        public static bool Proponer(string nombre) { return Tipo(nombre) != NUBE && !generico.IsMatch(nombre); }
+        public static bool Proponer(string nombre) { return Tipo(nombre) != NUBE && Tipo(nombre) != DE_WINDOWS && !generico.IsMatch(nombre); }
+
+        static readonly Regex paqueteDeWindows = new Regex(@"^tienda:Microsoft\.(XboxGamingOverlay|XboxGameOverlay|XboxSpeechToTextOverlay|GamingApp|Xbox\.TCUI|Edge\.GameAssist)_", O);
+
+        /// <summary>
+        /// Game Bar, Xbox y Edge para Game Bar. Windows las abre solas al empezar y al terminar cada juego: cerrarlas solo
+        /// hace que vuelvan, y su ventana asoma un instante y saca del juego a pantalla completa. Nunca se cierran: se frenan.
+        /// </summary>
+        public static bool EsDeWindows(Programa g, string nombre)
+        {
+            return Tipo(nombre) == DE_WINDOWS || (g != null && (g.Tipo == DE_WINDOWS || paqueteDeWindows.IsMatch(g.Clave)));
+        }
+
+        static bool edgeDeJuegos;
+        static int edgeHora = -99999;
+
+        /// <summary>
+        /// Con «Microsoft Edge para Game Bar» en marcha, el Edge de fondo es suyo: si se cierra, lo vuelve a abrir al momento.
+        /// </summary>
+        static bool EdgeDeJuegos()
+        {
+            if (unchecked((uint)(Environment.TickCount - edgeHora)) > 10000)
+            {
+                edgeHora = Environment.TickCount;
+                Process[] l = Process.GetProcessesByName("EdgeGameAssist");
+                edgeDeJuegos = l.Length > 0;
+                foreach (Process p in l) p.Dispose();
+            }
+            return edgeDeJuegos;
+        }
 
         /// <summary>Lo que se hace si el usuario no ha decidido nada.</summary>
         public static Trato PorDefecto(Programa g, string nombre)
         {
             string tipo = Tipo(nombre);
+            if (EsDeWindows(g, nombre)) return Trato.Frenar;
             if (tipo == NUBE || (g != null && g.Tipo == NUBE)) return Trato.Frenar;         // cerrarlo dejaria de copiar sus archivos
             if (g != null) return g.Componente ? Trato.Frenar : Trato.Cerrar;
             return tipo != "" ? Trato.Cerrar : Trato.Frenar;
@@ -211,6 +242,9 @@ namespace VigilanteLoL
             if (EnLlamada(ruta) || (p.Nombre.StartsWith("steam", StringComparison.OrdinalIgnoreCase) && JuegoDeSteam())) return Trato.Conservar;
             bool? d = g == null ? null : Datos.Decision(g.Clave);
             if (!d.HasValue) d = Datos.Decision(p.Nombre);
+            // Ni aunque este marcado para cerrar: volveria a abrirse en mitad de la partida.
+            if (EsDeWindows(g, p.Nombre) || (p.Nombre.Equals("msedge", StringComparison.OrdinalIgnoreCase) && EdgeDeJuegos()))
+                return d == false ? Trato.Conservar : Trato.Frenar;
             return d.HasValue ? (d.Value ? Trato.Cerrar : Trato.Conservar) : PorDefecto(g, p.Nombre);
         }
     }

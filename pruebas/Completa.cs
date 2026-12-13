@@ -98,7 +98,10 @@ namespace VigilanteLoL
             Process fondo = Falso("utweb", "fondo"), ventana = Falso("vivaldi", "ventana"), terca = Falso("Rainmeter", "terca"), rara = Falso("cosarara", "fondo");
             Process nube = Falso("OneDrive", "fondo"), ventilador = Falso("FanControl", "fondo"), llamada = Falso("Telegram", "fondo"), word = Falso("winword", "terca"), otra = Falso("otrorara", "ventana"), gpu = Falso("FireStorm", "fondo");
             Process educada = Falso("Spotify", "bandeja"), noquiere = Falso("Slack", "noquiere");
-            Process[] todos = { discord, tray, ux, fondo, ventana, terca, rara, nube, ventilador, llamada, word, otra, gpu, educada, noquiere };
+            // Lo que Windows abre con cada juego: cerrarlo lo haria volver y sacaria de la partida.
+            Process barra = Falso("GameBar", "bandeja"), asistente = Falso("EdgeGameAssist", "fondo"), edge = Falso("msedge", "ventana");
+            Process[] deWindows = { barra, asistente, edge };
+            Process[] todos = { discord, tray, ux, fondo, ventana, terca, rara, nube, ventilador, llamada, word, otra, gpu, educada, noquiere, barra, asistente, edge };
             // Asi apunta Windows que un programa esta usando el microfono.
             string micro = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged\" + Path.Combine(dir, "Telegram.exe").Replace('\\', '#');
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(micro)) k.SetValue("LastUsedTimeStop", 0L, RegistryValueKind.QWord);
@@ -142,12 +145,15 @@ namespace VigilanteLoL
             Ver("no corta una llamada", !llamada.HasExited);
             Ver("no mata la copia en la nube ni el control de ventiladores", !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
             Ver("apunta lo que cierra para el panel (" + v.Cerradas.Count + ")", v.Cerradas.Count >= 5);
+            Ver("no cierra Game Bar ni su Edge en el cliente", Array.TrueForAll(deWindows, delegate(Process x) { return !x.HasExited; }));
             Ver("con el cliente listo sube la energia (PC de mesa: plan de alto rendimiento)", Plan() == ALTO);
 
             Console.WriteLine("EMPIEZA LA PARTIDA");
             Process juego = Falso("League of Legends", "ventana");
             Thread.Sleep(15000); juego.Refresh();
             Ver("no toca el juego mientras arranca", juego.PriorityClass != ProcessPriorityClass.High && juego.PriorityClass != ProcessPriorityClass.AboveNormal);
+            Thread.Sleep(45000); juego.Refresh();
+            Ver("ni en el primer minuto", juego.PriorityClass == ProcessPriorityClass.Normal);
             Thread.Sleep(40000);
             foreach (Process x in todos) x.Refresh();
             vgc.Refresh(); Ver("no toca el servicio de Vanguard", !vgc.HasExited && vgc.PriorityClass == ProcessPriorityClass.Normal && !Apuntado(vgc));
@@ -157,7 +163,8 @@ namespace VigilanteLoL
             Ver("no fuerza al que no quiere cerrarse", !terca.HasExited && !word.HasExited);
             Ver("lo que ya se nego en el cliente no se reintenta, se frena", negadas == 2 && terca.PriorityClass == ProcessPriorityClass.BelowNormal && Apuntado(terca) && Apuntado(noquiere));
             Ver("no cierra el desconocido que se desmarco, lo frena", !rara.HasExited && rara.PriorityClass == ProcessPriorityClass.BelowNormal);
-            Ver("sube la prioridad del juego", juego.PriorityClass == ProcessPriorityClass.AboveNormal);
+            Ver("sube la prioridad del juego cuando ya cargo", juego.PriorityClass == ProcessPriorityClass.AboveNormal);
+            Ver("ni en la partida cierra Game Bar ni su Edge, los frena", Array.TrueForAll(deWindows, delegate(Process x) { return !x.HasExited && x.PriorityClass == ProcessPriorityClass.BelowNormal; }));
             Ver("no toca Vanguard ni el cliente", !tray.HasExited && !ux.HasExited && tray.PriorityClass == ProcessPriorityClass.Normal && ux.PriorityClass == ProcessPriorityClass.Normal);
             Ver("en partida tampoco corta la llamada, la nube ni los ventiladores", !llamada.HasExited && !nube.HasExited && !ventilador.HasExited && !gpu.HasExited);
             Ver("no frena los ventiladores ni la llamada", ventilador.PriorityClass == ProcessPriorityClass.Normal && gpu.PriorityClass == ProcessPriorityClass.Normal && llamada.PriorityClass == ProcessPriorityClass.Normal);
@@ -166,7 +173,7 @@ namespace VigilanteLoL
             Ver("abre el juego una sola vez", subidas == 0);
             juego.PriorityClass = ProcessPriorityClass.Normal;
             Thread.Sleep(65000); juego.Refresh();
-            Ver("si la prioridad baja, la vuelve a subir", juego.PriorityClass != ProcessPriorityClass.Normal);
+            Ver("si el juego la baja, no insiste: un solo contacto por partida", juego.PriorityClass == ProcessPriorityClass.Normal);
             List<string> servicios = new List<string>();
             foreach (string[] c in Cambios.Lista(true)) if (c[0] == "servicio") servicios.Add(c[1]);
             Ver("pausa servicios de Windows: " + string.Join(", ", servicios.ToArray()), servicios.Count > 0);
@@ -185,6 +192,8 @@ namespace VigilanteLoL
             Thread.Sleep(10000);
             Ver("al cerrar LoL no deja nada apuntado", Cambios.Lista(true).Count == 0);
             Ver("y devuelve el plan de energia", Plan() == EQUILIBRADO);
+            foreach (Process x in deWindows) x.Refresh();
+            Ver("y suelta Game Bar y su Edge, sin haberlos cerrado", Array.TrueForAll(deWindows, delegate(Process x) { return !x.HasExited && x.PriorityClass == ProcessPriorityClass.Normal; }));
 
             Console.WriteLine("OTRO JUEGO CON PRIORIDAD TOTAL");
             string carpeta = @"C:\JuegoDePrueba";
