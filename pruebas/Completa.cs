@@ -182,8 +182,8 @@ namespace VigilanteLoL
             foreach (string[] c in Cambios.Lista(true)) if (c[0] == "servicio") servicios.Add(c[1]);
             Ver("pausa servicios de Windows: " + string.Join(", ", servicios.ToArray()), servicios.Count > 0);
             Process reabierto = Falso("vivaldi", "ventana");
-            Thread.Sleep(65000);
-            Ver("respeta el navegador reabierto en plena partida", !reabierto.HasExited);
+            Thread.Sleep(65000); reabierto.Refresh();
+            Ver("no cierra el navegador reabierto en plena partida, lo frena", !reabierto.HasExited && reabierto.PriorityClass == ProcessPriorityClass.BelowNormal);
 
             Console.WriteLine("TERMINA LA PARTIDA");
             juego.Kill();

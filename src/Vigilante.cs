@@ -208,6 +208,7 @@ namespace VigilanteLoL
                         Datos.Anotar("Cliente de LoL abierto: cuando Vanguard termine de arrancar cierro todo lo demás.");
                         lock (cerradas) cerradas.Clear();
                         Olvidar();
+                        avisadoCarga = false;
                     }
                     // Tras una partida enchufado la energia se quedo alta: no se vuelve a subir (respeta un cambio a mano).
                     energiaCliente = ahora.Fase == Fase.Partida && Ajustes.EnergiaSubida();
@@ -239,7 +240,7 @@ namespace VigilanteLoL
                 }
                 Action libre = Libre;
                 if (libre != null) libre();
-                if (DateTime.UtcNow >= repaso)
+                if (DateTime.UtcNow >= repaso && !ClienteCargando(foto, c))
                 {
                     if (!barrido && Datos.Si("precarga", true)) ThreadPool.QueueUserWorkItem(delegate
                     {
@@ -281,6 +282,37 @@ namespace VigilanteLoL
             Proc c = ClienteLol(foto), g = foto.Find(delegate(Proc p) { return p.Nombre.Equals("vgc", StringComparison.OrdinalIgnoreCase); });
             if (c == null) return false;                            // solo esta abierto el cliente de Riot
             return g != null ? ya - g.Creado > 30 * SEGUNDO && ya - c.Creado > 30 * SEGUNDO : ya - c.Creado > 180 * SEGUNDO;
+        }
+
+        // --- el cliente de LoL mientras carga ---
+        Dictionary<string, long> cargaCliente = new Dictionary<string, long>();
+        DateTime cargaHora;
+        bool avisadoCarga;
+
+        /// <summary>
+        /// El cliente de LoL tarda en pintar su ventana y mientras gasta procesador y disco. Cerrar programas justo
+        /// entonces lo deja congelado en la pantalla de carga: se espera a que se calme, como mucho tres minutos.
+        /// </summary>
+        bool ClienteCargando(List<Proc> foto, Proc c)
+        {
+            if (c == null) return false;
+            if (DateTime.UtcNow.ToFileTimeUtc() - c.Creado > 1800000000) return false;          // 3 minutos y se deja de esperar
+            Dictionary<string, long> nuevo = new Dictionary<string, long>();
+            double seg = (DateTime.UtcNow - cargaHora).TotalSeconds, nucleos = 0;
+            foreach (Proc p in foto)
+            {
+                if (p.Sesion != Reglas.MiSesion || !p.Nombre.StartsWith("League", StringComparison.OrdinalIgnoreCase)) continue;
+                string k = p.Pid + ":" + p.Creado;
+                long antes;
+                if (cargaCliente.TryGetValue(k, out antes)) nucleos += (p.Cpu - antes) / 1e7;
+                nuevo[k] = p.Cpu;
+            }
+            cargaCliente = nuevo; cargaHora = DateTime.UtcNow;
+            if (seg < 1 || seg > 30) return true;                   // sin dos fotos seguidas no se sabe: se espera
+            // Quieto gasta algo mas de un nucleo (es asi de pesado); cargando pasa de dos.
+            if (nucleos / seg < 2) return false;
+            if (!avisadoCarga) { avisadoCarga = true; Datos.Anotar("El cliente de LoL está cargando: espero a que termine para cerrar nada."); }
+            return true;
         }
 
         /// <summary>Vanguard o el cliente de LoL acaban de abrirse, sea cual sea el juego elegido: no se cierra nada.</summary>
@@ -466,6 +498,13 @@ namespace VigilanteLoL
         void Encolar(List<Proc> foto, bool todo)
         {
             if (cola.Count > 0 || pedido != null) return;
+            // En partida no se cierra NADA. Cerrar manda mensajes a las ventanas de otros programas, y los navegadores
+            // responden ensenando un trozo de ventana: eso saca del juego a pantalla completa en mitad de una pelea.
+            if (juego != null)
+            {
+                foreach (App x in App.Lista(foto)) if (x.Trato == Trato.Frenar || x.Trato == Trato.Cerrar) Frenar(x);
+                return;
+            }
             Dictionary<int, List<IntPtr>> vistas = Foto.Ventanas(true);        // una vez por repaso, no por programa
             foreach (App a in App.Lista(foto))
             {
@@ -527,6 +566,7 @@ namespace VigilanteLoL
         /// <summary>Un programa por vuelta, para que cerrar no provoque el tiron que se quiere evitar.</summary>
         void Cerrar(List<Proc> foto)
         {
+            if (juego != null) { cola.Clear(); pedido = null; return; }         // en partida no se cierra nada
             if (pedido != null)
             {
                 App a = pedido.App;
@@ -681,11 +721,16 @@ namespace VigilanteLoL
             return l;
         }
 
+        DateTime otroColgado;
+
         void Colgado(List<KeyValuePair<Proc, double[]>> gasto)
         {
             List<IntPtr> v;
+            if (fps.Count == 0) return;                             // todavia en la pantalla de carga: ahi no responder es normal
             if (!Foto.Ventanas(false).TryGetValue(juego.Pid, out v) || !Nativo.IsHungAppWindow(v[0])) return;
-            Causa("el juego dejó de responder", gasto, true);        // nunca se cierra el juego: suele volver solo
+            bool anotar = DateTime.UtcNow >= otroColgado;
+            if (anotar) otroColgado = DateTime.UtcNow.AddSeconds(60);
+            Causa("el juego dejó de responder", gasto, anotar);      // nunca se cierra el juego: suele volver solo
         }
 
         void Mirar(Muestra m, List<KeyValuePair<Proc, double[]>> gasto)

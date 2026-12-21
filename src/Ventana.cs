@@ -550,12 +550,18 @@ namespace VigilanteLoL
             }
             else if (r.Topado && r.Media < OBJETIVO)
                 Aviso("Panel", "El juego está limitado a " + r.Media.ToString("0") + " FPS", "No lo frena tu PC. Quita la sincronización vertical o sube el límite de FPS en los ajustes de video del juego.", ToolTipIcon.Info);
-            else if (r.Juego == Juegos.Clave && !ajeno && Datos.Si("bajar", true) && Graficos.Hay && Graficos.Nivel < 2 && r.Media < OBJETIVO) Datos.Poner(Pendiente, Graficos.Nivel + 1);
+            else if (r.Juego == Juegos.Clave && !ajeno && Datos.Si("bajar", true) && Graficos.Hay && Graficos.Nivel < TopeSolo && r.Media < OBJETIVO) Datos.Poner(Pendiente, Graficos.Nivel + 1);
             if (r.Media < 50 || r.Trabas * 10 > r.Segundos / 10) Datos.Poner("revisar", true);
         }
 
         DateTime otraVez;
         const int OBJETIVO = 70;                                    // FPS que se buscan en una partida normal
+
+        /// <summary>
+        /// Hasta donde puede bajar los graficos por su cuenta. La resolucion (nivel 2) cambia el modo de la pantalla y
+        /// se nota mucho: solo si el usuario lo permite. A mano siempre se puede elegir cualquiera.
+        /// </summary>
+        static int TopeSolo { get { return Datos.Si("resolución", false) ? 2 : 1; } }
 
         /// <summary>Nivel de graficos que espera a que se pueda poner, aparte para cada juego.</summary>
         static string Pendiente { get { return Juegos.EsLol ? "bajar_a" : "bajar_a " + Juegos.Clave; } }
@@ -572,7 +578,7 @@ namespace VigilanteLoL
                 double s = 0;
                 List<Partida> h = Historia.Jugadas(6);
                 foreach (Partida p in h) s += p.Fps;
-                if (h.Count > 0 && s / h.Count < OBJETIVO) Datos.Poner(Pendiente, 1);
+                if (h.Count > 0 && s / h.Count < OBJETIVO) Datos.Poner(Pendiente, 1);          // el nivel 1 no toca la resolución
             }
             if (Juegos.EsLol && Config.Nivel > 0 && Datos.Texto("gráficos lista", "") != Config.LISTA && Datos.Texto(Pendiente, "") == "") { Datos.Poner(Pendiente, Config.Nivel); Datos.Poner("reponer", true); }
             int n;
@@ -601,7 +607,7 @@ namespace VigilanteLoL
             string puesto = Datos.Texto("cliente ligero puesto", "");
             bool? hay = Config.Cliente(OPCION);
             cierraLol = false;
-            if (!hay.HasValue || (!quiere && puesto != "1")) return;
+            if (!hay.HasValue) return;
             if (hay == quiere) { if (puesto != (quiere ? "1" : "0")) Datos.Poner("cliente ligero puesto", quiere); return; }
             if (puesto == (quiere ? "1" : "0")) { Datos.Poner("cliente ligero", hay.Value); Datos.Poner("cliente ligero puesto", hay.Value); return; }
             if (!Config.LolAbierto())
@@ -630,7 +636,7 @@ namespace VigilanteLoL
 
         // ------------------------------------------------------------------ ajustes
         ComboBox graficos;
-        CheckBox bajar, ligero, wifi;
+        CheckBox bajar, ligero, wifi, resolucion;
         Label deQuien;
         TextBox registro;
         Control deLol;
@@ -643,13 +649,19 @@ namespace VigilanteLoL
             g.Margin = new Padding(0, Tema.P(5), Tema.P(8), 0);
             graficos = new ComboBox();
             graficos.DropDownStyle = ComboBoxStyle.DropDownList; graficos.FlatStyle = FlatStyle.Flat; graficos.BackColor = Tema.Panel; graficos.ForeColor = Tema.Texto; graficos.Width = Tema.P(300);
-            graficos.Items.AddRange(new object[] { "Como los tengo", "Rápidos (más FPS)", "Rápidos y con menos resolución" });
+            graficos.Items.AddRange(new object[] { "Como los tengo", "Rápidos (más FPS)", "Rápidos y con menos resolución (imagen más pequeña)" });
             graficos.SelectionChangeCommitted += delegate
             {
                 string r;
                 int antes = Graficos.Nivel;
                 try { r = Graficos.Poner(graficos.SelectedIndex); } catch (Exception e) { r = "No se pudo: " + e.Message; }
-                if (r.StartsWith("Gráficos")) { Datos.Poner(Pendiente, ""); if (Graficos.Nivel < antes) { bajar.Checked = false; r += " No los volveré a bajar por mi cuenta."; } }
+                if (r.StartsWith("Gráficos"))
+                {
+                    Datos.Poner(Pendiente, "");
+                    // Elegir la resolución a mano manda: se respeta la decisión y no se deshace ni se rehace sola.
+                    if (Juegos.EsLol && (graficos.SelectedIndex == 2 || Graficos.Nivel < 2)) { Datos.Poner("resolución", graficos.SelectedIndex == 2); resolucion.Checked = graficos.SelectedIndex == 2; }
+                    if (Graficos.Nivel < antes) { bajar.Checked = false; r += " No los volveré a bajar por mi cuenta."; }
+                }
                 LlenarAjustes();
                 MessageBox.Show(this, r, Text);
             };
@@ -657,6 +669,15 @@ namespace VigilanteLoL
             bajar = Tema.Casilla("Bajar los gráficos del juego lo necesario para pasar de 70 FPS", Datos.Si("bajar", true));
             bajar.CheckedChanged += delegate { Datos.Poner("bajar", bajar.Checked); };
             t.Controls.Add(bajar);
+            resolucion = Tema.Casilla("Dejarme bajar también la resolución (la imagen se ve más pequeña; sin esto nunca la toco solo)", Datos.Si("resolución", false));
+            resolucion.CheckedChanged += delegate
+            {
+                Datos.Poner("resolución", resolucion.Checked);
+                if (cargando) return;
+                // Al quitarlo, la resolución vuelve a la tuya en cuanto se pueda; al ponerlo, no se baja hasta que haga falta.
+                if (!resolucion.Checked && Graficos.Nivel > 1) { Datos.Poner(Pendiente, 1); Datos.Poner("reponer", true); }
+            };
+            t.Controls.Add(resolucion);
             ligero = Tema.Casilla("Cerrar la ventana del cliente de LoL mientras juegas (gana procesador; vuelve a abrirse al terminar)", Datos.Si("cliente ligero", true));
             ligero.CheckedChanged += delegate { Datos.Poner("cliente ligero", ligero.Checked); };
             t.Controls.Add(ligero);
@@ -679,10 +700,14 @@ namespace VigilanteLoL
         void LlenarAjustes()
         {
             deLol.Visible = bajar.Visible = Graficos.Hay;
+            resolucion.Visible = Graficos.Hay && Juegos.EsLol;
             ligero.Visible = Lol.Carpeta != null;
             deQuien.Text = "Gráficos de " + Juegos.Corto + ":";
+            cargando = true;                                        // poner los valores no cuenta como decisión del usuario
             graficos.SelectedIndex = Math.Max(0, Math.Min(2, Graficos.Nivel));
+            resolucion.Checked = Datos.Si("resolución", false);
             ligero.Checked = Datos.Si("cliente ligero", true);
+            cargando = false;
             try { registro.Text = File.Exists(Datos.RutaRegistro) ? File.ReadAllText(Datos.RutaRegistro, Encoding.UTF8) : "Todavía nada."; } catch { }
             registro.SelectionStart = registro.TextLength;
             registro.ScrollToCaret();
