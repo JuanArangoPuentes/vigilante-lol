@@ -86,7 +86,14 @@ namespace VigilanteLoL
             // Sin apuntar: o es una instalación nueva (y entonces no hay nada que contar) o viene de una versión
             // anterior a esta hoja. Se distinguen en que la vieja ya tenía la lista de programas aceptada.
             if (antes == "" && !Datos.Si("aceptada " + Instalacion.Usuario, false)) return;
-            using (Nuevo n = new Nuevo()) n.ShowDialog();
+            // Dentro del bucle de mensajes y sin bloquear: el panel y el icono del reloj tienen que seguir funcionando.
+            BeginInvoke(new MethodInvoker(delegate
+            {
+                Nuevo n = new Nuevo();
+                n.FormClosed += delegate { n.Dispose(); };
+                n.Show();
+                n.Activate();
+            }));
         }
 
         /// <summary>Nunca encima de un juego: un globo puede sacarlo de la pantalla completa. Ahi solo queda en el registro.</summary>

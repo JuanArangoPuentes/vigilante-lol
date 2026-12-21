@@ -149,6 +149,10 @@ namespace VigilanteLoL
             Ver("con el cliente listo sube la energia (PC de mesa: plan de alto rendimiento)", Plan() == ALTO);
 
             Console.WriteLine("EMPIEZA LA PARTIDA");
+            // Windows para estos servicios solo cuando llevan un rato sin usarse: se encienden otra vez justo ahora.
+            foreach (string s in new string[] { "BITS", "DoSvc" })
+                try { using (ServiceController c = new ServiceController(s)) { if (c.Status == ServiceControllerStatus.Stopped) c.Start(); c.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)); } }
+                catch (Exception e) { Console.WriteLine("servicio " + s + ": " + e.Message); }
             Process juego = Falso("League of Legends", "ventana");
             Process edge = Falso("msedge", "ventana");              // el que abre Game Bar al empezar
             edge.PriorityClass = ProcessPriorityClass.Normal;
@@ -289,8 +293,14 @@ namespace VigilanteLoL
                 using (RegistryKey k = z.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) if (k != null) foreach (string n in k.GetValueNames()) if (Convert.ToString(k.GetValue(n)).Contains("Panas")) arranca = true;
             Ver("no arranca solo con Windows", !arranca);
 
+            // Viniendo de una versión anterior enseña la hoja de novedades: aquí se comprueba y se cierra, porque
+            // lo que mira el resto de la prueba es la ventana del programa.
+            Datos.Poner("novedades", "0.1");
             Process uno = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false });
-            Thread.Sleep(8000); uno.Refresh();
+            Thread.Sleep(9000); uno.Refresh();
+            IntPtr hoja = Foto.Escondidas(uno.Id).Find(delegate(IntPtr w) { return w != uno.MainWindowHandle && Nativo.IsWindowVisible(w); });
+            Ver("tras actualizarse enseña la hoja de novedades", hoja != IntPtr.Zero);
+            if (hoja != IntPtr.Zero) { Nativo.PostMessage(hoja, 0x10, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(2500); uno.Refresh(); }
             Ver("se abre y ensena su ventana", !uno.HasExited && uno.MainWindowTitle == Datos.NOMBRE);
             Console.WriteLine("         memoria: " + (uno.PrivateMemorySize64 >> 20) + " MB");
             Process otro = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false });
