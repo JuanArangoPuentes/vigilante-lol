@@ -55,7 +55,7 @@ namespace VigilanteLoL
                 if (Directory.Exists(carpeta) && !File.Exists(Path.Combine(carpeta, EXE)) && !carpeta.Equals(Defecto, StringComparison.OrdinalIgnoreCase) && Directory.GetFileSystemEntries(carpeta).Length > 0) return "Esa carpeta ya tiene otras cosas. Elige una vacía.";
                 return null;
             }
-            catch (Exception) { return "No puedo usar esa carpeta. Elige otra."; }
+            catch (Exception) { return "No se puede usar esa carpeta. Elige otra."; }
         }
 
         static int Ejecutar(string exe, string args)
@@ -127,7 +127,7 @@ namespace VigilanteLoL
             catch (Exception e)
             {
                 if (nueva) try { Directory.Delete(carpeta); } catch { }
-                throw new IOException("En ese disco no puedo proteger el programa. Elige una carpeta del disco de Windows. (" + e.Message + ")");
+                throw new IOException("En ese disco no se puede proteger el programa. Elige una carpeta del disco de Windows. (" + e.Message + ")");
             }
         }
 

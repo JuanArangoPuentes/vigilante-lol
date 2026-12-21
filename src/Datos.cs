@@ -63,7 +63,7 @@ namespace VigilanteLoL
                 File.WriteAllLines(f + ".nuevo", l.ToArray(), Encoding.UTF8);
                 if (File.Exists(f)) File.Replace(f + ".nuevo", f, null); else File.Move(f + ".nuevo", f);
             }
-            catch (Exception e) { Anotar("No pude guardar los ajustes: " + e.Message); }
+            catch (Exception e) { Anotar("No se pudieron guardar los ajustes: " + e.Message); }
         }
 
         /// <summary>Lo que el usuario decidio para un programa: true cerrar, false conservar, null nada.</summary>

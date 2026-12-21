@@ -67,8 +67,8 @@ namespace VigilanteLoL
         public static string Graficos(int nivel)
         {
             string f = Archivo("game.cfg");
-            if (f == null) return "No encontré la configuración de LoL. Juega una partida primero.";
-            if (Estorba()) return "Ahora no puedo: termina la partida" + (Datos.Si("gráficos con LoL cerrado", false) ? " y cierra el cliente de LoL." : ".");
+            if (f == null) return "No se encontró la configuración de LoL. Juega una partida primero.";
+            if (Estorba()) return "Ahora no se puede: termina la partida" + (Datos.Si("gráficos con LoL cerrado", false) ? " y cierra el cliente de LoL." : ".");
             return AplicarGraficos(f, nivel);
         }
 
@@ -97,7 +97,7 @@ namespace VigilanteLoL
 
         public static string AplicarGraficos(string f, int nivel)
         {
-            if (!Deshacer()) return "No pude leer la configuración de LoL.";
+            if (!Deshacer()) return "No se pudo leer la configuración de LoL.";
             string t = File.ReadAllText(f);
             string[] menos = nivel > 1 ? MenosResolucion() : new string[0];
             if (nivel > 0)
@@ -115,7 +115,7 @@ namespace VigilanteLoL
                 Escribir(f, t);
             }
             Datos.Poner("gráficos", nivel); Datos.Poner("gráficos lista", LISTA);
-            string r = nivel == 0 ? "Gráficos de LoL como los tenías." : nivel == 1 ? "Gráficos de LoL en modo rápido." : menos.Length == 0 ? "Gráficos de LoL en modo rápido. La resolución de tu pantalla no la puedo bajar." : "Gráficos de LoL en modo rápido y con menos resolución.";
+            string r = nivel == 0 ? "Gráficos de LoL como los tenías." : nivel == 1 ? "Gráficos de LoL en modo rápido." : menos.Length == 0 ? "Gráficos de LoL en modo rápido. La resolución de tu pantalla no se puede bajar." : "Gráficos de LoL en modo rápido y con menos resolución.";
             Datos.Anotar(r);
             return r;
         }
@@ -228,7 +228,7 @@ namespace VigilanteLoL
                 finally
                 {
                     precargando = 0;
-                    if (leido > 0) Datos.Anotar("Preparé " + (leido >> 20).ToString(CultureInfo.InvariantCulture) + " MB de LoL en memoria para que cargue antes.");
+                    if (leido > 0) Datos.Anotar("Preparados " + (leido >> 20).ToString(CultureInfo.InvariantCulture) + " MB de LoL en memoria para que cargue antes.");
                 }
             });
             h.IsBackground = true;

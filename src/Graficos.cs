@@ -28,7 +28,7 @@ namespace VigilanteLoL
         public static string Poner(int nivel)
         {
             if (Juegos.EsLol) return Config.Graficos(nivel);
-            if (Estorba()) return "Ahora no puedo: cierra " + Juegos.Nombre + " primero.";
+            if (Estorba()) return "Ahora no se puede: cierra " + Juegos.Nombre + " primero.";
             string c = Juegos.Carpeta, tf = Tf2(c), ini = tf == null ? Unreal(c) : null;
             if (tf == null && ini == null) return "No sé cambiar los gráficos de este juego.";
             Deshacer(tf ?? ini);

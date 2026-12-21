@@ -76,6 +76,16 @@ namespace VigilanteLoL
         }
         public void Salir() { salir = true; Close(); Application.ExitThread(); }
 
+        /// <summary>Al abrirse: mira si hay version nueva y, si acaba de actualizarse, ensena una vez lo que cambió.</summary>
+        public void Estrenar()
+        {
+            Novedades.Mirar();
+            string antes = Datos.Texto("novedades", "");
+            Datos.Poner("novedades", Novedades.Version);
+            if (antes == "" || antes == Novedades.Version) return;          // instalación nueva o la misma versión
+            using (Nuevo n = new Nuevo()) n.ShowDialog();
+        }
+
         /// <summary>Nunca encima de un juego: un globo puede sacarlo de la pantalla completa. Ahi solo queda en el registro.</summary>
         void Aviso(string pagina, string titulo, string texto, ToolTipIcon i)
         {
@@ -93,7 +103,7 @@ namespace VigilanteLoL
                 else if (!Datos.Si("avisado", false))
                 {
                     Datos.Poner("avisado", true);
-                    Aviso("Panel", "Sigo en segundo plano", "Estoy aquí, junto al reloj. Para cerrarme del todo: clic derecho > Salir.", ToolTipIcon.Info);
+                    Aviso("Panel", "Sigue en segundo plano", "El programa queda junto al reloj. Para cerrarlo del todo: clic derecho > Salir.", ToolTipIcon.Info);
                 }
                 return;
             }
@@ -242,11 +252,11 @@ namespace VigilanteLoL
             if (n != null) { nueva.Text = "Hay una versión nueva (" + n + "). Descargar"; nueva.Visible = true; }
             nombreJuego.Text = "Prioridad total: " + Juegos.Nombre;
             estado.Text = primera ? "Falta un paso" : p ? "Jugando" : e.Fase == Fase.Cliente ? "LoL abierto" : Juegos.Carpeta == null ? "No encuentro " + Juegos.Corto : "Listo para jugar";
-            explica.Text = primera ? "Entra en Aplicaciones, revisa la lista y pulsa Empezar. Hasta entonces no toco nada."
-                : p ? (e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el PC está dedicado al juego.")
+            explica.Text = primera ? "Entra en Aplicaciones, revisa la lista y pulsa Empezar. Hasta entonces no se toca nada."
+                : p ? (e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el equipo está dedicado al juego.")
                 : e.Fase == Fase.Cliente && cierraLol ? "Cierra el cliente de LoL del todo y vuelve a abrirlo una vez: así gastará menos procesador mientras juegas."
-                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar " + (Vigilante.SubeEnCliente ? "subo la energía y " : "") + "cierro todo lo demás, para que el cliente vaya suelto y la partida empiece limpia."
-                : Juegos.Carpeta == null ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: yo me encargo del resto.";
+                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar " + (Vigilante.SubeEnCliente ? "se sube la energía y " : "") + "se cierra todo lo demás, para que el cliente vaya suelto y la partida empiece limpia."
+                : Juegos.Carpeta == null ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: del resto se encarga el programa.";
 
             if (p && medidor != null) { medidor.Dispose(); medidor = null; }
             double cpu = e.Cpu, gpu = e.Grafica;
@@ -521,7 +531,7 @@ namespace VigilanteLoL
                     tarjetas.SuspendLayout();
                     foreach (Hallazgo x in d.Lista) tarjetas.Controls.Add(new Tarjeta(x));
                     tarjetas.ResumeLayout();
-                    string arregle = hechos == 0 ? "" : "Arreglé " + hechos + (hechos == 1 ? " cosa. " : " cosas. ");
+                    string arregle = hechos == 0 ? "" : hechos + (hechos == 1 ? " cosa arreglada. " : " cosas arregladas. ");
                     Hallazgo causa = quedan.Find(delegate(Hallazgo x) { return !x.Sintoma; });
                     veredicto.Text = causa != null ? causa.Titulo : quedan.Count == 0 ? "No queda nada por arreglar" : "No encuentro la causa";
                     progreso.Text = arregle + (quedan.Count == 0 ? "Juega una partida y mira si ya va mejor." : causa == null ? "Copia el código de abajo y envíaselo a quien te pasó el programa." : "Lo que queda está abajo, lo más importante primero: pulsa su botón o sigue lo que dice.");
@@ -529,7 +539,7 @@ namespace VigilanteLoL
                     buscar.Text = "Buscar otra vez"; buscar.Enabled = true;
                     Acomodar();
                     if (solo && Config.LolAbierto()) Datos.Poner("revisar", true);          // se quedo a medias: otro dia
-                    else if (solo) Aviso("Estado", Juegos.Corto + " fue lento: ya busqué por qué", arregle + (causa != null ? causa.Titulo + ". " : "") + "Haz clic para verlo.", ToolTipIcon.Info);
+                    else if (solo) Aviso("Estado", Juegos.Corto + " fue lento: ya hay un diagnóstico", arregle + (causa != null ? causa.Titulo + ". " : "") + "Haz clic para verlo.", ToolTipIcon.Info);
                 });
             });
             h.IsBackground = true; h.SetApartmentState(ApartmentState.MTA); h.Start();
@@ -545,7 +555,7 @@ namespace VigilanteLoL
             bool ajeno = System.Text.RegularExpressions.Regex.IsMatch(r.Causa, "^(otro programa|poca memoria|el disco|el portátil|el antivirus|Windows)") && veces * 2 > r.Segundos / 10;
             if (r.Juego == Juegos.LOL && Config.Nivel > 0 && Config.LosDeshizo())
             {
-                Datos.Anotar("El cliente de LoL deshizo los gráficos rápidos. Los pondré con LoL cerrado.");
+                Datos.Anotar("El cliente de LoL deshizo los gráficos rápidos. Se aplicarán con LoL cerrado.");
                 Datos.Poner("gráficos con LoL cerrado", true); Datos.Poner("bajar_a", Config.Nivel); Datos.Poner("reponer", true);
             }
             else if (r.Topado && r.Media < OBJETIVO)
@@ -587,7 +597,7 @@ namespace VigilanteLoL
                 Datos.Poner(Pendiente, ""); Datos.Poner("reponer", false);
                 string r;
                 try { r = Graficos.Poner(n); }
-                catch (Exception e) { Graficos.Dejar(); Datos.Anotar("No pude cambiar los gráficos de " + Juegos.Nombre + ": " + e.Message); return; }
+                catch (Exception e) { Graficos.Dejar(); Datos.Anotar("No se pudieron cambiar los gráficos de " + Juegos.Nombre + ": " + e.Message); return; }
                 EnVentana(delegate { Aviso("Ajustes", "Gráficos ajustados", r + " Es para pasar de " + OBJETIVO + " FPS. Puedes volver atrás en Ajustes.", ToolTipIcon.Info); });
             }
             if (Juegos.EsLol) ClienteLigero();
@@ -628,6 +638,8 @@ namespace VigilanteLoL
         {
             if ((DateTime.UtcNow - vigilante.OciosoDesde).TotalMinutes < 3) return;        // puede estar a punto de abrir el juego
             string hoy = DateTime.Now.ToString("yyyy-MM-dd");
+            // Con el PC libre es el momento de actualizarse: nunca jugando ni con el cliente abierto.
+            if (Novedades.Nueva != null && Datos.Si("actualizarse", true) && !Config.LolAbierto() && !Nativo.PantallaCompleta()) { Novedades.Actualizarse(); return; }
             if (!Datos.Si("revisar", false) || Datos.Texto("revisado", "") == hoy) return;      // una vez al dia basta
             if (Nativo.PantallaCompleta() || Vigilante.RiotArrancando(Foto.Tomar())) return;    // se juega a otra cosa o se abre Riot
             Datos.Poner("revisar", false); Datos.Poner("revisado", hoy);
@@ -636,7 +648,7 @@ namespace VigilanteLoL
 
         // ------------------------------------------------------------------ ajustes
         ComboBox graficos;
-        CheckBox bajar, ligero, wifi, resolucion;
+        CheckBox bajar, ligero, wifi, resolucion, solo;
         Label deQuien;
         TextBox registro;
         Control deLol;
@@ -659,7 +671,7 @@ namespace VigilanteLoL
                 {
                     Datos.Poner(Pendiente, "");
                     // Elegir la resolución a mano manda: se respeta la decisión y no se deshace ni se rehace sola.
-                    if (Juegos.EsLol && (graficos.SelectedIndex == 2 || Graficos.Nivel < 2)) { Datos.Poner("resolución", graficos.SelectedIndex == 2); resolucion.Checked = graficos.SelectedIndex == 2; }
+                    if (graficos.SelectedIndex == 2 || Graficos.Nivel < 2) { Datos.Poner("resolución", graficos.SelectedIndex == 2); cargando = true; resolucion.Checked = graficos.SelectedIndex == 2; cargando = false; }
                     if (Graficos.Nivel < antes) { bajar.Checked = false; r += " No los volveré a bajar por mi cuenta."; }
                 }
                 LlenarAjustes();
@@ -684,6 +696,9 @@ namespace VigilanteLoL
             wifi = Tema.Casilla("Que el Wi-Fi no busque otras redes mientras juegas (evita tirones de internet)", Datos.Si("wifi", true));
             wifi.CheckedChanged += delegate { Datos.Poner("wifi", wifi.Checked); };
             t.Controls.Add(wifi);
+            solo = Tema.Casilla("Actualizarme solo cuando haya una versión nueva (con el juego cerrado; Windows pedirá permiso)", Datos.Si("actualizarse", true));
+            solo.CheckedChanged += delegate { Datos.Poner("actualizarse", solo.Checked); };
+            t.Controls.Add(solo);
             Label h = Tema.Rotulo("Lo que he hecho", Tema.Negrita(11), Tema.Texto); h.Margin = new Padding(0, Tema.P(12), 0, Tema.P(6));
             t.Controls.Add(h);
             registro = new TextBox();
@@ -700,12 +715,13 @@ namespace VigilanteLoL
         void LlenarAjustes()
         {
             deLol.Visible = bajar.Visible = Graficos.Hay;
-            resolucion.Visible = Graficos.Hay && Juegos.EsLol;
+            resolucion.Visible = Graficos.Hay;
             ligero.Visible = Lol.Carpeta != null;
             deQuien.Text = "Gráficos de " + Juegos.Corto + ":";
             cargando = true;                                        // poner los valores no cuenta como decisión del usuario
             graficos.SelectedIndex = Math.Max(0, Math.Min(2, Graficos.Nivel));
             resolucion.Checked = Datos.Si("resolución", false);
+            solo.Checked = Datos.Si("actualizarse", true);
             ligero.Checked = Datos.Si("cliente ligero", true);
             cargando = false;
             try { registro.Text = File.Exists(Datos.RutaRegistro) ? File.ReadAllText(Datos.RutaRegistro, Encoding.UTF8) : "Todavía nada."; } catch { }

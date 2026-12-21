@@ -33,7 +33,7 @@ namespace VigilanteLoL
                 }
             }
             if (Pide(args, "--quitar")) return Instalador.Quitar(Pide(args, "--silencio"));
-            if (Pide(args, "--instalar")) return Instalador.Silencio(args[args.Length - 1]);
+            if (Pide(args, "--instalar")) return Instalador.Silencio(args[args.Length - 1], Pide(args, "--abrir"));
             if (!Instalacion.SoyLaInstalada && !Pide(args, "--probar")) { Application.Run(new Instalador(Pide(args, "--con-permiso"))); return 0; }
             System.IO.Directory.CreateDirectory(Datos.Carpeta);      // sin permiso, los datos van con los del usuario
 
@@ -53,6 +53,7 @@ namespace VigilanteLoL
                     RegisteredWaitHandle a = ThreadPool.RegisterWaitForSingleObject(mostrar, delegate { w.BeginInvoke(new MethodInvoker(w.Mostrar)); }, null, -1, false);
                     RegisteredWaitHandle b = ThreadPool.RegisterWaitForSingleObject(ceder, delegate { w.BeginInvoke(new MethodInvoker(w.Salir)); }, null, -1, true);
                     v.Empezar();
+                    w.Estrenar();
                     Application.Run(w);
                     a.Unregister(null); b.Unregister(null);
                     v.Parar();

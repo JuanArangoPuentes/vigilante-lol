@@ -213,6 +213,34 @@ namespace VigilanteLoL
             return hizo;
         }
 
+        // ---------- resolucion de la pantalla ----------
+        /// <summary>
+        /// Pone la pantalla del PC en la misma resolucion que el juego: asi el juego no tiene que cambiarla al entrar
+        /// y la imagen no baila. Es temporal (no se guarda en Windows) y se devuelve al terminar la partida.
+        /// </summary>
+        public static bool PantallaComoElJuego(int ancho, int alto)
+        {
+            if (Datos.Simular || ancho < 640 || alto < 480) return false;
+            Nativo.MODO m = new Nativo.MODO();
+            m.Tamano = (ushort)Marshal.SizeOf(typeof(Nativo.MODO));
+            if (!Nativo.EnumDisplaySettings(null, Nativo.MODO_ACTUAL, ref m)) return false;
+            if (m.Ancho == (uint)ancho && m.Alto == (uint)alto) return false;       // ya la tiene: no se toca
+            string antes = m.Ancho.ToString(CultureInfo.InvariantCulture) + "x" + m.Alto.ToString(CultureInfo.InvariantCulture);
+            m.Ancho = (uint)ancho; m.Alto = (uint)alto; m.Campos = Nativo.ANCHO_ALTO;
+            if (Nativo.ChangeDisplaySettings(ref m, Nativo.PROBAR) != 0) return false;      // esta pantalla no admite ese modo
+            Cambios.Apuntar(true, "pantalla", "resolución", antes);                 // apuntado antes de cambiar: si algo falla, se devuelve
+            if (Nativo.ChangeDisplaySettings(ref m, Nativo.TEMPORAL) == 0) return true;
+            PantallaComoEstaba();
+            return false;
+        }
+
+        /// <summary>Devuelve la pantalla a la resolucion que tiene guardada Windows.</summary>
+        public static bool PantallaComoEstaba()
+        {
+            try { return Nativo.ChangeDisplaySettings(IntPtr.Zero, 0) == 0; }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
         // ---------- servicios ----------
         public static int PausarServicios()
         {
@@ -257,6 +285,7 @@ namespace VigilanteLoL
                     if (c[0] == "proceso") Soltar(c[1], c[2]);
                     else if (c[0] == "plan") { Guid g = new Guid(c[2]); if (Nativo.PowerSetActiveScheme(IntPtr.Zero, ref g) != 0) quedan.Add(c); }
                     else if (c[0] == "modo") { if (!DevolverModo(c[1], c[2])) quedan.Add(c); }
+                    else if (c[0] == "pantalla") { if (!PantallaComoEstaba()) quedan.Add(c); }
                     else if (c[0] == "servicio" && Array.IndexOf(devolver, c[1]) >= 0)
                         using (ServiceController s = new ServiceController(c[1]))
                         {

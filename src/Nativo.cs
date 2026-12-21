@@ -107,6 +107,32 @@ namespace VigilanteLoL
         public static extern uint PowerGetUserConfiguredDCPowerMode(out Guid modo);
         [DllImport("powrprof.dll")]
         public static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid modo);
+        // Resolucion de la pantalla. Solo los campos que hacen falta van rellenos; el resto se lee del modo actual.
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct MODO
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Dispositivo;
+            public ushort Version, Driver, Tamano, Extra;
+            public uint Campos;
+            public int X, Y;
+            public uint Orientacion, SalidaFija;
+            public short Color, Duplex, ResolucionY, Fuentes, Juntar;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Formulario;
+            public ushort Puntos;
+            public uint Bits, Ancho, Alto, Banderas, Hercios;
+            public uint Icm, Intento, Medio, Trama, R1, R2, PanAncho, PanAlto;
+        }
+        public const uint ANCHO_ALTO = 0x80000 | 0x100000;
+        public const int MODO_ACTUAL = -1;
+        public const uint PROBAR = 2, TEMPORAL = 4;             // temporal: no se guarda en el registro de Windows
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern bool EnumDisplaySettings(string dispositivo, int cual, ref MODO m);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int ChangeDisplaySettings(ref MODO m, uint banderas);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsW")]
+        public static extern int ChangeDisplaySettings(IntPtr nada, uint banderas);
+
         [DllImport("shell32.dll")]
         static extern int SHQueryUserNotificationState(out int estado);
         /// <summary>Hay un juego, un video o una presentacion a pantalla completa, sea cual sea.</summary>

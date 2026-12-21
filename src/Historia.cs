@@ -23,7 +23,7 @@ namespace VigilanteLoL
                 if (l.Count > 60) l.RemoveRange(0, l.Count - 60);
                 File.WriteAllLines(Ruta, l.ToArray(), Encoding.UTF8);
             }
-            catch (Exception e) { Datos.Anotar("No pude guardar la partida: " + e.Message); }
+            catch (Exception e) { Datos.Anotar("No se pudo guardar la partida: " + e.Message); }
         }
 
         public static string RutaMedidas { get { return Path.Combine(Datos.Carpeta, "ultima.txt"); } }

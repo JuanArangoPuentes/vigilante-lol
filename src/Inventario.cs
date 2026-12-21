@@ -334,7 +334,7 @@ namespace VigilanteLoL
                 bool primera = !Listo;
                 string antes = Firma();
                 try { Leer(); }
-                catch (Exception e) { Datos.Anotar("No pude leer la lista de programas: " + e.Message); }
+                catch (Exception e) { Datos.Anotar("No se pudo leer la lista de programas: " + e.Message); }
                 finally { leyendo = 0; Listo = true; }
                 Action l = Leido; if (l != null && (primera || Firma() != antes)) l();
             });

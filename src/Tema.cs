@@ -179,7 +179,7 @@ namespace VigilanteLoL
             color = hecho || h.Nivel == Nivel.Bien ? Tema.Bien : h.Nivel == Nivel.Grave ? Tema.Grave : Tema.Aviso;
             BackColor = Tema.Panel; Margin = new Padding(0, 0, 0, Tema.P(8)); DoubleBuffered = true;
             titulo = Tema.Rotulo((hecho ? "Solucionado: " : h.Nivel == Nivel.Grave ? "Grave: " : h.Nivel == Nivel.Aviso ? "Aviso: " : "Bien: ") + h.Titulo, Tema.Negrita(10.5f), Tema.Texto);
-            detalle = Tema.Rotulo(hecho ? h.Hecho : h.Detalle, Tema.F(9.5f), Tema.Tenue);
+            detalle = Tema.Rotulo(h.Texto, Tema.F(9.5f), Tema.Tenue);
             titulo.AutoSize = detalle.AutoSize = false;
             Controls.Add(titulo); Controls.Add(detalle);
             if (hecho || h.Boton == null || h.Arreglo == null) return;

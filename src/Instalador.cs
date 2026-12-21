@@ -134,7 +134,7 @@ namespace VigilanteLoL
             bool pedir = en == 1 && Permisos.PuedeSubir;
             if (admin != null && en == 1)
             {
-                admin.Text = Datos.EsAdmin ? "Permiso de administrador: concedido." : pedir ? (sinPermiso ? "No diste el permiso, y sin él no puedo instalar. " : "") + "Al pulsar el botón, Windows te pedirá el permiso de administrador. Pulsa «Sí»."
+                admin.Text = Datos.EsAdmin ? "Permiso de administrador: concedido." : pedir ? (sinPermiso ? "No se dio el permiso, y sin él no se puede instalar. " : "") + "Al pulsar el botón, Windows te pedirá el permiso de administrador. Pulsa «Sí»."
                     : "Sin permiso de administrador funciona a medias: no podrá pausar servicios ni medir los FPS de todos los juegos.";
                 admin.ForeColor = Datos.EsAdmin ? Tema.Bien : pedir && !sinPermiso ? Tema.Texto : Tema.Aviso;
             }
@@ -189,7 +189,10 @@ namespace VigilanteLoL
         }
 
         // ---------------------------------------------------------------- sin ventana
-        public static int Silencio(string carpeta)
+        public static int Silencio(string carpeta) { return Silencio(carpeta, false); }
+
+        /// <param name="abrir">true: al terminar vuelve a abrir el programa. Lo usa la actualizacion automatica.</param>
+        public static int Silencio(string carpeta, bool abrir)
         {
             try
             {
@@ -197,6 +200,7 @@ namespace VigilanteLoL
                 string no = Instalacion.Pega(carpeta);
                 if (no != null) throw new IOException(no);
                 Instalacion.Instalar(carpeta, true, delegate { });
+                if (abrir) Process.Start(Path.Combine(Instalacion.Instalada ?? carpeta, Instalacion.EXE)).Dispose();
                 return 0;
             }
             catch (Exception e) { Datos.Anotar("No se pudo instalar: " + e.Message); return 1; }
@@ -213,7 +217,7 @@ namespace VigilanteLoL
             for (string j; (j = Graficos.Abierto()) != null; )
                 if (silencio || MessageBox.Show("Cierra " + j + " para devolver sus gráficos.", Datos.NOMBRE, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry) return 1;
             string carpeta = Instalacion.Instalada ?? Instalacion.Defecto, no = Instalacion.Quitar();
-            if (!silencio) MessageBox.Show(no == "" ? "Quitado. Todo quedó como antes." : "Quitado. Esto no lo pude devolver: " + no, Datos.NOMBRE);
+            if (!silencio) MessageBox.Show(no == "" ? "Quitado. Todo quedó como antes." : "Quitado. Esto no se pudo devolver: " + no, Datos.NOMBRE);
             Instalacion.Borrar(carpeta);
             return 0;
         }
