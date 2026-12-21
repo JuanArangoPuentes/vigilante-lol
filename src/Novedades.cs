@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -31,6 +34,85 @@ namespace VigilanteLoL
             "El programa se actualiza solo cuando hay una versión nueva y muestra esta hoja con los cambios. Se puede desactivar en Ajustes.",
             "El informe del apartado Estado explica ahora, paso a paso y para este equipo, lo que hay que hacer a mano cuando el programa no puede resolverlo.",
         };
+
+        /// <summary>Un fallo que esta version corrige. Solo se le ensena a quien lo padecia en su equipo.</summary>
+        public class Arreglo
+        {
+            public string Texto;
+            public Func<bool> LoTuvo;
+            public Arreglo(string texto, Func<bool> loTuvo) { Texto = texto; LoTuvo = loTuvo; }
+        }
+
+        /// <summary>
+        /// Fallos corregidos en esta version. Cada uno sabe mirar en el diario del equipo si de verdad le paso aqui:
+        /// al que no le pasaba, no se le ensena, para que la hoja sea corta y hable solo de lo suyo.
+        /// </summary>
+        public static readonly Arreglo[] Arreglos = {
+            new Arreglo("Se te abría un trozo de ventana del navegador y te sacaba del juego a mitad de partida.", NavegadorEnPartida),
+            new Arreglo("El cliente del juego se quedaba colgado en la pantalla de carga al abrirlo.", CerroMientrasCargaba),
+            new Arreglo("La partida se veía unas veces pequeña y otras a pantalla completa, sin un criterio claro.", BajoLaResolucion),
+        };
+
+        /// <summary>Los que de verdad le pasaron a este equipo.</summary>
+        public static List<string> Tuyos()
+        {
+            List<string> l = new List<string>();
+            foreach (Arreglo a in Arreglos)
+            {
+                try { if (a.LoTuvo()) l.Add(a.Texto); }
+                catch (Exception) { }                               // una comprobacion rota no puede tirar la hoja
+            }
+            return l;
+        }
+
+        static string[] diario;
+
+        /// <summary>El diario del programa en este equipo: lo que hizo y cuando.</summary>
+        static string[] Diario()
+        {
+            if (diario != null) return diario;
+            try { diario = File.Exists(Datos.RutaRegistro) ? File.ReadAllLines(Datos.RutaRegistro, Encoding.UTF8) : new string[0]; }
+            catch (IOException) { diario = new string[0]; }
+            return diario;
+        }
+
+        static bool Hora(string l, out DateTime t)
+        {
+            t = DateTime.MinValue;
+            return l.Length > 14 && DateTime.TryParseExact(l.Substring(0, 14), "dd/MM HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out t);
+        }
+
+        static readonly Regex navegador = new Regex(@"(Cerrado|frenado|Freno) .*(brave|chrome|edge|opera|vivaldi|firefox|navegador)", RegexOptions.IgnoreCase);
+
+        /// <summary>Se cerro o freno un navegador con la partida ya empezada: eso es lo que hacia asomar su ventana.</summary>
+        static bool NavegadorEnPartida()
+        {
+            bool dentro = false;
+            foreach (string l in Diario())
+            {
+                if (l.IndexOf("EMPIEZA PARTIDA", StringComparison.Ordinal) >= 0) dentro = true;
+                else if (l.IndexOf("TERMINA PARTIDA", StringComparison.Ordinal) >= 0) dentro = false;
+                else if (dentro && navegador.IsMatch(l)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Se cerraron programas en los dos primeros minutos del cliente, que es cuando se quedaba colgado.</summary>
+        static bool CerroMientrasCargaba()
+        {
+            DateTime abierto = DateTime.MinValue, t;
+            foreach (string l in Diario())
+            {
+                if (!Hora(l, out t)) continue;
+                if (l.IndexOf("Cliente de LoL abierto", StringComparison.Ordinal) >= 0) abierto = t;
+                else if (abierto != DateTime.MinValue && (t - abierto).TotalSeconds >= 0 && (t - abierto).TotalSeconds <= 120
+                    && (l.IndexOf("Cerrado ", StringComparison.Ordinal) >= 0 || l.IndexOf("Se cierran ", StringComparison.Ordinal) >= 0 || l.IndexOf("Cierro ", StringComparison.Ordinal) >= 0)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>El programa le habia bajado la resolucion del juego por su cuenta.</summary>
+        static bool BajoLaResolucion() { return Datos.Texto("gráficos", "0") == "2"; }
 
         /// <summary>
         /// Baja la version nueva de la pagina del programa y la instala encima. Windows pedira permiso, como en

@@ -82,7 +82,10 @@ namespace VigilanteLoL
             Novedades.Mirar();
             string antes = Datos.Texto("novedades", "");
             Datos.Poner("novedades", Novedades.Version);
-            if (antes == "" || antes == Novedades.Version) return;          // instalación nueva o la misma versión
+            if (antes == Novedades.Version) return;                         // la misma versión: ya se vio
+            // Sin apuntar: o es una instalación nueva (y entonces no hay nada que contar) o viene de una versión
+            // anterior a esta hoja. Se distinguen en que la vieja ya tenía la lista de programas aceptada.
+            if (antes == "" && !Datos.Si("aceptada " + Instalacion.Usuario, false)) return;
             using (Nuevo n = new Nuevo()) n.ShowDialog();
         }
 
