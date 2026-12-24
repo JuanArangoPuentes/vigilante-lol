@@ -16,7 +16,7 @@ export class Participante {
     mkdirSync(d, { recursive: true });
     Object.assign(p, { nombre, carpeta: d, n: 0, espera: new Map() });
     p.proceso = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + d, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--disable-background-networking',
-      '--mute-audio', '--window-size=460,720', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + sonido, ...extra, 'about:blank'], { stdio: 'ignore' });
+      '--mute-audio', '--window-size=980,680', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + sonido, ...extra, 'about:blank'], { stdio: 'ignore' });
     abiertos.add(p);                                            // desde ya: si algo falla, tambien hay que cerrarlo
     const f = join(d, 'DevToolsActivePort');
     if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'))) throw new Error('Edge no arranca: ' + nombre + ' (' + d + ')');
@@ -33,7 +33,8 @@ export class Participante {
       else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') p.fallos.push(m.params.entry.text);
     };
     for (const x of ['Runtime.enable', 'Log.enable', 'Page.enable']) await p.orden(x);
-    if (url) { await p.orden('Page.navigate', { url }); await hasta(() => p.di('!!globalThis.__sala')); }
+    await p.orden('Page.addScriptToEvaluateOnNewDocument', { source: 'window.close = () => {};' });         // que «Salir» no cierre la hoja de la prueba
+    if (url) await p.ir(url);
     return p;
   }
   orden(method, params = {}) { return new Promise(r => { const id = ++this.n; this.espera.set(id, r); this.ws.send(JSON.stringify({ id, method, params })); }); }
@@ -44,7 +45,8 @@ export class Participante {
     return r.result?.result?.value;
   }
   async foto(f) { const r = await this.orden('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(f, Buffer.from(r.result.data, 'base64')); }
-  entrar(clave) { return this.di(`(document.getElementById('nombre').value=${JSON.stringify(this.nombre)},document.getElementById('clave').value=${JSON.stringify(clave)},document.getElementById('boton').click())`); }
+  async ir(url) { await this.orden('Page.navigate', { url }); return hasta(() => this.di('!!globalThis.__sala?.red?.unida')); }
+  pulsa(id) { return this.di(`document.getElementById(${JSON.stringify(id)}).click()`); }
   /** Cierra solo lo que abrio esta prueba. */
   async cerrar() {
     abiertos.delete(this);

@@ -1,41 +1,46 @@
 // El servidor, sin navegador: presenta, reenvia solo a quien toca, no mezcla salas y aguanta mensajes raros.
 import { arrancar } from './servidor.mjs';
+import { codigo } from '../servidor/logica.js';
+import { createHash } from 'node:crypto';
 const P = 8771, A = 'a'.repeat(64), B = 'b'.repeat(64), s = await arrancar(P);
 let mal = 0;
 const ver = (que, ok) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que); if (!ok) mal++; };
-const espera = ms => new Promise(r => setTimeout(r, ms));
-const entra = async (sala, nombre, extra = {}) => {
+const espera = ms => new Promise(r => setTimeout(r, ms)), secreto = q => createHash('md5').update(q).digest('hex');
+const entra = async (sala, nombre, quien = nombre) => {
   const w = new WebSocket(`ws://127.0.0.1:${P}/sala/${sala}`), l = [];
   w.onmessage = e => l.push(e.data === 'pong' ? 'pong' : JSON.parse(e.data));
   await new Promise((r, x) => { w.onopen = r; w.onerror = x; });
-  const c = { w, l, di: o => w.send(typeof o === 'string' ? o : JSON.stringify(o)), ultimo: t => l.findLast(m => m.t === t) };
-  if (nombre) { c.di({ t: 'hola', nombre, estado: { micro: true, sonido: true }, ...extra }); await espera(60); }
+  const c = { w, l, di: o => w.send(typeof o === 'string' ? o : JSON.stringify(o)), ultimo: t => l.findLast(m => m.t === t), cerrada: false };
+  w.onclose = () => { c.cerrada = true; };
+  if (nombre) { c.di({ t: 'hola', nombre, secreto: secreto(quien), estado: { micro: true, sonido: true } }); await espera(70); }
   return c;
 };
-const ana = await entra(A, 'Ana'), beto = await entra(A, '<b>Beto</b>'), otra = await entra(B, 'Otra');
+const ana = await entra(A, 'Ana'), beto = await entra(A, '<b>Beto</b>', 'beto'), otra = await entra(B, 'Otra');
 ver('quien llega ve a los que ya estaban', beto.ultimo('dentro').gente.length === 1 && beto.ultimo('dentro').gente[0].nombre === 'Ana');
 ver('y a los demás les avisa, con el nombre limpio', ana.ultimo('entra')?.nombre === 'bBeto/b');
+ver('cada uno con su código, y sin enseñar el secreto', /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(ana.ultimo('entra').codigo) && ana.ultimo('entra').codigo === await codigo(secreto('beto')) && !JSON.stringify(ana.l).includes(secreto('beto')));
 ver('otra clave es otra sala', otra.ultimo('dentro').gente.length === 0 && !otra.ultimo('entra'));
-const caro = await entra(A, 'Caro');
+const ana2 = await entra(A, 'Ana', 'otra persona que se llama Ana');
+ver('dos personas pueden llamarse igual: se distinguen por el código', ana2.ultimo('dentro').gente.length === 2 && ana2.ultimo('dentro').gente.find(g => g.nombre === 'Ana').codigo !== await codigo(secreto('otra persona que se llama Ana')));
 ana.di({ t: 'a', para: beto.ultimo('dentro').id, d: 'solo para Beto' }); await espera(60);
-ver('lo que es para uno solo le llega a uno', beto.ultimo('a')?.d === 'solo para Beto' && beto.ultimo('a').de === ana.ultimo('dentro').id && !caro.ultimo('a'));
+ver('lo que es para uno solo le llega a uno', beto.ultimo('a')?.d === 'solo para Beto' && beto.ultimo('a').de === ana.ultimo('dentro').id && !ana2.ultimo('a'));
 otra.di({ t: 'a', para: ana.ultimo('dentro').id, d: 'intruso' }); await espera(60);
 ver('desde otra sala no se llega a nadie', !ana.ultimo('a'));
 const mudo = await entra(A, '');
-mudo.di({ t: 'a', para: ana.ultimo('dentro').id, d: 'x' }); await espera(60);
-ver('sin presentarse no se habla', !ana.ultimo('a'));
-for (const x of ['', '{', 'null', '[]', '{"t":"a"}', '{"t":"hola","nombre":{}}', '{"t":"estado"}']) ana.di(x);
+mudo.di({ t: 'a', para: ana.ultimo('dentro').id, d: 'x' }); mudo.di({ t: 'hola', nombre: 'Sin usuario' }); mudo.di({ t: 'hola', nombre: 'Falso', secreto: ana.ultimo('entra').codigo }); await espera(80);
+ver('sin usuario no se entra, ni con el código de otro', !ana.ultimo('a') && mudo.l.every(m => m.t === 'fuera' && m.por === 'usuario') && mudo.l.length === 2);
+for (const x of ['', '{', 'null', '[]', '7', '{"t":"a"}', '{"t":"hola","nombre":{}}', '{"t":"estado"}', '{"t":"estado","estado":null}']) ana.di(x);
 await espera(60); ana.di('ping'); await espera(60);
 ver('aguanta mensajes raros y sigue viva', ana.l.at(-1) === 'pong');
-caro.di({ t: 'estado', estado: { micro: false, sonido: true, pantalla: true, veneno: 1 } }); await espera(60);
-ver('el estado llega a los demás, solo con lo que toca', JSON.stringify(ana.ultimo('estado').estado) === '{"micro":false,"sonido":true,"pantalla":true}');
-const vieja = beto.ultimo('dentro').id; beto.w.close(); await espera(80);
+ana2.di({ t: 'estado', estado: { micro: false, sonido: true, pantalla: true, juego: 1, veneno: 1 } }); await espera(60);
+ver('el estado llega a los demás, solo con lo que toca', JSON.stringify(ana.ultimo('estado').estado) === '{"micro":false,"sonido":true,"pantalla":true,"juego":true}');
+const idBeto = beto.ultimo('dentro').id, n = ana.l.length, beto2 = await entra(A, 'Beto', 'beto');
+ver('el mismo usuario desde otra ventana se queda con el sitio', beto.ultimo('fuera')?.por === 'otra' && beto2.ultimo('dentro').gente.length === 2 && beto2.ultimo('dentro').id !== idBeto);
+ver('y a los demás no se les dice que se fue', !ana.l.slice(n).some(m => m.t === 'sale') && ana.ultimo('entra').codigo === await codigo(secreto('beto')));
+await espera(60); ver('la ventana vieja se cierra', beto.cerrada);
+const vieja = beto2.ultimo('dentro').id; beto2.w.close(); await espera(80);
 ver('avisa de quien se va', ana.ultimo('sale')?.id === vieja);
-const vuelve = await entra(A, 'Beto', { antes: vieja });
-ver('y de quién era el que vuelve', ana.ultimo('entra').antes === vieja && vuelve.ultimo('dentro').id !== vieja);
-const falso = await entra(A, 'Falso', { antes: ana.ultimo('dentro').id });
-ver('nadie se hace pasar por otro que está dentro', ana.ultimo('entra').nombre === 'Falso' && ana.ultimo('entra').antes === '');
 const muchos = []; for (let i = 0; i < 9; i++) muchos.push(await entra(A, 'n' + i));
-ver('con 10 personas, la siguiente no entra', muchos.at(-1).ultimo('llena') && muchos.filter(m => m.ultimo('dentro')).length === 6);
+ver('con 10 personas, la siguiente no entra', muchos.at(-1).ultimo('fuera')?.por === 'llena' && muchos.filter(m => m.ultimo('dentro')).length === 8);
 await new Promise(r => { const w = new WebSocket(`ws://127.0.0.1:${P}/sala/corta`); w.onclose = () => { ver('una dirección que no es de sala se rechaza', true); r(); }; w.onerror = () => {}; });
 s.cerrar(); process.exit(mal ? 1 : 0);

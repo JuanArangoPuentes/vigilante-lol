@@ -227,6 +227,67 @@ namespace VigilanteLoL
             return mal;
         }
 
+        /// <summary>Lo que el programa sirve a la ventana de la sala: a quien contesta, a quien no, y lo que le cuenta.</summary>
+        public static int SalaLocal(bool conTecla)
+        {
+            int mal = 0;
+            Action<string, bool> ver = delegate(string q, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + q); if (!ok) mal++; };
+            Datos.Poner("sala secreto", "276b6c4692e78d4799c12ada515bc3e4"); Datos.Poner("sala usuario", "Ana \"la\" Ñata"); Datos.Poner("sala clave", "pino-tigre-1234"); Datos.Poner("sala ajustes", "");
+            ver("el codigo es el mismo que calcula el servidor", Sala.CodigoDe("276b6c4692e78d4799c12ada515bc3e4") == "4B9A-Y287" && Sala.Codigo == "4B9A-Y287");
+            Sala.Servir();
+            Uri u = new Uri(Sala.Direccion);
+            string casa = u.Host + ":" + u.Port, ficha = u.AbsolutePath;
+            Func<string, string> pide = delegate(string cabecera)
+            {
+                using (System.Net.Sockets.TcpClient c = new System.Net.Sockets.TcpClient(u.Host, u.Port))
+                {
+                    c.ReceiveTimeout = 3000;
+                    byte[] b = System.Text.Encoding.ASCII.GetBytes(cabecera.Replace("\n", "\r\n"));
+                    c.GetStream().Write(b, 0, b.Length);
+                    using (MemoryStream m = new MemoryStream()) { try { c.GetStream().CopyTo(m); } catch (IOException) { } return System.Text.Encoding.UTF8.GetString(m.ToArray()); }
+                }
+            };
+            string r = pide("GET " + ficha + " HTTP/1.1\nHost: " + casa + "\n\n");
+            ver("sirve la ventana", r.StartsWith("HTTP/1.1 200") && r.Contains("<title>Sala de Panas crew") && r.TrimEnd().EndsWith("</html>"));
+            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "puerta.js", "aparatos.js", "programa.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
+            ver("sin la ficha no contesta", pide("GET /" + new string('0', 32) + "/ HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET / HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
+            ver("ni a una web que se haga pasar por este equipo", pide("GET " + ficha + " HTTP/1.1\nHost: malo.example\n\n").StartsWith("HTTP/1.1 404"));
+            ver("ni a rutas raras", pide("GET " + ficha + "../ajustes.txt HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET " + ficha + "nada.js HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
+            const string WS = "Upgrade: websocket\nConnection: Upgrade\nSec-WebSocket-Version: 13\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\n\n";
+            ver("ni a otra pagina que quiera hablar con el programa", pide("GET " + ficha + "programa HTTP/1.1\nHost: " + casa + "\nOrigin: https://malo.example\n" + WS).StartsWith("HTTP/1.1 403"));
+            using (System.Net.WebSockets.ClientWebSocket w = new System.Net.WebSockets.ClientWebSocket())
+            {
+                w.Options.SetRequestHeader("Origin", "http://" + casa);
+                w.ConnectAsync(new Uri("ws://" + casa + ficha + "programa"), CancellationToken.None).Wait(5000);
+                byte[] b = new byte[8192];
+                Func<int, string> oye = delegate(int ms)
+                {
+                    CancellationTokenSource x = new CancellationTokenSource(ms);
+                    try { return System.Text.Encoding.UTF8.GetString(b, 0, w.ReceiveAsync(new ArraySegment<byte>(b), x.Token).Result.Count); } catch (AggregateException) { return ""; }
+                };
+                Action<string> di = delegate(string t) { w.SendAsync(new ArraySegment<byte>(System.Text.Encoding.UTF8.GetBytes(t)), System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None).Wait(3000); };
+                string h = oye(3000);
+                ver("le dice a la ventana quien es, con las comillas bien puestas", h.Contains("\"usuario\":\"Ana \\\"la\\\" Ñata\"") && h.Contains("\"codigo\":\"4B9A-Y287\"") && h.Contains("\"clave\":\"pino-tigre-1234\""));
+                ver("con la sala abierta lo sabe", Sala.Abierta || !Sala.Hay);
+                di("{\"t\":\"ajustes\",\"ajustes\":{\"modo\":\"tecla\",\"vk\":124}}"); di("basura"); di("{\"t\":\"tecla\",\"vk\":99999}"); di("{\"t\":\"tecla\",\"vk\":124}");
+                for (int i = 0; i < 20 && Datos.Texto("sala ajustes", "") == ""; i++) Thread.Sleep(100);
+                ver("guarda sus ajustes y aguanta mensajes raros", Datos.Texto("sala ajustes", "") == "{\"modo\":\"tecla\",\"vk\":124}");
+                if (conTecla)
+                {
+                    Thread.Sleep(600);                              // F13: una tecla que no hace nada en ningun sitio
+                    keybd_event(124, 0, 0, UIntPtr.Zero); string baja = oye(1500); Thread.Sleep(120); keybd_event(124, 0, 2, UIntPtr.Zero); string sube = oye(1500);
+                    ver("avisa al pulsar y al soltar la tecla elegida", baja == "{\"t\":\"tecla\",\"si\":true}" && sube == "{\"t\":\"tecla\",\"si\":false}");
+                    keybd_event(125, 0, 0, UIntPtr.Zero); Thread.Sleep(60); keybd_event(125, 0, 2, UIntPtr.Zero);
+                }
+                Reglas.EnPartida = true; string j = oye(2000); Reglas.EnPartida = false;
+                ver("de otras teclas no dice nada, y avisa de que empieza una partida", j == "{\"t\":\"juego\",\"si\":true}");
+                w.Abort();
+            }
+            foreach (string k in new string[] { "sala secreto", "sala usuario", "sala clave", "sala ajustes" }) Datos.Poner(k, "");
+            return mal;
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte tecla, byte codigo, uint como, UIntPtr extra);
+
         static int Main(string[] a)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -241,6 +302,14 @@ namespace VigilanteLoL
                 foreach (App x in App.Lista(f)) Console.WriteLine("{0,-9} {1,-34} {2,5} MB {3} {4} | {5}", x.Trato, x.Nombre, x.Memoria >> 20, x.ConVentana ? "VENTANA" : "       ", Reglas.Tipo(x.Nombre), x.Titulo);
             }
             else if (modo == "graficos") return Graficos2(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos")) + Graficos3(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
+            else if (modo == "sala") return SalaLocal(false);
+            else if (modo == "sala-viva")                               // para sala/pruebas/entero.mjs: hasta que se cierre la entrada
+            {
+                Datos.Poner("sala usuario", a[1]); Datos.Poner("sala clave", a[2]);
+                Sala.Servir();
+                Console.WriteLine(Sala.Direccion); Console.WriteLine(Sala.Codigo); Console.WriteLine(Sala.LIGERO);
+                Console.In.ReadToEnd();
+            }
             else if (modo == "cuentas") return Cuentas(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
             else if (modo == "red")
             {

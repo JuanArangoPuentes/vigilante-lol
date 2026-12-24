@@ -19,7 +19,13 @@ class Puerta extends AudioWorkletProcessor {
     this.g = 0; this.sube = 1 - Math.exp(-1 / (sampleRate * 0.004)); this.baja = 1 - Math.exp(-1 / (sampleRate * 0.06));
     this.activa = o?.processorOptions?.activa ?? true;
     this.olvidar();
-    this.port.onmessage = e => { if (e.data === 'otro') this.olvidar(); else this.activa = e.data; };
+    this.tecla = null;                                                    // null: habla sin tecla; si no, si esta pulsada
+    this.port.onmessage = ({ data: m }) => {
+      if (m.otro) this.olvidar();
+      if ('activa' in m) this.activa = m.activa;
+      if ('tecla' in m) this.tecla = m.tecla;
+      if ('medir' in m) this.medir = m.medir;
+    };
   }
 
   /** Empieza de cero: otro microfono suena a otro volumen. */
@@ -60,8 +66,9 @@ class Puerta extends AudioWorkletProcessor {
     if (this.queda > 0) this.queda--;
     const ideal = Math.min(8, Math.max(0.12, 10 ** ((IDEAL - this.voz) / 20)));
     this.volumen += (ideal - this.volumen) * 0.02;
-    const abierta = !this.activa || this.queda > 0;
-    if (abierta !== this.abierta) { this.abierta = abierta; this.port.postMessage(abierta); }
+    const abierta = this.tecla ?? (!this.activa || this.queda > 0);         // con la tecla manda la persona
+    if (abierta !== this.abierta) { this.abierta = abierta; this.port.postMessage({ abierta }); }
+    if (this.medir && ++this.medir > 5) { this.medir = 1; this.port.postMessage({ nivel: nivel + 20 * Math.log10(this.volumen), abierta }); }
   }
 
   process(entradas, salidas) {

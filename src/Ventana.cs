@@ -39,7 +39,7 @@ namespace VigilanteLoL
             marca.AutoSize = false; marca.Size = new Size(Tema.P(190), Tema.P(26)); marca.TextAlign = ContentAlignment.MiddleCenter; marca.Margin = new Padding(0, 0, 0, Tema.P(16)); lado.Controls.Add(marca);
             contenido.Dock = DockStyle.Fill; contenido.Padding = new Padding(Tema.P(24), Tema.P(20), Tema.P(16), Tema.P(16));
             Controls.Add(contenido); Controls.Add(lado);
-            Pagina(lado, "Panel", PaginaPanel()); Pagina(lado, "Juego", PaginaJuego()); Pagina(lado, "Aplicaciones", PaginaAplicaciones()); Pagina(lado, "Estado", PaginaEstado()); if (Sala.Hay) Pagina(lado, "Sala", PaginaSala()); Pagina(lado, "Ajustes", PaginaAjustes());
+            Pagina(lado, "Panel", PaginaPanel()); Pagina(lado, "Juego", PaginaJuego()); Pagina(lado, "Aplicaciones", PaginaAplicaciones()); Pagina(lado, "Estado", PaginaEstado()); if (Sala.Hay) Pagina(lado, "Sala de voz", PaginaSala()); Pagina(lado, "Ajustes", PaginaAjustes());
             Label version = Tema.Rotulo("Versión " + Novedades.Version, Tema.F(8.5f), Tema.Tenue); version.Margin = new Padding(Tema.P(20), Tema.P(14), 0, 0); lado.Controls.Add(version);
             Ir(primera ? "Aplicaciones" : "Panel");
 
@@ -82,6 +82,7 @@ namespace VigilanteLoL
             Novedades.Mirar();
             string antes = Datos.Texto("novedades", "");
             Datos.Poner("novedades", Novedades.Version);
+            if (Registro.Toca && antes == Novedades.Version) BeginInvoke(new MethodInvoker(Registrarse));
             if (antes == Novedades.Version) return;                         // la misma versión: ya se vio
             // Sin apuntar: o es una instalación nueva (y entonces no hay nada que contar) o viene de una versión
             // anterior a esta hoja. Se distinguen en que la vieja ya tenía la lista de programas aceptada.
@@ -90,7 +91,7 @@ namespace VigilanteLoL
             BeginInvoke(new MethodInvoker(delegate
             {
                 Nuevo n = new Nuevo();
-                n.FormClosed += delegate { n.Dispose(); };
+                n.FormClosed += delegate { n.Dispose(); Registrarse(); };
                 n.Show();
                 n.Activate();
             }));
@@ -151,6 +152,7 @@ namespace VigilanteLoL
             if (nombre == "Aplicaciones") LlenarAplicaciones();
             if (nombre == "Ajustes") LlenarAjustes();
             if (nombre == "Estado") Acomodar();
+            if (nombre == "Sala de voz") LlenarSala();
         }
 
         static TableLayoutPanel Columna()
@@ -411,6 +413,7 @@ namespace VigilanteLoL
                 primera = false; empezar.Visible = false;
                 Datos.Poner("aceptada " + Instalacion.Usuario, true);
                 Ir("Panel");
+                Registrarse();
             };
             t.Controls.Add(Fila(empezar));
             Filas(t, "---*-");
@@ -687,40 +690,72 @@ namespace VigilanteLoL
         }
 
         // ------------------------------------------------------------------ sala de voz
+        TextBox usuario, claveSala;
+        Label codigoSala, diceSala;
+
         Control PaginaSala()
         {
             TableLayoutPanel t = Columna();
             t.Controls.Add(Tema.Rotulo("Sala de voz", Tema.Negrita(20), Tema.Texto));
-            Label l = Tema.Rotulo("Para hablar y compartir la pantalla con otras personas que tengan el programa. Entran juntas todas las que escriban la misma clave.", Tema.F(10), Tema.Tenue);
-            l.MaximumSize = new Size(Tema.P(740), 0); l.Margin = new Padding(0, 0, 0, Tema.P(14)); t.Controls.Add(l);
-            TextBox nombre = Campo(Datos.Texto("sala nombre", "")), clave = Campo(Datos.Texto("sala clave", ""));
-            nombre.MaxLength = 24; clave.MaxLength = 60;
-            t.Controls.Add(Tema.Rotulo("Nombre", Tema.F(10), Tema.Texto)); t.Controls.Add(nombre);
+            t.Controls.Add(Largo("Para hablar, compartir la pantalla y enviar mensajes y archivos a otras personas que tengan el programa.", Tema.F(10), 14));
+
+            t.Controls.Add(Tema.Rotulo("Nombre de usuario", Tema.F(10), Tema.Texto));
+            usuario = Campo(24); usuario.AccessibleName = "Nombre de usuario";
+            codigoSala = Tema.Rotulo("", Tema.Negrita(11), Tema.Texto); codigoSala.Margin = new Padding(Tema.P(4), Tema.P(6), Tema.P(10), 0);
+            Button copiaCodigo = Tema.Boton1("Copiar código", false);
+            t.Controls.Add(Fila(usuario, codigoSala, copiaCodigo));
+
             t.Controls.Add(Tema.Rotulo("Clave de la sala", Tema.F(10), Tema.Texto));
+            claveSala = Campo(60); claveSala.AccessibleName = "Clave de la sala";
             Button inventa = Tema.Boton1("Inventar una", false), copia = Tema.Boton1("Copiar", false);
-            t.Controls.Add(Fila(clave, inventa, copia));
+            t.Controls.Add(Fila(claveSala, inventa, copia));
+            t.Controls.Add(Largo("Entran juntas todas las personas que tengan la misma clave. Solo hay que ponerla la primera vez.", Tema.F(9.5f), 12));
+
             Button entra = Tema.Boton1("Entrar a la sala", true);
-            Label dice = Tema.Rotulo("", Tema.F(10), Tema.Aviso); dice.Margin = new Padding(Tema.P(4), Tema.P(8), 0, 0);
-            t.Controls.Add(Fila(entra, dice));
-            Label como = Tema.Rotulo("Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. Se quita el ruido de alrededor. La voz va cifrada de un equipo a otro.", Tema.F(9.5f), Tema.Tenue);
-            como.MaximumSize = new Size(Tema.P(740), 0); t.Controls.Add(como);
-            inventa.Click += delegate { clave.Text = Sala.Inventar(); dice.Text = "Hay que enviársela a los demás."; };
-            copia.Click += delegate { try { if (clave.Text.Trim() != "") { Clipboard.SetText(clave.Text.Trim()); dice.Text = "Copiada."; } } catch (System.Runtime.InteropServices.ExternalException) { dice.Text = "No se pudo copiar. Prueba otra vez."; } };
+            diceSala = Tema.Rotulo("", Tema.F(10), Tema.Aviso); diceSala.Margin = new Padding(Tema.P(4), Tema.P(8), 0, 0);
+            t.Controls.Add(Fila(entra, diceSala));
+            t.Controls.Add(Largo("Al entrar ya se puede hablar. Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. La supresión de ruido, los volúmenes y la tecla para hablar están en Configuración, dentro de la sala.", Tema.F(9.5f), 0));
+
+            inventa.Click += delegate { claveSala.Text = Sala.Inventar(); diceSala.Text = "Hay que enviársela a los demás."; };
+            copia.Click += delegate { Copiar(claveSala.Text.Trim()); };
+            copiaCodigo.Click += delegate { Copiar(Sala.Codigo); };
             entra.Click += delegate
             {
-                string n = nombre.Text.Trim(), c = clave.Text.Trim();
-                if (n == "") { dice.Text = "Falta el nombre."; nombre.Focus(); return; }
-                if (c.Length < 6) { dice.Text = "La clave tiene que tener al menos 6 caracteres."; clave.Focus(); return; }
-                Datos.Poner("sala nombre", n); Datos.Poner("sala clave", c);
-                try { dice.Text = Sala.Abrir(n, c) ?? ""; } catch (Exception e) { dice.Text = "No se pudo abrir la sala: " + e.Message; }
+                string n = usuario.Text.Trim(), c = claveSala.Text.Trim();
+                if (n == "") { diceSala.Text = "Falta el nombre de usuario."; usuario.Focus(); return; }
+                if (c.Length < 6) { diceSala.Text = "La clave tiene que tener al menos 6 caracteres."; claveSala.Focus(); return; }
+                Datos.Poner("sala usuario", n); Datos.Poner("sala clave", c);
+                try { diceSala.Text = Sala.Abrir() ?? ""; } catch (Exception e) { diceSala.Text = "No se pudo abrir la sala: " + e.Message; }
             };
             return t;
         }
-        static TextBox Campo(string texto)
+        void LlenarSala() { usuario.Text = Sala.Usuario; claveSala.Text = Sala.Clave; codigoSala.Text = "Código " + Sala.Codigo; diceSala.Text = ""; }
+        void Copiar(string que)
+        {
+            if (que == "") return;
+            try { Clipboard.SetText(que); diceSala.Text = "Copiado."; } catch (System.Runtime.InteropServices.ExternalException) { diceSala.Text = "No se pudo copiar. Prueba otra vez."; }
+        }
+        static Label Largo(string texto, Font f, int abajo)
+        {
+            Label l = Tema.Rotulo(texto, f, Tema.Tenue);
+            l.MaximumSize = new Size(Tema.P(720), 0); l.Margin = new Padding(0, 0, 0, Tema.P(abajo));
+            return l;
+        }
+        static TextBox Campo(int largo)
         {
             TextBox c = new TextBox();
-            c.Text = texto; c.Width = Tema.P(300); c.Font = Tema.F(11); c.BackColor = Tema.Panel; c.ForeColor = Tema.Texto; c.BorderStyle = BorderStyle.FixedSingle; c.Margin = new Padding(0, 0, Tema.P(8), Tema.P(12));
+            c.MaxLength = largo; c.Width = Tema.P(300); c.Font = Tema.F(11); c.BackColor = Tema.Panel; c.ForeColor = Tema.Texto; c.BorderStyle = BorderStyle.FixedSingle; c.Margin = new Padding(0, 0, Tema.P(8), Tema.P(8));
             return c;
+        }
+
+        /// <summary>Tras instalar o actualizar, si no hay usuario, se recomienda crear uno. Nunca encima de un juego.</summary>
+        void Registrarse()
+        {
+            if (!Registro.Toca || primera || Reglas.EnPartida || Nativo.PantallaCompleta()) return;
+            Registro r = new Registro();
+            r.Creado += delegate { Mostrar(); Ir("Sala de voz"); };
+            r.FormClosed += delegate { r.Dispose(); };
+            r.Show(); r.Activate();
         }
 
         // ------------------------------------------------------------------ ajustes

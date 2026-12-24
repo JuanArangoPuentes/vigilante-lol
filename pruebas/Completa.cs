@@ -333,6 +333,9 @@ namespace VigilanteLoL
             string queda = Instalacion.DeshacerTodo();
             using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RAMA)) Ver("vuelve a como estaba (" + queda + ")", k.ValueCount == 1 && ((byte[])k.GetValue("b")).Length == 3);
 
+            Console.WriteLine("LA SALA DE VOZ Y EL PROGRAMA");
+            fallos += Prueba.SalaLocal(true);
+
             Console.WriteLine("DIAGNOSTICO Y CODIGO DE AYUDA");
             Diagnostico d = new Diagnostico(null);
             d.Hacer();

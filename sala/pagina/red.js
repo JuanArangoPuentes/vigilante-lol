@@ -1,9 +1,15 @@
 // La gente de la sala y las llamadas entre equipos. El servidor solo presenta; la voz va cifrada de equipo a equipo.
 //
-// En cada pareja llama siempre el mismo, el que llego despues, y la llamada nace con sus tres vias: voz, pantalla y
-// sonido de la pantalla. Compartir la pantalla solo es llenar una via que ya estaba: nunca hay que volver a llamar.
+// En cada pareja llama siempre el mismo, el que llego despues, y la llamada nace con sus tres vias (voz, pantalla y
+// sonido de la pantalla) y con el canal del chat. Compartir la pantalla solo es llenar una via que ya estaba: nunca hay
+// que volver a llamar.
 
-const PANTALLA = { maxBitrate: 2_500_000, maxFramerate: 30 };
+/** Como se comparte la pantalla. La primera es la que menos le quita al juego de quien comparte. */
+export const CALIDAD = {
+  fluida: { ancho: 1280, alto: 720, maxFramerate: 30, maxBitrate: 2_500_000 },
+  nitida: { ancho: 1920, alto: 1080, maxFramerate: 30, maxBitrate: 5_000_000 },
+  rapida: { ancho: 1280, alto: 720, maxFramerate: 60, maxBitrate: 4_500_000 }
+};
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 
 /** El nombre de la sala sale de la clave y no se puede deshacer: ni el servidor sabe cual es la clave. */
@@ -22,9 +28,9 @@ function voz(sdp) {
 
 export class Red extends EventTarget {
   /** @param pista la voz ya limpia  @param estado lo que los demas ven de esta persona */
-  constructor(direccion, nombre, pista, estado) {
+  constructor(direccion, yo, pista, estado) {
     super();
-    Object.assign(this, { direccion, nombre, pista, estado, gente: new Map(), id: '', ice: [], pantalla: null, vivo: true, unida: false });
+    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', gente: new Map(), id: '', ice: [], pantalla: null, vivo: true, unida: false });
   }
   #avisa(que, dato) { this.dispatchEvent(Object.assign(new Event(que), { dato })); }
 
@@ -33,7 +39,7 @@ export class Red extends EventTarget {
   async entrar() {
     for (let intento = 0; this.vivo; intento++) {
       const duro = await this.#conectar();
-      if (!this.vivo || duro === 'llena') return;
+      if (!this.vivo) return;
       if (duro > 20_000) intento = 0;
       this.unida = false; this.#avisa('cambio');
       await dormir(Math.min(10_000, 500 * 2 ** intento) * (0.7 + Math.random() * 0.6));        // si se cae el servidor, que no vuelvan todos a la vez
@@ -42,9 +48,9 @@ export class Red extends EventTarget {
   #conectar() {
     return new Promise(fin => {
       const w = this.ws = new WebSocket(this.direccion), desde = performance.now();
-      let latido, visto = performance.now(), llena = false;
+      let latido, visto = performance.now();
       w.onopen = () => {
-        w.send(JSON.stringify({ t: 'hola', nombre: this.nombre, antes: this.id, estado: this.estado }));
+        w.send(JSON.stringify({ t: 'hola', nombre: this.yo.nombre, secreto: this.yo.secreto, estado: this.estado }));
         latido = setInterval(() => {
           if (performance.now() - visto > 45_000) return w.close();                  // hay cortes que no avisan
           w.send('ping');
@@ -54,10 +60,10 @@ export class Red extends EventTarget {
         visto = performance.now();
         if (e.data === 'pong') return;
         const m = JSON.parse(e.data);
-        if (m.t === 'llena') { llena = true; this.#avisa('llena'); }
+        if (m.t === 'fuera') { this.vivo = false; this.#avisa('fuera', m.por); return w.close(); }
         this.#recibe(m);
       };
-      w.onclose = () => { clearInterval(latido); fin(llena ? 'llena' : performance.now() - desde); };
+      w.onclose = () => { clearInterval(latido); fin(performance.now() - desde); };
     });
   }
   #manda(o) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(o)); }
@@ -70,26 +76,26 @@ export class Red extends EventTarget {
       for (const f of m.gente) { const p = this.#persona(f); hay.add(p.id); if (!p.pc) this.#llamar(p); }
       for (const p of [...this.gente.values()]) if (!hay.has(p.id)) this.#quiza(p);
     } else if (m.t === 'entra') this.#persona(m);                                  // llama el, que es quien llega
-    else if (m.t === 'sale') { const p = this.gente.get(m.id); if (p) this.#quiza(p); return; }
+    else if (m.t === 'sale') { const p = this.gente.get(m.id); if (p) this.#quiza(p, m.ya); return; }
     else if (m.t === 'estado') { const p = this.gente.get(m.id); if (p) { p.estado = m.estado; if (!m.estado.pantalla) p.viendo = false; } }
     else if (m.t === 'a') { const p = this.gente.get(m.de); if (p) p.turno = p.turno.then(() => this.#charla(p, m.d)).catch(e => console.warn('llamada con ' + p.nombre, e)); return; }
     this.#avisa('cambio');
   }
 
-  /** La persona de esa ficha. Si es alguien que vuelve de un corte y su llamada sigue viva, se conserva. */
+  /** La persona de esa ficha. Si es alguien que vuelve de un corte (mismo codigo) y su llamada sigue viva, se conserva. */
   #persona(f) {
-    let p = this.gente.get(f.id) ?? (f.antes && this.gente.get(f.antes));
+    let p = [...this.gente.values()].find(x => x.codigo === f.codigo);
     if (p) { this.gente.delete(p.id); clearTimeout(p.adios); p.adios = 0; if (p.pc && !['connected', 'connecting', 'new'].includes(p.pc.connectionState)) this.#cuelga(p); }
-    else p = { turno: Promise.resolve(), viendo: false, ve: false, volumen: 1 };
-    Object.assign(p, { id: f.id, nombre: f.nombre, estado: f.estado });
+    else p = { turno: Promise.resolve(), viendo: false, ve: false };
+    Object.assign(p, { id: f.id, codigo: f.codigo, nombre: f.nombre, estado: f.estado });
     this.gente.set(p.id, p);
     return p;
   }
   /** Se ha ido, o se le ha cortado el servidor: unos segundos de margen antes de colgar. */
-  #quiza(p) {
-    if (p.adios) return;
+  #quiza(p, seguro) {
+    clearTimeout(p.adios); p.adios = 0;
     const ya = () => { this.#cuelga(p); this.gente.delete(p.id); this.#avisa('seva', p); this.#avisa('cambio'); };
-    if (p.pc?.connectionState !== 'connected') return ya();
+    if (seguro || p.pc?.connectionState !== 'connected') return ya();
     p.adios = setTimeout(ya, 12_000);
   }
 
@@ -103,6 +109,7 @@ export class Red extends EventTarget {
       if (via === 0) { p.oye = e.receiver; this.#avisa('voz', Object.assign(p, { flujo: s })); }
       else { p.video ??= new MediaStream(); p.video.addTrack(e.track); }
     };
+    pc.ondatachannel = e => { if (e.channel.label === 'charla') this.#charlar(p, e.channel); else this.#avisa('archivo', { p, canal: e.channel }); };
     pc.onconnectionstatechange = () => {
       clearTimeout(p.plazo);
       if (pc.connectionState === 'connected') p.fallos = 0;
@@ -115,12 +122,18 @@ export class Red extends EventTarget {
   }
   #cuelga(p) {
     clearTimeout(p.plazo); p.pc?.close();
-    p.pc = p.oye = p.flujo = p.video = null; p.viendo = p.ve = p.llamo = false;
+    p.pc = p.oye = p.flujo = p.video = p.charla = null; p.viendo = p.ve = p.llamo = false;
+  }
+  #charlar(p, c) {
+    p.charla = c;
+    c.onmessage = e => { try { this.#avisa('dicho', { p, m: JSON.parse(e.data) }); } catch (x) { console.warn('chat de ' + p.nombre, x); } };
+    c.onopen = () => this.#avisa('charla', p);
   }
   async #llamar(p) {
     const pc = this.#abre(p); p.llamo = true;
+    this.#charlar(p, pc.createDataChannel('charla'));
     pc.addTransceiver(this.pista, { direction: 'sendrecv', sendEncodings: [{ networkPriority: 'high', priority: 'high' }] });
-    pc.addTransceiver('video', { direction: 'sendrecv', sendEncodings: [PANTALLA] });
+    pc.addTransceiver('video', { direction: 'sendrecv' });
     pc.addTransceiver('audio', { direction: 'sendrecv' });
     this.#prefiere(pc);
     await this.#oferta(p);
@@ -135,9 +148,11 @@ export class Red extends EventTarget {
     try { pc.getTransceivers()[1].setCodecPreferences([...c].sort((a, b) => peso(a) - peso(b))); } catch { /* lo que haya */ }
   }
   async #charla(p, d) {
+    const viva = p.pc && p.pc.signalingState !== 'closed';
     if (d.s) {
       if (d.s.type === 'offer') {
-        const nueva = d.nueva || !p.pc, pc = nueva ? this.#abre(p) : p.pc;
+        if (!d.nueva && !viva) return this.#a(p, { otra: 1 });                      // quiere arreglar una llamada que aqui ya no existe
+        const nueva = d.nueva, pc = nueva ? this.#abre(p) : p.pc;
         await pc.setRemoteDescription({ type: 'offer', sdp: voz(d.s.sdp) });
         const v = pc.getTransceivers();
         if (nueva) {
@@ -148,8 +163,9 @@ export class Red extends EventTarget {
         await pc.setLocalDescription();
         this.#a(p, { s: pc.localDescription });
       } else if (p.pc?.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: voz(d.s.sdp) });
-    } else if (d.c) { try { await p.pc?.addIceCandidate(d.c); } catch { /* de una llamada anterior */ } }
-    else if (d.repara) await (p.pc && p.pc.connectionState !== 'closed' ? this.#repara(p) : this.#llamar(p));
+    } else if (d.c && viva) { try { await p.pc?.addIceCandidate(d.c); } catch { /* de una llamada anterior */ } }
+    else if (d.repara) await (viva ? this.#repara(p) : this.#llamar(p));
+    else if (d.otra) await this.#llamar(p);
     else if ('ver' in d) { p.ve = !!d.ver; await this.#pantallaA(p); }
   }
   /** La llamada se ha caido (cambio de red, wifi que falla): busca otro camino sin colgar. */
@@ -180,7 +196,7 @@ export class Red extends EventTarget {
     } catch { return; }                                         // se ha colgado mientras tanto
     if (f) {
       const q = v[1].sender.getParameters();
-      if (q.encodings?.length) { Object.assign(q.encodings[0], PANTALLA); q.degradationPreference = 'maintain-framerate'; await v[1].sender.setParameters(q).catch(() => {}); }
+      if (q.encodings?.length) { const { maxBitrate, maxFramerate } = CALIDAD[this.calidadPantalla]; Object.assign(q.encodings[0], { maxBitrate, maxFramerate }); q.degradationPreference = 'maintain-framerate'; await v[1].sender.setParameters(q).catch(() => {}); }
     }
   }
   mirar(p, si) { p.viendo = si; this.#a(p, { ver: si }); this.#avisa('cambio'); }
@@ -205,7 +221,7 @@ export class Red extends EventTarget {
   }
 
   salir() {
-    this.vivo = false;
+    this.vivo = false; this.#manda({ t: 'adios' });
     for (const p of this.gente.values()) this.#cuelga(p);
     this.gente.clear(); this.ws?.close(1000);
   }
