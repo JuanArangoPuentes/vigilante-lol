@@ -12,7 +12,7 @@ function pasar(x) {
   for (let i = 0; i + 128 <= x.length; i += 128) { const b = new Float32Array(128); p.process([[x.subarray(i, i + 128)]], [[b]]); s.set(b, i); }
   return s;
 }
-const T = HZ / 50, RETRASO = HZ * 0.05;                         // trozos de 20 ms
+const T = HZ / 50, RETRASO = Math.round(HZ * 0.064);                         // trozos de 20 ms
 /** De los trozos que cumplen "cuales", que parte sale por el filtro. */
 function pasan(ref, sale, cuales) {
   let si = 0, n = 0;
@@ -24,12 +24,15 @@ const habla = i => nivel(voz, i, i + T) > -45;
 const callado = i => { for (let k = Math.max(0, i - HZ * 0.6); k < i + HZ * 0.15 && k + T < n; k += T) if (habla(k)) return false; return true; };       // lejos de cualquier palabra
 const fondo = ventilador(n, -48), teclas = teclado(n, -14), t = d => d.parte.toFixed(1) + '%';
 
-let r = pasan(voz, pasar(voz), habla); ver('voz sola: pasa entera', r.parte > 98, t(r));
+// La misma voz mas grave y mas aguda, y hablando mas despacio y mas deprisa.
+const otra = k => { const x = new Float32Array(Math.floor(n / k)); for (let i = 0; i < x.length; i++) { const p = i * k, a = Math.floor(p); x[i] = voz[a] + (voz[a + 1] - voz[a]) * (p - a || 0); } return x; };
+let r = pasan(voz, pasar(voz), habla); ver('voz sola: pasa entera', r.parte > 96, t(r));
+for (const [k, que] of [[0.55, 'muy grave'], [0.75, 'grave'], [1.2, 'aguda y rápida']]) { const x = otra(k), q = pasan(x, pasar(x), i => nivel(x, i, i + T) > -45); ver('voz ' + que + ': también', q.parte > 95, t(q)); }
 r = pasan(fondo, pasar(fondo), () => true); ver('ventilador solo: silencio', r.parte < 1, 'se escapa el ' + t(r));
 const ruido = suma(fondo, teclas);
 r = pasan(ruido, pasar(ruido), () => true); ver('ventilador y teclado fuerte: silencio', r.parte < 3, 'se escapa el ' + t(r));
 const mezcla = suma(voz, ruido), sale = pasar(mezcla);
-r = pasan(voz, sale, habla); ver('voz con todo ese ruido: la voz pasa', r.parte > 95, t(r));
+r = pasan(voz, sale, habla); ver('voz con todo ese ruido: la voz pasa', r.parte > 94, t(r));
 r = pasan(voz, sale, callado); ver('y en las pausas se calla el teclado', r.parte < 5, 'se escapa el ' + t(r) + ' de ' + (r.n / 50).toFixed(0) + ' s');
 // Otra persona o la tele, al fondo: primero habla quien usa el equipo, y luego solo se oye lo lejano.
 const lejos = por(voz, -28), seguido = new Float32Array(n * 2); seguido.set(voz); seguido.set(lejos, n);

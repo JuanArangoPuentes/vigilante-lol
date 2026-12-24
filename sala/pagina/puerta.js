@@ -2,7 +2,7 @@
 //  - La voz tiene tono (las cuerdas vocales vibran entre 70 y 400 veces por segundo) y se sostiene. Un teclado o un
 //    raton suenan y caen en milesimas; un ventilador no tiene tono.
 //  - Quien usa el equipo esta cerca del microfono: lo que suena mucho mas bajo que su voz es otra persona o la tele.
-// Mientras no hay voz sale silencio de verdad, y entonces no se envia nada. El sonido va 50 ms por detras de la
+// Mientras no hay voz sale silencio de verdad, y entonces no se envia nada. El sonido va 64 ms por detras de la
 // decision, para no comerse el principio de las palabras. El volumen se iguala segun la voz, no segun el ruido.
 
 const HZ = 8000, VENTANA = 256, SALTO = 128, LARGO = Math.round(HZ / 70), CORTO = Math.round(HZ / 400);
@@ -13,7 +13,7 @@ const db = x => 10 * Math.log10(x + 1e-12);
 class Puerta extends AudioWorkletProcessor {
   constructor(o) {
     super();
-    this.cola = new Float32Array(Math.round(sampleRate * 0.05)); this.i = 0;
+    this.cola = new Float32Array(Math.round(sampleRate * 0.064)); this.i = 0;
     this.paso = Math.round(sampleRate / HZ); this.suma = 0; this.cuenta = 0;
     this.x = new Float32Array(VENTANA + LARGO); this.nuevas = 0;         // lo ultimo, a 8000 muestras por segundo
     this.g = 0; this.sube = 1 - Math.exp(-1 / (sampleRate * 0.004)); this.baja = 1 - Math.exp(-1 / (sampleRate * 0.06));

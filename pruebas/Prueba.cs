@@ -334,9 +334,12 @@ namespace VigilanteLoL
             }
             else if (modo == "sala-viva")                               // para sala/pruebas/entero.mjs: hasta que se cierre la entrada
             {
+                // Con permisos altos el programa no acepta otro servidor por el entorno: aqui se le pone a mano.
+                typeof(Sala).GetField("servidor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, a[3]);
+                Directory.CreateDirectory(Datos.Carpeta);
                 Datos.Poner("sala usuario", a[1]); Datos.Poner("sala clave", a[2]);
                 Sala.Servir();
-                Console.WriteLine(Sala.Direccion); Console.WriteLine(Sala.Codigo); Console.WriteLine(Sala.LIGERO);
+                Console.WriteLine(Sala.Direccion); Console.WriteLine(Sala.Codigo); Console.WriteLine(Sala.LIGERO); Console.WriteLine(Datos.Carpeta);
                 Console.In.ReadToEnd();
             }
             else if (modo == "cuentas") return Cuentas(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
