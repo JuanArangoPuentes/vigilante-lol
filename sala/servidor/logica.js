@@ -26,7 +26,7 @@ export async function codigo(secreto) {
 }
 
 const limpio = n => String(n ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202e<>]/g, '').trim().slice(0, 24) || 'Alguien';
-const estado = e => ({ micro: !!e?.micro, sonido: !!e?.sonido, pantalla: !!e?.pantalla, juego: !!e?.juego });
+const estado = e => ({ micro: !!e?.micro, sonido: !!e?.sonido, pantalla: !!e?.pantalla, juego: !!e?.juego, musica: !!e?.musica });
 const ficha = c => ({ id: c.datos.id, codigo: c.datos.codigo, nombre: c.datos.nombre, estado: c.datos.estado });
 const dentro = todas => todas.filter(c => c.datos?.id);
 

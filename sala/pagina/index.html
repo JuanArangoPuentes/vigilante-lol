@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self' blob: wss://*.workers.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob: https:; connect-src 'self' blob: wss://*.workers.dev https://*.workers.dev https://api.audius.co https://open.spotify.com/oembed; base-uri 'none'; form-action 'none'">
 <title>Sala de Panas crew</title>
 <link rel="icon" href="logo.jpg">
 <link rel="stylesheet" href="estilo.css">
@@ -27,6 +27,18 @@
       <video id="pantalla" playsinline></video>
       <div class="barra"><span id="de"></span><label>Sonido<input id="suena" type="range" min="0" max="100" value="100"></label><button id="grande" type="button">Pantalla completa</button></div>
     </div>
+    <div id="pestanas" role="tablist"><button id="ver-chat" type="button" role="tab" aria-selected="true">Chat</button><button id="ver-musica" type="button" role="tab" aria-selected="false">Música</button></div>
+    <div id="sonando" hidden><span id="cancion"></span><span id="tiempo" class="nota"></span><button id="pausa" type="button">Pausar</button><button id="otra" type="button" class="suave">Siguiente</button></div>
+    <div id="musica" hidden>
+      <form id="buscar"><input id="que" maxlength="300" placeholder="Nombre de una canción, o un enlace de YouTube o de Spotify" aria-label="Canción o enlace"><button>Buscar</button></form>
+      <div class="linea"><button id="mias" type="button" class="suave">Añadir canciones del equipo</button><button id="compartir-sonido" type="button" class="suave">Compartir el sonido de un programa</button><label>Volumen<input id="volumen-musica" type="range" min="0" max="100" step="2"></label></div>
+      <div id="suenan" class="linea" hidden></div>
+      <div id="destino" class="linea"><label class="linea"><input type="radio" name="para" value="sala">Para todos en la sala</label><label class="linea"><input type="radio" name="para" value="mi">Solo para esta persona</label></div>
+      <p id="pista" role="status"></p>
+      <div id="halladas"></div>
+      <section><h3>Suena</h3><p id="sin-cola" class="nota">Todavía nada. Las canciones que se pongan aquí las oyen todos a la vez.</p><ol id="cola"></ol></section>
+      <section><h3>Listas</h3><div id="listas"></div><button id="nueva-lista" type="button">Nueva lista</button></section>
+    </div>
     <ol id="mensajes" aria-label="Chat"></ol>
     <form id="escribir">
       <button id="adjuntar" type="button">Adjuntar</button>
@@ -37,6 +49,7 @@
   </section>
 </div>
 <input id="archivos" type="file" multiple hidden>
+<input id="canciones" type="file" accept="audio/*" multiple hidden>
 <dialog id="foto"><img alt=""><div class="barra"><span></span><button id="guardar-foto" type="button">Guardar</button><button id="cerrar-foto" type="button" class="suave">Cerrar</button></div></dialog>
 <dialog id="config" aria-labelledby="titulo-config">
   <h2 id="titulo-config">Configuración</h2>

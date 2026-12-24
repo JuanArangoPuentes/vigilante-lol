@@ -711,11 +711,13 @@ namespace VigilanteLoL
             t.Controls.Add(Fila(claveSala, inventa, copia));
             t.Controls.Add(Largo("Entran juntas todas las personas que tengan la misma clave. Solo hay que ponerla la primera vez.", Tema.F(9.5f), 12));
 
-            Button entra = Tema.Boton1("Entrar a la sala", true);
+            Button entra = Tema.Boton1("Entrar a la sala", true), musica = Tema.Boton1("Solo música", false);
             diceSala = Tema.Rotulo("", Tema.F(10), Tema.Aviso); diceSala.Margin = new Padding(Tema.P(4), Tema.P(8), 0, 0);
-            t.Controls.Add(Fila(entra, diceSala));
+            t.Controls.Add(Fila(entra, musica, diceSala));
             t.Controls.Add(Largo("Al entrar ya se puede hablar. Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. La supresión de ruido, los volúmenes y la tecla para hablar están en Configuración, dentro de la sala.", Tema.F(9.5f), 0));
 
+            t.Controls.Add(Largo("«Solo música» abre el buscador y las listas de canciones sin entrar en la sala ni usar el micrófono.", Tema.F(9.5f), 0));
+            musica.Click += delegate { AbrirSala(true); };
             inventa.Click += delegate { claveSala.Text = Sala.Inventar(); diceSala.Text = "Hay que enviársela a los demás."; };
             copia.Click += delegate { Copiar(claveSala.Text.Trim()); };
             copiaCodigo.Click += delegate { Copiar(Sala.Codigo); };
@@ -725,10 +727,11 @@ namespace VigilanteLoL
                 if (n == "") { diceSala.Text = "Falta el nombre de usuario."; usuario.Focus(); return; }
                 if (c.Length < 6) { diceSala.Text = "La clave tiene que tener al menos 6 caracteres."; claveSala.Focus(); return; }
                 Datos.Poner("sala usuario", n); Datos.Poner("sala clave", c);
-                try { diceSala.Text = Sala.Abrir() ?? ""; } catch (Exception e) { diceSala.Text = "No se pudo abrir la sala: " + e.Message; }
+                AbrirSala(false);
             };
             return t;
         }
+        void AbrirSala(bool soloMusica) { try { diceSala.Text = Sala.Abrir(soloMusica) ?? ""; } catch (Exception e) { diceSala.Text = "No se pudo abrir: " + e.Message; } }
         void LlenarSala() { usuario.Text = Sala.Usuario; claveSala.Text = Sala.Clave; codigoSala.Text = "Código " + Sala.Codigo; diceSala.Text = ""; }
         void Copiar(string que)
         {

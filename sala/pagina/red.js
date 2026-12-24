@@ -19,18 +19,17 @@ export async function sala(clave) {
   return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
 }
 
-/** Voz: aguanta paquetes perdidos, no envia nada en los silencios y no gasta mas de lo necesario. */
-function voz(sdp) {
-  const m = sdp.split(/(?=^m=)/m), i = m.findIndex(s => s.startsWith('m=audio'));
-  if (i >= 0) m[i] = m[i].replace(/^(a=fmtp:\d+ .*useinbandfec=1[^\r\n]*)/m, '$1;usedtx=1;maxaveragebitrate=40000;stereo=0');
-  return m.join('');
+/** La voz aguanta paquetes perdidos y no envia nada en los silencios; el sonido de un juego o de una cancion va en estereo y con mas calidad. */
+function afina(sdp) {
+  let n = 0;
+  return sdp.split(/(?=^m=)/m).map(s => !s.startsWith('m=audio') ? s : s.replace(/^(a=fmtp:\d+ .*useinbandfec=1[^\r\n]*)/m, n++ ? '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000' : '$1;usedtx=1;maxaveragebitrate=40000;stereo=0')).join('');
 }
 
 export class Red extends EventTarget {
   /** @param pista la voz ya limpia  @param estado lo que los demas ven de esta persona */
   constructor(direccion, yo, pista, estado) {
     super();
-    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', gente: new Map(), id: '', ice: [], pantalla: null, vivo: true, unida: false });
+    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', programa: null, gente: new Map(), id: '', ice: [], pantalla: null, vivo: true, unida: false });
   }
   #avisa(que, dato) { this.dispatchEvent(Object.assign(new Event(que), { dato })); }
 
@@ -107,12 +106,13 @@ export class Red extends EventTarget {
     pc.ontrack = e => {
       const via = pc.getTransceivers().indexOf(e.transceiver), s = new MediaStream([e.track]);
       if (via === 0) { p.oye = e.receiver; this.#avisa('voz', Object.assign(p, { flujo: s })); }
-      else { p.video ??= new MediaStream(); p.video.addTrack(e.track); }
+      else if (via === 1) p.video = s;
+      else this.#avisa('sonido', Object.assign(p, { otro: s }));
     };
     pc.ondatachannel = e => { if (e.channel.label === 'charla') this.#charlar(p, e.channel); else this.#avisa('archivo', { p, canal: e.channel }); };
     pc.onconnectionstatechange = () => {
       clearTimeout(p.plazo);
-      if (pc.connectionState === 'connected') p.fallos = 0;
+      if (pc.connectionState === 'connected') { p.fallos = 0; if (this.programa) this.#pantallaA(p); }
       if (pc.connectionState === 'failed') this.#repara(p);
       else if (pc.connectionState === 'disconnected') p.plazo = setTimeout(() => this.#repara(p), 3000);      // a veces vuelve sola
       else if (pc.connectionState === 'closed' && p.adios) return;
@@ -122,7 +122,7 @@ export class Red extends EventTarget {
   }
   #cuelga(p) {
     clearTimeout(p.plazo); p.pc?.close();
-    p.pc = p.oye = p.flujo = p.video = p.charla = null; p.viendo = p.ve = p.llamo = false;
+    p.pc = p.oye = p.flujo = p.video = p.otro = p.charla = null; p.viendo = p.ve = p.llamo = false;
   }
   #charlar(p, c) {
     p.charla = c;
@@ -153,7 +153,7 @@ export class Red extends EventTarget {
       if (d.s.type === 'offer') {
         if (!d.nueva && !viva) return this.#a(p, { otra: 1 });                      // quiere arreglar una llamada que aqui ya no existe
         const nueva = d.nueva, pc = nueva ? this.#abre(p) : p.pc;
-        await pc.setRemoteDescription({ type: 'offer', sdp: voz(d.s.sdp) });
+        await pc.setRemoteDescription({ type: 'offer', sdp: afina(d.s.sdp) });
         const v = pc.getTransceivers();
         if (nueva) {
           for (const t of v) t.direction = 'sendrecv';
@@ -162,7 +162,7 @@ export class Red extends EventTarget {
         }
         await pc.setLocalDescription();
         this.#a(p, { s: pc.localDescription });
-      } else if (p.pc?.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: voz(d.s.sdp) });
+      } else if (p.pc?.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: afina(d.s.sdp) });
     } else if (d.c && viva) { try { await p.pc?.addIceCandidate(d.c); } catch { /* de una llamada anterior */ } }
     else if (d.repara) await (viva ? this.#repara(p) : this.#llamar(p));
     else if (d.otra) await this.#llamar(p);
@@ -192,12 +192,17 @@ export class Red extends EventTarget {
     const f = p.ve ? this.pantalla : null;
     try {
       await v[1].sender.replaceTrack(f?.getVideoTracks()[0] ?? null);
-      await v[2].sender.replaceTrack(f?.getAudioTracks()[0] ?? null);
+      await v[2].sender.replaceTrack((this.programa ?? f)?.getAudioTracks()[0] ?? null);
     } catch { return; }                                         // se ha colgado mientras tanto
     if (f) {
       const q = v[1].sender.getParameters();
       if (q.encodings?.length) { const { maxBitrate, maxFramerate } = CALIDAD[this.calidadPantalla]; Object.assign(q.encodings[0], { maxBitrate, maxFramerate }); q.degradationPreference = 'maintain-framerate'; await v[1].sender.setParameters(q).catch(() => {}); }
     }
+  }
+  /** El sonido de un programa (Spotify, YouTube...): a diferencia de la pantalla, va a todos sin que lo pidan. */
+  async sonar(flujo) {
+    this.programa = flujo; this.decir({ musica: !!flujo });
+    await Promise.all([...this.gente.values()].map(p => this.#pantallaA(p)));
   }
   mirar(p, si) { p.viendo = si; this.#a(p, { ver: si }); this.#avisa('cambio'); }
 

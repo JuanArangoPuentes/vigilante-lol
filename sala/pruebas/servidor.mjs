@@ -4,6 +4,9 @@ import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { mensaje, salida, esSala, lee, codigo, TOPE } from '../servidor/logica.js';
+import { buscar } from '../servidor/buscador.js';
+import { DatabaseSync } from 'node:sqlite';
+export const memoria = () => { const d = new DatabaseSync(':memory:'); return { exec: (o, ...v) => { const s = d.prepare(o), r = /^SELECT/.test(o) ? s.all(...v) : (s.run(...v), []); return { toArray: () => r }; } }; };
 const TIPO = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg' };
 
 /** Un WebSocket minimo: solo texto, que es lo unico que se usa. */
@@ -30,13 +33,20 @@ function acepta(q, h, alMensaje, alCerrar) {
     }
   });
   h.on('close', adios); h.on('error', adios);
-  return { envia, adios };
+  const bytes = d => { if (!h.destroyed) h.write(Buffer.concat([Buffer.from([0x82, 126, d.length >> 8, d.length & 255]), d])); };
+  return { envia, bytes, adios };
 }
 
 export function arrancar(puerto) {
   const salas = new Map(), abiertos = new Set(), programas = new Map(), usuarios = new Map();
   let cortado = false;
+  const sql = memoria(), youtube = { clave: 'de mentira', pide: async u => Response.json({ items: [1, 2, 3].map(n => ({ id: { videoId: 'video' + n + 'abcde' }, snippet: { title: decodeURIComponent(/&q=([^&]*)/.exec(u)[1]) + ' &amp; n&#250;mero ' + n, channelTitle: 'Cantante - Topic' } })) }) };
   const s = createServer(async (q, r) => {
+    if (q.method === 'POST' && q.url === '/buscar') {
+      let t = ''; for await (const x of q) t += x;
+      const m = lee(t), quien = await codigo(m?.secreto);
+      r.writeHead(quien ? 200 : 403, { 'Content-Type': 'application/json' }); return r.end(quien ? JSON.stringify(await buscar(sql, quien, m.q, youtube.clave, Date.now(), youtube.pide)) : '');
+    }
     // /<usuario>/archivo: cada participante de mentira tiene su "programa".
     const m = q.url.split('?')[0].match(/^\/([a-z]+)\/([a-z]+\.(?:html|css|js|jpg))?$/);
     if (!m) { r.writeHead(404); return r.end(); }
@@ -49,9 +59,16 @@ export function arrancar(puerto) {
     if (p) {
       const u = usuarios.get(p[1]);
       if (!u) return h.destroy();
-      const c = acepta(q, h, t => { const m = lee(t); if (m?.t === 'ajustes') u.ajustes = JSON.stringify(m.ajustes); u.dicho.push(m); }, () => programas.delete(p[1]));
+      const c = acepta(q, h, t => { const m = lee(t); if (m?.t === 'ajustes') u.ajustes = JSON.stringify(m.ajustes); if (m?.t === 'listas') u.listas = m.listas; if (m?.t === 'titulo') c.envia(JSON.stringify({ t: 'titulo', url: m.url, titulo: 'Título de YouTube', autor: 'Canal' })); u.dicho.push(m);
+        if (m?.t === 'suenan') c.envia(JSON.stringify({ t: 'suenan', l: [{ pid: 41, nombre: 'Spotify' }, { pid: 42, nombre: 'Brave' }] }));
+        if (m?.t === 'capta') {                                  // un tono de 880, a trozos de 10 milesimas como los de Windows
+          clearInterval(u.tono); let n = 0; const t0 = performance.now();
+          if (m.pid) u.tono = setInterval(() => { while (n * 10 < performance.now() - t0) { const d = Buffer.alloc(1920); for (let k = 0; k < 480; k++) { const v = Math.round(9000 * Math.sin(2 * Math.PI * 880 * (n * 480 + k) / 48000)); d.writeInt16LE(v, k * 4); d.writeInt16LE(v, k * 4 + 2); } c.bytes(d); n++; } }, 10);
+        }
+      }, () => programas.delete(p[1]));
       programas.set(p[1], c);
-      return c.envia(JSON.stringify({ t: 'hola', usuario: u.usuario, codigo: u.codigo, secreto: u.secreto, clave: u.clave, servidor: `ws://127.0.0.1:${puerto}`, juego: false, ajustes: u.ajustes }));
+      c.envia(JSON.stringify({ t: 'hola', usuario: u.usuario, codigo: u.codigo, secreto: u.secreto, clave: u.clave, servidor: `ws://127.0.0.1:${puerto}`, juego: false, ajustes: u.ajustes }));
+      return c.envia(JSON.stringify({ t: 'listas', listas: u.listas ?? [] }));
     }
     const m = q.url.match(/^\/sala\/([^/]+)$/);
     if (cortado || !m || !esSala(m[1])) return h.destroy();
@@ -68,6 +85,7 @@ export function arrancar(puerto) {
     sala.add(yo); abiertos.add(c);
   });
   return new Promise(listo => s.listen(puerto, '127.0.0.1', () => listo({
+    youtube,
     /** Da de alta a alguien, como hace el programa la primera vez. */
     async usuario(ruta, nombre, clave, ajustes = '') { const secreto = createHash('md5').update(ruta).digest('hex'), u = { usuario: nombre, codigo: await codigo(secreto), secreto, clave, ajustes, dicho: [] }; usuarios.set(ruta, u); return u; },
     /** Lo que el programa le cuenta a su ventana: la tecla, o que ha empezado una partida. */

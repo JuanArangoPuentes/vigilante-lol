@@ -11,7 +11,7 @@ export async function hasta(que, ms = 15000) {
 const abiertos = new Set();
 export const cerrarTodos = () => Promise.all([...abiertos].map(p => p.cerrar()));
 export class Participante {
-  static async abrir(nombre, carpeta, sonido, url, extra = []) {
+  static async abrir(nombre, carpeta, sonido, url, extra = [], antes = null) {
     const p = new Participante(), d = join(carpeta, 'edge-' + nombre + '-' + process.pid);
     mkdirSync(d, { recursive: true });
     Object.assign(p, { nombre, carpeta: d, n: 0, espera: new Map() });
@@ -28,14 +28,24 @@ export class Participante {
     p.ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.id) { p.espera.get(m.id)?.(m); p.espera.delete(m.id); }
+      else if (m.method === 'Fetch.requestPaused') p.alPedir(m);
       else if (m.method === 'Runtime.exceptionThrown') p.fallos.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) p.fallos.push(m.params.args.map(a => a.value ?? a.description).join(' '));
       else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') p.fallos.push(m.params.entry.text);
     };
     for (const x of ['Runtime.enable', 'Log.enable', 'Page.enable']) await p.orden(x);
     await p.orden('Page.addScriptToEvaluateOnNewDocument', { source: 'window.close = () => {};' });         // que «Salir» no cierre la hoja de la prueba
+    await antes?.(p);
     if (url) await p.ir(url);
     return p;
+  }
+  /** Contesta en lugar de un servicio de fuera. f(url) devuelve { tipo, cuerpo (Buffer) }. */
+  async responde(patron, f) {
+    this.alPedir = async m => {
+      const r = f(m.params.request.url), b = r.cuerpo, t = /bytes=(\d+)-(\d*)/.exec(m.params.request.headers.Range ?? ''), a = t ? +t[1] : 0, z = t && t[2] ? Math.min(+t[2], b.length - 1) : b.length - 1;
+      await this.orden('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: t ? 206 : 200, responseHeaders: Object.entries({ 'Content-Type': r.tipo, 'Access-Control-Allow-Origin': '*', 'Accept-Ranges': 'bytes', 'Content-Length': String(z - a + 1), ...(t && { 'Content-Range': `bytes ${a}-${z}/${b.length}` }) }).map(([name, value]) => ({ name, value })), body: b.subarray(a, z + 1).toString('base64') });
+    };
+    await this.orden('Fetch.enable', { patterns: [{ urlPattern: patron }] });
   }
   orden(method, params = {}) { return new Promise(r => { const id = ++this.n; this.espera.set(id, r); this.ws.send(JSON.stringify({ id, method, params })); }); }
   /** Ejecuta algo en su pagina, como si lo hiciera la persona. */
@@ -45,7 +55,7 @@ export class Participante {
     return r.result?.result?.value;
   }
   async foto(f) { const r = await this.orden('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(f, Buffer.from(r.result.data, 'base64')); }
-  async ir(url) { await this.orden('Page.navigate', { url }); return hasta(() => this.di('!!globalThis.__sala?.red?.unida')); }
+  async ir(url) { await this.orden('Page.navigate', { url }); return hasta(() => this.di(`location.hash === '#musica' ? !!globalThis.__sala?.musica : !!globalThis.__sala?.red?.unida`)); }
   pulsa(id) { return this.di(`document.getElementById(${JSON.stringify(id)}).click()`); }
   /** Cierra solo lo que abrio esta prueba. */
   async cerrar() {

@@ -48,7 +48,7 @@ export class Charla extends EventTarget {
       if (x) { this.#guarda(); this.#avisa('mensaje', { m: x, viejo: !!m.viejo }); }
     } else if (m.t === 'tengo' && Array.isArray(m.ids)) { const s = new Set(m.ids); for (const x of this.lista.slice(-RECUERDA)) if (!s.has(x.id)) this.#manda(p, { t: 'm', m: x, viejo: 1 }); }
     else if (m.t === 'eco') this.#manda(p, { t: 'oce', x: m.x, n: p.recibido ?? 0, h: performance.now() });
-    else if (m.t === 'oce') { p.eco = 0; if (p.reloj) p.ritmo.tarda(performance.now() - m.x, p.salidoAlEco, m.x, +m.n || 0, +m.h || 0, this.jugando || p.estado.juego); }
+    else if (m.t === 'oce') { p.eco = 0; p.tarda = performance.now() - m.x; if (p.reloj) p.ritmo.tarda(performance.now() - m.x, p.salidoAlEco, m.x, +m.n || 0, +m.h || 0, this.jugando || p.estado.juego); }
   }
   #publica(m) {
     const x = this.#mete({ id: uuid(), de: this.yo.codigo, nombre: this.yo.nombre, hora: Date.now(), ...m });

@@ -1,5 +1,6 @@
 // La sala en Cloudflare: por cada sala, un objeto que presenta a la gente. La ventana la trae el propio programa.
 import { mensaje, salida, esSala, lee, codigo } from './logica.js';
+import { buscar } from './buscador.js';
 
 const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 
@@ -29,7 +30,12 @@ export class Sala {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   todas() { return this.ctx.getWebSockets().map(envuelve); }
-  async fetch() {
+  async fetch(peticion) {
+    if (peticion.method === 'POST') {                           // la sala «buscador», que comparten todas
+      const m = lee(await peticion.text()), quien = await codigo(m?.secreto);
+      if (!quien) return new Response('', { status: 403 });
+      return Response.json(await buscar(this.ctx.storage.sql, quien, m.q, this.env.YOUTUBE_CLAVE));
+    }
     const [cliente, servidor] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(servidor);
     return new Response(null, { status: 101, webSocket: cliente });
@@ -55,12 +61,17 @@ export class Sala {
 
 export default {
   async fetch(peticion, env) {
-    const m = new URL(peticion.url).pathname.match(/^\/sala\/([^/]+)$/);
+    // Solo desde la ventana que sirve el programa en el propio equipo: que ninguna web meta a nadie en una sala.
+    const ruta = new URL(peticion.url).pathname, origen = peticion.headers.get('Origin') ?? '', suyo = /^http:\/\/127\.0\.0\.1:\d+$/.test(origen);
+    if (ruta === '/buscar' && suyo && peticion.method === 'POST') {
+      const r = new Response((await env.SALA.get(env.SALA.idFromName('buscador')).fetch(peticion)).body, { headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': origen } });
+      return r;
+    }
+    const m = ruta.match(/^\/sala\/([^/]+)$/);
     if (!m) return new Response('Sala de voz de Panas crew game boost', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     if (!esSala(m[1])) return new Response('Sala no válida', { status: 400 });
     if (peticion.headers.get('Upgrade') !== 'websocket') return new Response('Se esperaba una conexión de sala', { status: 426 });
-    // Solo desde la ventana que sirve el programa en el propio equipo: que ninguna web meta a nadie en una sala.
-    if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(peticion.headers.get('Origin') ?? '')) return new Response('Origen no permitido', { status: 403 });
+    if (!suyo) return new Response('Origen no permitido', { status: 403 });
     return env.SALA.get(env.SALA.idFromName(m[1])).fetch(peticion);
   }
 };

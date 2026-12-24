@@ -4,18 +4,21 @@ import { Voz } from './voz.js';
 import { Red, sala, CALIDAD } from './red.js';
 import { Charla, pesa, avance } from './charla.js';
 import { reales, corto } from './aparatos.js';
+import { Musica } from './musica.js';
+import { Listas } from './listas.js';
+import { monta } from './pestana.js';
 
 const $ = id => document.getElementById(id);
 const crea = (e, clase, texto) => { const x = document.createElement(e); if (clase) x.className = clase; if (texto != null) x.textContent = texto; return x; };
 const avisa = (t, mal) => { $('aviso').textContent = t; $('aviso').className = mal ? 'mal' : ''; };
 
 // Lo de fabrica: se entra y se habla. Lo demas lo cambia cada uno en Configuracion.
-const aj = { modo: 'voz', vk: 0, tecla: '', ruido: 'alta', miVoz: 100, otros: 100, micro: '', sonido: '', calidad: 'fluida', volumenes: {} };
+const aj = { modo: 'voz', vk: 0, tecla: '', ruido: 'alta', miVoz: 100, otros: 100, micro: '', sonido: '', calidad: 'fluida', musica: 50, volumenes: {} };
 let guardando;
 const guarda = () => { clearTimeout(guardando); guardando = setTimeout(() => programa.decir({ t: 'ajustes', ajustes: aj }), 400); };
 
-const programa = new Programa(), caras = new Map(), estado = { micro: true, sonido: true, pantalla: false, juego: false };
-let yo, voz, red, charla, reloj, ultima = 0, mirando = null;
+const programa = new Programa(), caras = new Map(), estado = { micro: true, sonido: true, pantalla: false, juego: false, musica: false };
+let yo, voz, red, charla, musica, listas, pestana, reloj, ultima = 0, mirando = null;
 
 // ---------------------------------------------------------------- entrar y salir
 const porque = e => e?.name === 'NotAllowedError' ? 'No hay permiso para usar el micrófono: se puede escuchar, pero no hablar. Se permite en el candado de la barra de esta ventana.'
@@ -27,14 +30,16 @@ async function entrar() {
   voz = new Voz({ fijos: { micro: aj.micro, sonido: aj.sonido }, limpieza: aj.ruido, volumen: aj.miVoz / 100, conTecla: aj.modo === 'tecla' });
   try { await voz.abrir(); } catch (e) { voz.fallo = e; }
   if (voz.fallo) avisa(porque(voz.fallo), true);
-  Object.assign(estado, { micro: true, sonido: true, pantalla: false });
+  Object.assign(estado, { micro: true, sonido: true, pantalla: false, musica: false });
   const cual = await sala(yo.clave), quien = { nombre: yo.usuario, codigo: yo.codigo, secreto: yo.secreto };
   red = new Red(`${yo.servidor}/sala/${cual}`, quien, voz.pista, estado);
   red.calidadPantalla = aj.calidad;
   charla = new Charla(red, quien, cual); charla.jugando = estado.juego;
+  conMusica(red, quien);
+  red.addEventListener('sonido', e => { const c = cara(e.dato); c.otro.srcObject = e.dato.otro; alSonido(c.otro); otros(); });
   red.addEventListener('cambio', pinta);
   red.addEventListener('voz', e => suena(e.dato));
-  red.addEventListener('seva', e => { const c = caras.get(e.dato); c?.caja.remove(); c?.audio.pause(); caras.delete(e.dato); if (mirando === e.dato) cierraVisor(); pita(330); });
+  red.addEventListener('seva', e => { const c = caras.get(e.dato); c?.caja.remove(); c?.audio.pause(); c?.otro.pause(); caras.delete(e.dato); if (mirando === e.dato) cierraVisor(); pita(330); });
   red.addEventListener('fuera', e => fuera({ llena: 'La sala está llena: caben 10 personas.', otra: 'La sala se ha abierto en otra ventana.', usuario: 'Falta crear un usuario en el programa, en «Sala de voz».' }[e.dato]));
   charla.addEventListener('mensaje', e => llega(e.dato.m, e.dato.viejo)); charla.addEventListener('avance', e => progresa(e.dato));
   voz.addEventListener('cambio', aparatos); voz.addEventListener('sonido', sonidos); voz.addEventListener('nivel', nivel);
@@ -46,8 +51,8 @@ async function entrar() {
 }
 function fuera(texto) {
   if (!red) return;
-  clearInterval(reloj); parar(); cierraVisor(); red.salir(); voz.cerrar(); programa.decir({ t: 'tecla', vk: 0 });
-  for (const c of caras.values()) c.audio.pause();
+  clearInterval(reloj); parar(); callaPrograma(); musica.cerrar(); cierraVisor(); red.salir(); voz.cerrar(); programa.decir({ t: 'tecla', vk: 0 });
+  for (const c of caras.values()) { c.audio.pause(); c.otro.pause(); }
   caras.clear(); $('gente').replaceChildren(); red = null;
   document.body.className = 'fuera'; avisa(''); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false;
 }
@@ -65,7 +70,7 @@ function pita(hz) {
 
 // ---------------------------------------------------------------- sonido
 const alSonido = a => { if (voz.sonido && a.setSinkId) a.setSinkId(voz.sonido.deviceId).catch(() => {}); };
-function sonidos() { for (const c of caras.values()) alSonido(c.audio); alSonido($('pantalla')); alSonido(voz.ctx); }      // si hay audífonos, por los altavoces del equipo no sale nada
+function sonidos() { for (const c of caras.values()) { alSonido(c.audio); alSonido(c.otro); } alSonido(musica.audio); alSonido(voz.ctx); }      // si hay audífonos, por los altavoces del equipo no sale nada
 function volumen(p) { const c = caras.get(p); if (c) c.audio.volume = (aj.volumenes[p.codigo] ?? 100) / 100 * aj.otros / 100; }
 function suena(p) {
   const c = cara(p); c.audio.srcObject = p.flujo; alSonido(c.audio); volumen(p);
@@ -81,6 +86,7 @@ $('micro').onclick = () => {
 $('sonido').onclick = () => {
   const si = !estado.sonido; red.decir({ sonido: si });
   for (const c of caras.values()) c.audio.muted = !si;
+  otros();
   if (!si && estado.micro) $('micro').click();                  // quien no oye tampoco habla
   boton('sonido', si, 'Dejar de oír', 'Volver a oír'); pinta();
 };
@@ -129,6 +135,7 @@ addEventListener('mousedown', e => { if (eligiendo && RATON[e.button]) { e.preve
 const escribiendo = () => document.hasFocus() && document.activeElement === $('texto') && (aj.vk === 32 || (aj.vk >= 48 && aj.vk <= 90) || aj.vk >= 186);
 programa.addEventListener('tecla', e => voz?.pulsar(e.dato.si && !escribiendo()));
 programa.addEventListener('juego', e => { estado.juego = e.dato.si; red?.decir({ juego: e.dato.si }); if (charla) charla.jugando = e.dato.si; });
+programa.addEventListener('otra', () => { if (!red) { musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = 'La música se ha abierto en otra ventana.'; } });
 programa.addEventListener('cerrado', () => { voz?.pulsar(false); if (red && aj.modo === 'tecla') avisa('El programa se ha cerrado y la tecla para hablar no funciona. En Configuración se puede hablar sin tecla.', true); });
 
 // ---------------------------------------------------------------- pantalla
@@ -148,24 +155,72 @@ $('compartir').onclick = async () => {
     await red.compartir(f); $('compartir').textContent = 'Dejar de compartir';
   } catch (e) { if (e.name !== 'NotAllowedError') avisa('No se pudo compartir: ' + e.message, true); }
 };
-function cierraVisor() { mirando = null; $('pantalla').srcObject = null; $('visor').hidden = true; }
+function cierraVisor() { mirando = null; $('pantalla').srcObject = null; $('visor').hidden = true; otros(); }
 function mirar(p) {
   const antes = mirando;
   if (antes) { red.mirar(antes, false); cierraVisor(); }
   if (antes !== p) { mirando = p; $('de').textContent = 'Pantalla de ' + p.nombre; $('visor').hidden = false; pide(p); }
   pinta();
 }
-function pide(p) { red.mirar(p, true); $('pantalla').srcObject = p.video; alSonido($('pantalla')); $('pantalla').play().catch(() => {}); }
+function pide(p) { red.mirar(p, true); $('pantalla').srcObject = p.video; $('pantalla').muted = true; $('pantalla').play().catch(() => {}); otros(); }
 $('grande').onclick = () => $('pantalla').requestFullscreen();
-$('suena').oninput = e => { $('pantalla').volume = e.target.value / 100; };
+$('suena').oninput = otros;
 // Con la ventana tapada o minimizada no se ve nada: se deja de pedir la imagen y nadie gasta en enviarla.
 document.addEventListener('visibilitychange', () => { if (mirando) { if (document.hidden) red.mirar(mirando, false); else pide(mirando); } if (!document.hidden && red) pinta(); });
+
+// ---------------------------------------------------------------- musica
+function conMusica(r, quien) {
+  musica = new Musica(r, r && charla, quien); musica.volumen = aj.musica / 100;
+  listas ??= new Listas(programa, yo.listas);
+  pestana = monta({ musica, listas, programa, yo, avisa, enSala: () => !!red });
+  $('volumen-musica').value = aj.musica;
+}
+$('volumen-musica').oninput = e => { aj.musica = +e.target.value; musica.volumen = aj.musica / 100; otros(); guarda(); };
+setInterval(() => pestana?.tiempo(), 1000);
+function verMusica(si) {
+  $('musica').hidden = !si; $('mensajes').hidden = $('escribir').hidden = si;
+  $('ver-chat').setAttribute('aria-selected', !si); $('ver-musica').setAttribute('aria-selected', si);
+  if (!si) $('mensajes').scrollTop = 1e9;
+}
+$('ver-chat').onclick = () => verMusica(false); $('ver-musica').onclick = () => verMusica(true);
+/** El otro sonido de cada persona: el del programa que comparte con todos, o el de su pantalla si se esta mirando. */
+function otros() {
+  for (const [p, c] of caras) {
+    const musica = p.estado.musica, si = estado.sonido && (musica || mirando === p);
+    c.otro.muted = !si; c.otro.volume = musica ? aj.musica / 100 : $('suena').value / 100;
+    if (si && c.otro.srcObject && c.otro.paused) c.otro.play().catch(() => {});
+  }
+}
+// El sonido de otro programa lo capta Panas crew game boost, que ve cuales estan sonando, y aqui se manda a todos.
+let grifo = null;
+function callaPrograma() {
+  $('suenan').hidden = true; $('compartir-sonido').textContent = 'Compartir el sonido de un programa';
+  if (!red?.programa) return;
+  programa.alSonar = null; programa.decir({ t: 'capta', pid: 0 }); red.sonar(null); grifo?.disconnect(); grifo = null; $('pista').textContent = '';
+}
+$('compartir-sonido').onclick = () => { if (red.programa) return callaPrograma(); if ($('suenan').hidden) programa.decir({ t: 'suenan', pid: 0 }); else $('suenan').hidden = true; };
+programa.addEventListener('suenan', e => {
+  const l = e.dato.l, d = $('suenan'); d.hidden = false;
+  d.replaceChildren(crea('span', '', l.length ? '¿Cuál?' : 'Ahora mismo no suena ningún programa. Pon la canción y vuelve a pulsar.'), ...l.map(p => { const b = crea('button', '', p.nombre); b.type = 'button'; b.onclick = () => captar(p); return b; }));
+});
+async function captar(p) {
+  $('suenan').hidden = true;
+  await voz.ctx.audioWorklet.addModule('grifo.js');
+  const sale = new MediaStreamAudioDestinationNode(voz.ctx, { channelCount: 2 });
+  grifo = new AudioWorkletNode(voz.ctx, 'grifo', { numberOfInputs: 0, outputChannelCount: [2] }); grifo.connect(sale);
+  sale.stream.getAudioTracks()[0].contentHint = 'music';
+  programa.alSonar = d => grifo?.port.postMessage(d, [d]);
+  programa.decir({ t: 'capta', pid: p.pid }); await red.sonar(sale.stream);
+  $('compartir-sonido').textContent = 'Dejar de compartir el sonido'; $('pista').textContent = `La sala está oyendo ${p.nombre}.`;
+}
+programa.addEventListener('nocapta', e => { callaPrograma(); avisa(e.dato.por, true); });
 
 // ---------------------------------------------------------------- la gente
 function cara(p) {
   let c = caras.get(p);
   if (c) return c;
-  c = { caja: crea('li'), nombre: crea('span', 'nombre'), nota: crea('span', 'nota'), ver: crea('button', 'ver'), volumen: crea('input'), audio: new Audio() };
+  c = { caja: crea('li'), nombre: crea('span', 'nombre'), nota: crea('span', 'nota'), ver: crea('button', 'ver'), volumen: crea('input'), audio: new Audio(), otro: new Audio() };
+  c.otro.muted = true;
   c.ver.type = 'button'; c.ver.onclick = () => mirar(p);
   Object.assign(c.volumen, { type: 'range', min: 0, max: 100, step: 5, value: aj.volumenes[p.codigo] ?? 100, title: 'Volumen de esta persona' });
   c.volumen.setAttribute('aria-label', 'Volumen de ' + p.nombre);
@@ -186,9 +241,10 @@ function pinta() {
   for (const p of red.gente.values()) {
     const c = cara(p), va = p.pc?.connectionState;
     c.nombre.textContent = p.nombre;
-    c.nota.textContent = nota(p.codigo, va !== 'connected' ? (va === 'failed' || va === 'disconnected' ? 'reconectando…' : 'conectando…') : !p.estado.sonido ? 'no oye' : !p.estado.micro ? 'silenciado' : p.lenta ?? (p.estado.juego && 'jugando'));
+    c.nota.textContent = nota(p.codigo, va !== 'connected' ? (va === 'failed' || va === 'disconnected' ? 'reconectando…' : 'conectando…') : !p.estado.sonido ? 'no oye' : !p.estado.micro ? 'silenciado' : p.lenta ?? (p.estado.musica ? 'pone música' : p.estado.juego && 'jugando'));
     c.nota.title = c.nota.textContent;
     c.caja.classList.toggle('mudo', !p.estado.micro);
+    if (c.musica !== p.estado.musica) { c.musica = p.estado.musica; otros(); }
     c.ver.hidden = !p.estado.pantalla; c.ver.textContent = mirando === p ? 'Dejar de ver' : 'Ver su pantalla';
     if (mirando === p && !p.estado.pantalla) cierraVisor();
     else if (mirando === p && !p.viendo && !document.hidden && va === 'connected') pide(p);           // la llamada se rehizo
@@ -283,7 +339,7 @@ function ampliar(m) {
 $('cerrar-foto').onclick = () => $('foto').close(); $('foto').onclick = e => { if (e.target === $('foto')) $('foto').close(); };
 
 const alto = () => { const t = $('texto'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
-$('escribir').onsubmit = e => { e.preventDefault(); charla.decir($('texto').value); $('texto').value = ''; alto(); $('texto').focus(); };
+$('escribir').onsubmit = e => { e.preventDefault(); const m = /^\/m(?:usica|úsica)?\s+(.+)$/i.exec($('texto').value.trim()); if (m) { verMusica(true); pestana.busqueda(m[1]); } else charla.decir($('texto').value); $('texto').value = ''; alto(); $('texto').focus(); };
 $('texto').oninput = alto;
 $('texto').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('escribir').requestSubmit(); } };
 $('adjuntar').onclick = () => $('archivos').click();
@@ -301,8 +357,10 @@ addEventListener('drop', e => { e.preventDefault(); encima = 0; document.body.cl
   try { yo = await programa.conectar(); } catch { $('dice').textContent = 'Esta ventana se abre desde Panas crew game boost, en el apartado «Sala de voz».'; return; }
   try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; } catch { /* los de fabrica */ }
   estado.juego = yo.juego;
+  await new Promise(r => { programa.addEventListener('listas', e => { yo.listas = e.dato.listas; r(); }, { once: true }); setTimeout(r, 1500); });
+  if (location.hash === '#musica') { document.body.className = 'solo'; conMusica(null, { nombre: yo.usuario, codigo: yo.codigo }); $('musica').hidden = false; document.title = 'Música de Panas crew'; return; }         // solo para escuchar, sin sala ni micrófono
   await entrar();
 })();
 
 // Para las pruebas automaticas: solo cuenta lo que hay.
-globalThis.__sala = { get red() { return red; }, get voz() { return voz; }, get charla() { return charla; }, caras, aj };
+globalThis.__sala = { get red() { return red; }, get voz() { return voz; }, get charla() { return charla; }, get musica() { return musica; }, get listas() { return listas; }, caras, aj };

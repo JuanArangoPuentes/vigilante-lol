@@ -33,7 +33,7 @@ for (const x of ['', '{', 'null', '[]', '7', '{"t":"a"}', '{"t":"hola","nombre":
 await espera(60); ana.di('ping'); await espera(60);
 ver('aguanta mensajes raros y sigue viva', ana.l.at(-1) === 'pong');
 ana2.di({ t: 'estado', estado: { micro: false, sonido: true, pantalla: true, juego: 1, veneno: 1 } }); await espera(60);
-ver('el estado llega a los demás, solo con lo que toca', JSON.stringify(ana.ultimo('estado').estado) === '{"micro":false,"sonido":true,"pantalla":true,"juego":true}');
+ver('el estado llega a los demás, solo con lo que toca', JSON.stringify(ana.ultimo('estado').estado) === '{"micro":false,"sonido":true,"pantalla":true,"juego":true,"musica":false}');
 const idBeto = beto.ultimo('dentro').id, n = ana.l.length, beto2 = await entra(A, 'Beto', 'beto');
 ver('el mismo usuario desde otra ventana se queda con el sitio', beto.ultimo('fuera')?.por === 'otra' && beto2.ultimo('dentro').gente.length === 2 && beto2.ultimo('dentro').id !== idBeto);
 ver('y a los demás no se les dice que se fue', !ana.l.slice(n).some(m => m.t === 'sale') && ana.ultimo('entra').codigo === await codigo(secreto('beto')));

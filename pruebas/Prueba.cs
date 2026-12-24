@@ -249,7 +249,7 @@ namespace VigilanteLoL
             };
             string r = pide("GET " + ficha + " HTTP/1.1\nHost: " + casa + "\n\n");
             ver("sirve la ventana", r.StartsWith("HTTP/1.1 200") && r.Contains("<title>Sala de Panas crew") && r.TrimEnd().EndsWith("</html>"));
-            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "puerta.js", "aparatos.js", "programa.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
+            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "listas.js", "pestana.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
             ver("sin la ficha no contesta", pide("GET /" + new string('0', 32) + "/ HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET / HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a una web que se haga pasar por este equipo", pide("GET " + ficha + " HTTP/1.1\nHost: malo.example\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a rutas raras", pide("GET " + ficha + "../ajustes.txt HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET " + ficha + "nada.js HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
@@ -268,6 +268,7 @@ namespace VigilanteLoL
                 Action<string> di = delegate(string t) { w.SendAsync(new ArraySegment<byte>(System.Text.Encoding.UTF8.GetBytes(t)), System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None).Wait(3000); };
                 string h = oye(3000);
                 ver("le dice a la ventana quien es, con las comillas bien puestas", h.Contains("\"usuario\":\"Ana \\\"la\\\" Ñata\"") && h.Contains("\"codigo\":\"4B9A-Y287\"") && h.Contains("\"clave\":\"pino-tigre-1234\""));
+                ver("y le da sus listas de canciones", oye(3000) == "{\"t\":\"listas\",\"listas\":[]}");
                 ver("con la sala abierta lo sabe", Sala.Abierta || !Sala.Hay);
                 di("{\"t\":\"ajustes\",\"ajustes\":{\"modo\":\"tecla\",\"vk\":124}}"); di("basura"); di("{\"t\":\"tecla\",\"vk\":99999}"); di("{\"t\":\"tecla\",\"vk\":124}");
                 for (int i = 0; i < 20 && Datos.Texto("sala ajustes", "") == ""; i++) Thread.Sleep(100);
@@ -279,6 +280,16 @@ namespace VigilanteLoL
                     ver("avisa al pulsar y al soltar la tecla elegida", baja == "{\"t\":\"tecla\",\"si\":true}" && sube == "{\"t\":\"tecla\",\"si\":false}");
                     keybd_event(125, 0, 0, UIntPtr.Zero); Thread.Sleep(60); keybd_event(125, 0, 2, UIntPtr.Zero);
                 }
+                string larga = "{\"t\":\"listas\",\"listas\":[{\"id\":\"1\",\"nombre\":\"Lista 1\",\"canciones\":[" + new string(' ', 90000) + "]}]}";
+                di(larga); string donde = Path.Combine(Datos.Carpeta, "listas.txt");
+                for (int i = 0; i < 20 && !File.Exists(donde); i++) Thread.Sleep(100);
+                Thread.Sleep(200); ver("guarda las listas de canciones, aunque sean largas", File.Exists(donde) && new FileInfo(donde).Length > 90000 && File.ReadAllText(donde).StartsWith("[{\"id\":\"1\""));
+                foreach (string x in new string[] { "file:///C:/Windows/notepad.exe", "https://malo.example/", "https://www.youtube.com.malo.example/", "https://www.youtube.com/\\\" & calc", "ms-settings:" }) di("{\"t\":\"abrir\",\"url\":\"" + x + "\"}");
+                di("{\"t\":\"suenan\",\"pid\":0}"); string sn = oye(6000); ver("dice que programas suenan (" + sn.Length + ")", sn.StartsWith("{\"t\":\"suenan\",\"l\":[") && sn.EndsWith("]}"));
+                di("{\"t\":\"capta\",\"pid\":999999999}"); string nc = oye(6000); ver("y si el que se elige ya no esta, lo dice", nc.StartsWith("{\"t\":\"nocapta\""));
+                ver("solo abre paginas de YouTube y de Spotify", !Sala.PoneMusica(@"C:\Windows\notepad.exe") && Suenan() == 0);
+                using (System.Diagnostics.Process yo = System.Diagnostics.Process.GetCurrentProcess()) ver("lo que pone musica no se cierra al jugar", ProtegeYo(yo.MainModule.FileName));
+                File.Delete(donde);
                 Reglas.EnPartida = true; string j = oye(2000); Reglas.EnPartida = false;
                 ver("de otras teclas no dice nada, y avisa de que empieza una partida", j == "{\"t\":\"juego\",\"si\":true}");
                 w.Abort();
@@ -286,6 +297,9 @@ namespace VigilanteLoL
             foreach (string k in new string[] { "sala secreto", "sala usuario", "sala clave", "sala ajustes" }) Datos.Poner(k, "");
             return mal;
         }
+        static HashSet<string> LosQueSuenan { get { return (HashSet<string>)typeof(Sala).GetField("suenan", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null); } }
+        static int Suenan() { return LosQueSuenan.Count; }
+        static bool ProtegeYo(string ruta) { LosQueSuenan.Add(ruta); bool r = Sala.PoneMusica(ruta.ToUpperInvariant()); LosQueSuenan.Clear(); return r && !Sala.PoneMusica(ruta); }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte tecla, byte codigo, uint como, UIntPtr extra);
 
         static int Main(string[] a)
@@ -303,6 +317,21 @@ namespace VigilanteLoL
             }
             else if (modo == "graficos") return Graficos2(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos")) + Graficos3(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
             else if (modo == "sala") return SalaLocal(false);
+            else if (modo == "sonido")                                  // quien suena, y como llega el sonido de uno
+            {
+                List<Proc> l = Sonido.Suenan(0);
+                Console.WriteLine("suenan: " + string.Join(", ", l.ConvertAll(delegate(Proc p) { return p.Nombre + " (" + p.Pid + ")"; }).ToArray()));
+                if (a.Length < 2) return 0;
+                int trozos = 0; long n = 0; double e = 0, x = 0, y = 0;
+                string mal = Sonido.Captar(int.Parse(a[1]), delegate(byte[] b)
+                {
+                    trozos++;
+                    for (int i = 0; i + 3 < b.Length; i += 4) { double v = BitConverter.ToInt16(b, i) / 32768.0, w = 2 * Math.PI * 1000 * n++ / 48000; e += v * v; x += v * Math.Cos(w); y += v * Math.Sin(w); }
+                });
+                if (mal != null) { Console.WriteLine(mal); return 1; }
+                Thread.Sleep(2500); Sonido.Callar(); Thread.Sleep(300);
+                Console.WriteLine("llegan " + trozos + " trozos, " + (n / 48000.0).ToString("0.00") + " s; volumen " + (10 * Math.Log10(e / Math.Max(1, n) + 1e-12)).ToString("0") + " dB, de ellos en 1000 Hz " + (20 * Math.Log10(2 * Math.Sqrt(x * x + y * y) / Math.Max(1, n) / Math.Sqrt(2) + 1e-9)).ToString("0") + " dB");
+            }
             else if (modo == "sala-viva")                               // para sala/pruebas/entero.mjs: hasta que se cierre la entrada
             {
                 Datos.Poner("sala usuario", a[1]); Datos.Poner("sala clave", a[2]);

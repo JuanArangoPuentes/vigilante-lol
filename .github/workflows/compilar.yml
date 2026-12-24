@@ -45,9 +45,38 @@ jobs:
           .\tmp\prueba.exe completa ${{ matrix.parte }}
           exit $LASTEXITCODE
 
-  # Solo con etiqueta y con las tres partes bien. Se publica el mismo .exe que se ha probado.
+  # La sala de voz: el servidor, el filtro, y varias ventanas de Edge hablando entre si con sonidos de mentira.
+  sala:
+    needs: compilar
+    name: Probar (sala de voz)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: programa
+      - name: Probar la sala
+        shell: powershell
+        run: |
+          $d = "$env:RUNNER_TEMP\s"; New-Item -ItemType Directory -Force $d | Out-Null
+          .\sala\pruebas\voces.ps1 -Carpeta $d
+          $mal = 0
+          foreach ($t in @('aparatos'), @('servidor-solo'), @('ritmo'), @('buscador'), @('puerta', "$d\limpia.wav"), @('tres', $d, 'voz'), @('tres', $d, 'cortes'), @('charla', $d), @('musica', $d), @('entero', $d, "$PWD\tmp\prueba.exe")) {
+            "== $($t[0]) $($t[2])"
+            $r = @($t | Select-Object -Skip 1)
+            node --no-warnings "sala\pruebas\$($t[0]).mjs" @r
+            if ($LASTEXITCODE) { $mal++ }
+          }
+          "partes con fallos: $mal"
+          exit $mal
+
+  # Solo con etiqueta y con todas las partes bien. Se publica el mismo .exe que se ha probado.
   publicar:
-    needs: probar
+    needs: [probar, sala]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     timeout-minutes: 10

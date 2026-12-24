@@ -250,6 +250,7 @@ namespace VigilanteLoL
                 if (empresaIntocable.IsMatch(Ficha(ruta)[0]) || empresaIntocable.IsMatch(p.Nombre) || TraeControlador(Path.GetDirectoryName(ruta))) return Trato.Intocable;
             }
             if (p.Nombre.Equals("msedge", StringComparison.OrdinalIgnoreCase) && Sala.Abierta) return Trato.Conservar;       // la sala de voz es una ventana suya
+            if (Sala.PoneMusica(ruta)) return Trato.Conservar;
             if (EnLlamada(ruta) || (p.Nombre.StartsWith("steam", StringComparison.OrdinalIgnoreCase) && JuegoDeSteam())) return Trato.Conservar;
             bool? d = g == null ? null : Datos.Decision(g.Clave);
             if (!d.HasValue) d = Datos.Decision(p.Nombre);

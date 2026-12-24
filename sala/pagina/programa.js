@@ -4,7 +4,8 @@ export class Programa extends EventTarget {
   conectar() {
     return new Promise((bien, mal) => {
       const w = this.w = new WebSocket(`ws://${location.host}${location.pathname}programa`);
-      w.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'hola') bien(m); else this.dispatchEvent(Object.assign(new Event(m.t), { dato: m })); };
+      w.binaryType = 'arraybuffer';
+      w.onmessage = e => { if (typeof e.data !== 'string') return this.alSonar?.(e.data); const m = JSON.parse(e.data); if (m.t === 'hola') bien(m); else this.dispatchEvent(Object.assign(new Event(m.t), { dato: m })); };
       w.onclose = () => { mal(new Error('sin programa')); this.dispatchEvent(new Event('cerrado')); };
     });
   }

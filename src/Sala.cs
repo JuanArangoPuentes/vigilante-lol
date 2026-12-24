@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -85,7 +86,7 @@ namespace VigilanteLoL
         }
 
         // ---------------------------------------------------------------- la ventana
-        const string TITULO = "Sala de Panas crew";                          // el mismo que pone la pagina
+        const string TITULO = "Sala de Panas crew", MUSICA = "Música de Panas crew";          // los mismos que pone la pagina
         public static readonly string Carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Datos.NOMBRE + @"\sala");
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr padre, IntPtr despues, string clase, string titulo);
@@ -94,11 +95,12 @@ namespace VigilanteLoL
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int tecla);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
         /// <summary>Su ventana, o cero. Tiene que ser de Edge y verse (minimizada cuenta): el titulo solo no basta.</summary>
-        static IntPtr Ventana()
+        static IntPtr Ventana(string titulo)
         {
-            for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Chrome_WidgetWin_1", TITULO)) != IntPtr.Zero; ) if (IsWindowVisible(h)) return h;
+            for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Chrome_WidgetWin_1", titulo)) != IntPtr.Zero; ) if (IsWindowVisible(h)) return h;
             return IntPtr.Zero;
         }
 
@@ -111,7 +113,7 @@ namespace VigilanteLoL
             {
                 if (!Hay) return false;
                 if (ventana != null) return true;
-                if (unchecked((uint)(Environment.TickCount - hora)) > 2000) { hora = Environment.TickCount; vista = Ventana() != IntPtr.Zero; }
+                if (unchecked((uint)(Environment.TickCount - hora)) > 2000) { hora = Environment.TickCount; vista = Ventana(TITULO) != IntPtr.Zero || Ventana(MUSICA) != IntPtr.Zero; }
                 return vista;
             }
         }
@@ -135,16 +137,18 @@ namespace VigilanteLoL
             + " --disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msEdgeShoppingAssistant,SpareRendererForSitePerProcess";
 
         /// <summary>Abre la sala, o trae la que ya hay. Devuelve por que no, o null.</summary>
-        public static string Abrir()
+        /// <param name="soloMusica">Sin entrar en la sala ni usar el microfono.</param>
+        public static string Abrir(bool soloMusica)
         {
-            IntPtr h = Ventana();
+            IntPtr h = Ventana(TITULO);                                  // en la sala tambien esta la musica
+            if (h == IntPtr.Zero && soloMusica) h = Ventana(MUSICA);
             if (h != IntPtr.Zero) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); return null; }
             string edge = Edge;
             if (edge == null) return "La sala necesita Microsoft Edge y no aparece en este equipo.";
             Servir();
             // Por un acceso directo y a traves del Explorador: asi Edge corre como el usuario, sin permisos de administrador.
             string lnk = Path.Combine(Datos.Carpeta, "sala.lnk");
-            Instalacion.Acceso(lnk, edge, "--app=\"" + Direccion + "\" --user-data-dir=\"" + Carpeta + "\" --window-size=1040,720" + LIGERO);
+            Instalacion.Acceso(lnk, edge, "--app=\"" + Direccion + (soloMusica ? "#musica" : "") + "\" --user-data-dir=\"" + Carpeta + "\" --window-size=1040,720" + LIGERO);
             Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + lnk + "\"").Dispose();
             hora = -99999;
             ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(8000); try { File.Delete(lnk); } catch (Exception) { } });
@@ -229,12 +233,16 @@ namespace VigilanteLoL
             return s.Append('"').ToString();
         }
 
-        static void Decir(NetworkStream s, string t)
+        static void Decir(NetworkStream s, string t) { Decir(s, Encoding.UTF8.GetBytes(t), 0x81); }
+        /// <param name="como">0x81 texto, 0x82 sonido.</param>
+        static void Decir(NetworkStream s, byte[] d, byte como)
         {
-            byte[] d = Encoding.UTF8.GetBytes(t), b = new byte[d.Length + 4];
+            byte[] b = new byte[d.Length + 10];
             int n = 2;
-            b[0] = 0x81;
-            if (d.Length < 126) b[1] = (byte)d.Length; else { b[1] = 126; b[2] = (byte)(d.Length >> 8); b[3] = (byte)d.Length; n = 4; }
+            b[0] = como;
+            if (d.Length < 126) b[1] = (byte)d.Length;
+            else if (d.Length < 65536) { b[1] = 126; b[2] = (byte)(d.Length >> 8); b[3] = (byte)d.Length; n = 4; }
+            else { b[1] = 127; for (int i = 0; i < 4; i++) b[6 + i] = (byte)(d.Length >> (24 - 8 * i)); n = 10; }
             Buffer.BlockCopy(d, 0, b, n, d.Length);
             try { lock (s) s.Write(b, 0, n + d.Length); } catch (Exception) { }          // se ha cerrado: se vera al leer
         }
@@ -256,16 +264,18 @@ namespace VigilanteLoL
             jugando = Reglas.EnPartida; tecla = 0;
             Decir(s, "{\"t\":\"hola\",\"usuario\":" + Comillas(Usuario) + ",\"codigo\":" + Comillas(Codigo) + ",\"secreto\":" + Comillas(Secreto) + ",\"clave\":" + Comillas(Clave) + ",\"servidor\":" + Comillas(servidor)
                 + ",\"juego\":" + (jugando ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto("sala ajustes", "")) + "}");
+            Decir(s, "{\"t\":\"listas\",\"listas\":" + Listas + "}");
             ventana = s; abierta.Set();
-            if (otra != null) try { otra.Close(); } catch (Exception) { }
+            if (otra != null) { Decir(otra, "{\"t\":\"otra\"}"); try { otra.Close(); } catch (Exception) { } }
             try
             {
                 byte[] p = new byte[8];
                 while (Leer(s, p, 2))
                 {
                     int n = p[1] & 127, que = p[0] & 15;
-                    if (n == 127 || (p[1] & 128) == 0) break;
+                    if ((p[1] & 128) == 0) break;
                     if (n == 126) { if (!Leer(s, p, 2)) break; n = p[0] << 8 | p[1]; }
+                    else if (n == 127) { if (!Leer(s, p, 8) || (p[0] | p[1] | p[2] | p[3] | p[4]) != 0) break; n = p[5] << 16 | p[6] << 8 | p[7]; if (n > MUCHO) break; }
                     byte[] k = new byte[4], d = new byte[n];
                     if (!Leer(s, k, 4) || !Leer(s, d, n) || que == 8) break;
                     for (int i = 0; i < n; i++) d[i] ^= k[i & 3];
@@ -273,15 +283,119 @@ namespace VigilanteLoL
                 }
             }
             catch (Exception) { }                                       // la ventana se ha cerrado
-            if (ventana == s) { ventana = null; tecla = 0; abierta.Reset(); hora = -99999; }
+            if (ventana == s) { ventana = null; tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
+        }
+
+        const int MUCHO = 1 << 20;                                       // 500 canciones por lista caben de sobra
+        static string RutaListas { get { return Path.Combine(Datos.Carpeta, "listas.txt"); } }
+        /// <summary>Las listas de canciones, tal como las manda la ventana.</summary>
+        static string Listas
+        {
+            get
+            {
+                try { string l = File.Exists(RutaListas) ? File.ReadAllText(RutaListas, Encoding.UTF8).Trim() : ""; return l.StartsWith("[") && l.EndsWith("]") ? l : "[]"; }
+                catch (IOException) { return "[]"; }
+            }
         }
 
         static void Oir(string t)
         {
-            Match m = Regex.Match(t, "^\\{\"t\":\"tecla\",\"vk\":(\\d{1,3})\\}$");
-            if (m.Success) { int vk = int.Parse(m.Groups[1].Value); tecla = vk > 0 && vk < 255 ? vk : 0; return; }
-            const string AJUSTES = "{\"t\":\"ajustes\",\"ajustes\":";
-            if (t.StartsWith(AJUSTES, StringComparison.Ordinal) && t.Length < 16000 && t.IndexOfAny(new char[] { '\r', '\n' }) < 0) Datos.Poner("sala ajustes", t.Substring(AJUSTES.Length, t.Length - AJUSTES.Length - 1));
+            const string AJUSTES = "{\"t\":\"ajustes\",\"ajustes\":", LISTAS = "{\"t\":\"listas\",\"listas\":";
+            Match m = Regex.Match(t, "^\\{\"t\":\"(tecla|capta|suenan)\",\"(?:vk|pid)\":(\\d{1,9})\\}$");
+            if (m.Success)
+            {
+                int n = int.Parse(m.Groups[2].Value);
+                NetworkStream s = ventana;
+                if (m.Groups[1].Value == "tecla") tecla = n > 0 && n < 255 ? n : 0;
+                else if (s != null) ThreadPool.QueueUserWorkItem(delegate { if (m.Groups[1].Value == "suenan") Decir(s, LosQueSuenan()); else Captar(s, n); });
+                return;
+            }
+            // Solo paginas de YouTube y de Spotify, y en el navegador de la persona: esta ventana no abre nada mas.
+            m = Regex.Match(t, @"^\{""t"":""(abrir|titulo)"",""url"":""(https://(?:www\.youtube\.com|open\.spotify\.com)/[\w./?=&%+-]{0,1500})""\}$");
+            if (m.Success)
+            {
+                string u = m.Groups[2].Value;
+                if (m.Groups[1].Value == "titulo") { NetworkStream s = ventana; ThreadPool.QueueUserWorkItem(delegate { if (s != null) Decir(s, Titulo(u)); }); return; }
+                Suena(Navegador);
+                Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + u + "\"").Dispose();
+                return;
+            }
+            if (t.IndexOfAny(new char[] { '\r', '\n' }) >= 0) return;
+            if (t.StartsWith(AJUSTES, StringComparison.Ordinal) && t.Length < 16000) Datos.Poner("sala ajustes", t.Substring(AJUSTES.Length, t.Length - AJUSTES.Length - 1));
+            else if (t.StartsWith(LISTAS + "[", StringComparison.Ordinal) && t.EndsWith("]}"))
+            {
+                string f = RutaListas;
+                File.WriteAllText(f + ".nuevo", t.Substring(LISTAS.Length, t.Length - LISTAS.Length - 1), Encoding.UTF8);
+                if (File.Exists(f)) File.Replace(f + ".nuevo", f, null); else File.Move(f + ".nuevo", f);
+            }
+        }
+
+        // ---------------------------------------------------------------- musica en otro programa
+        static readonly HashSet<string> suenan = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static void Suena(string ruta) { if (ruta != null) lock (suenan) suenan.Add(ruta); }
+        /// <summary>
+        /// Con el se esta oyendo musica: se abrio desde aqui, o se comparte su sonido con la sala. Al abrir el juego no se
+        /// cierra ni se frena, que la cortaria. Dura lo que dure abierta la ventana de la sala o de la musica.
+        /// </summary>
+        public static bool PoneMusica(string ruta) { if (ruta == null) return false; lock (suenan) return suenan.Contains(ruta); }
+
+        /// <summary>Los programas que estan sonando ahora, menos esta misma ventana.</summary>
+        static string LosQueSuenan()
+        {
+            uint yo;
+            GetWindowThreadProcessId(Ventana(TITULO), out yo);
+            StringBuilder s = new StringBuilder();
+            try
+            {
+                foreach (Proc p in Sonido.Suenan((int)yo))
+                {
+                    Programa g = Inventario.De(p.Ruta);
+                    string n = g != null ? g.Nombre : Reglas.Ficha(p.Ruta)[1];
+                    s.Append(s.Length > 0 ? "," : "").Append("{\"pid\":" + p.Pid + ",\"nombre\":" + Comillas(n.Length > 2 ? n : p.Nombre) + "}");
+                }
+            }
+            catch (Exception e) { Datos.Anotar("No se pudo saber qué programas suenan: " + e.Message); }
+            return "{\"t\":\"suenan\",\"l\":[" + s + "]}";
+        }
+
+        /// <summary>Le va pasando a la ventana el sonido de un programa. Con 0, deja de hacerlo.</summary>
+        static void Captar(NetworkStream s, int pid)
+        {
+            if (pid == 0) { Sonido.Callar(); return; }
+            Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid == pid; });
+            string mal = p == null || Reglas.EsDeRiot(p) ? "Ese programa ya no está abierto." : Sonido.Captar(pid, delegate(byte[] d) { if (ventana == s) Decir(s, d, 0x82); });
+            if (mal == null) Suena(p.Ruta); else Decir(s, "{\"t\":\"nocapta\",\"por\":" + Comillas(mal) + "}");
+        }
+
+        /// <summary>El navegador que la persona tiene elegido en Windows.</summary>
+        static string Navegador
+        {
+            get
+            {
+                string id = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "ProgId", null) as string;
+                string orden = id == null ? null : Registry.GetValue(@"HKEY_CLASSES_ROOT\" + id + @"\shell\open\command", "", null) as string;
+                Match m = Regex.Match(orden ?? "", "^\"([^\"]+\\.exe)\"|^(\\S+\\.exe)", RegexOptions.IgnoreCase);
+                return m.Success ? m.Groups[1].Value + m.Groups[2].Value : null;
+            }
+        }
+
+        /// <summary>El titulo de un video, segun el servicio publico de YouTube. La ventana no puede pedirlo ella.</summary>
+        static string Titulo(string url)
+        {
+            string titulo = "", autor = "";
+            try
+            {
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
+                HttpWebRequest r = (HttpWebRequest)WebRequest.Create("https://www.youtube.com/oembed?format=json&url=" + Uri.EscapeDataString(url));
+                r.Timeout = r.ReadWriteTimeout = 5000;
+                using (WebResponse x = r.GetResponse()) using (StreamReader l = new StreamReader(x.GetResponseStream(), Encoding.UTF8))
+                {
+                    string j = l.ReadToEnd();
+                    titulo = Regex.Match(j, "\"title\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.){0,300}\")").Groups[1].Value; autor = Regex.Match(j, "\"author_name\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.){0,120}\")").Groups[1].Value;
+                }
+            }
+            catch (Exception) { }                                       // sin titulo tambien se puede guardar
+            return "{\"t\":\"titulo\",\"url\":" + Comillas(url) + ",\"titulo\":" + (titulo == "" ? "\"\"" : titulo) + ",\"autor\":" + (autor == "" ? "\"\"" : autor) + "}";
         }
 
         /// <summary>
