@@ -1,11 +1,11 @@
 // Deja pasar la voz de quien usa el equipo y calla lo demas.
-//  - La voz tiene tono (las cuerdas vocales vibran entre 70 y 400 veces por segundo) y se sostiene. Un teclado o un
+//  - La voz tiene tono (las cuerdas vocales vibran entre 50 y 400 veces por segundo) y se sostiene. Un teclado o un
 //    raton suenan y caen en milesimas; un ventilador no tiene tono.
 //  - Quien usa el equipo esta cerca del microfono: lo que suena mucho mas bajo que su voz es otra persona o la tele.
 // Mientras no hay voz sale silencio de verdad, y entonces no se envia nada. El sonido va 64 ms por detras de la
 // decision, para no comerse el principio de las palabras. El volumen se iguala segun la voz, no segun el ruido.
 
-const HZ = 8000, VENTANA = 256, SALTO = 128, LARGO = Math.round(HZ / 70), CORTO = Math.round(HZ / 400);
+const HZ = 8000, VENTANA = 320, SALTO = 128, LARGO = Math.round(HZ / 50), CORTO = Math.round(HZ / 400);
 const LEJOS = 18, AGUANTA = 22, IDEAL = -22, INICIAL = -34;
 const SEGUIDAS = 4;                     // 64 ms de tono: medido con teclados, con 3 se cuela casi la mitad de los golpes y con 5 se pierden principios de palabra
 const db = x => 10 * Math.log10(x + 1e-12);
