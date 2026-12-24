@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Panas crew game boost")]
 [assembly: AssemblyProduct("Panas crew game boost")]
-[assembly: AssemblyVersion("2.6.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
+[assembly: AssemblyVersion("2.7.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
 // Las DLL de Windows solo se cargan de System32, nunca de la carpeta de Descargas.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
@@ -28,7 +28,7 @@ namespace VigilanteLoL
                 if (Pide(args, "--quitar") || Pide(args, "--instalar") || Instalacion.SoyLaInstalada)
                 {
                     if (Permisos.Subir(args)) return 0;
-                    if (!Pide(args, "--silencio")) MessageBox.Show("Necesito el permiso de administrador. Ábreme otra vez y pulsa «Sí».", Datos.NOMBRE);
+                    if (!Pide(args, "--silencio")) MessageBox.Show("Hace falta el permiso de administrador. Ábrelo otra vez y pulsa «Sí».", Datos.NOMBRE);
                     return 1;
                 }
             }

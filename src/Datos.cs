@@ -18,6 +18,8 @@ namespace VigilanteLoL
         static readonly Dictionary<string, string> ajustes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> cerrar = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> conservar = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Listas aparte para un juego concreto, cuando el usuario quiere una distinta para cada uno.
+        static readonly Dictionary<string, HashSet<string>> suyas = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         public static event Action<string> Anotado;
         /// <summary>Con true solo se anota lo que se haria; no se cierra ni se cambia nada.</summary>
         public static bool Simular;
@@ -47,6 +49,7 @@ namespace VigilanteLoL
                 string k = l.Substring(0, i), v = l.Substring(i + 1);
                 if (k == "cerrar") cerrar.Add(v);
                 else if (k == "conservar") conservar.Add(v);
+                else if (k.StartsWith("cerrar ", StringComparison.Ordinal) || k.StartsWith("conservar ", StringComparison.Ordinal)) Lista(k).Add(v);
                 else ajustes[k] = v;
             }
         }
@@ -57,6 +60,7 @@ namespace VigilanteLoL
             foreach (KeyValuePair<string, string> a in ajustes) l.Add(a.Key + "=" + a.Value);
             foreach (string c in cerrar) l.Add("cerrar=" + c);
             foreach (string c in conservar) l.Add("conservar=" + c);
+            foreach (KeyValuePair<string, HashSet<string>> s in suyas) foreach (string c in s.Value) l.Add(s.Key + "=" + c);
             string f = Path.Combine(Carpeta, "ajustes.txt");
             try
             {
@@ -66,11 +70,31 @@ namespace VigilanteLoL
             catch (Exception e) { Anotar("No se pudieron guardar los ajustes: " + e.Message); }
         }
 
-        /// <summary>Lo que el usuario decidio para un programa: true cerrar, false conservar, null nada.</summary>
+        /// <summary>El usuario quiere una lista de programas distinta para cada juego.</summary>
+        public static bool PorJuego { get { return Si("por juego", false); } }
+
+        /// <summary>La lista guardada con ese nombre ("cerrar lol", "conservar lol"...). Se crea si no estaba.</summary>
+        static HashSet<string> Lista(string clave)
+        {
+            HashSet<string> s;
+            if (!suyas.TryGetValue(clave, out s)) suyas[clave] = s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return s;
+        }
+
+        /// <summary>
+        /// Lo que el usuario decidio para un programa: true cerrar, false conservar, null nada. Con una lista por
+        /// juego, lo que diga la del juego elegido manda; si ahi no dice nada, vale lo decidido para todos.
+        /// </summary>
         public static bool? Decision(string nombre)
         {
+            string juego = PorJuego ? Juegos.Clave : null;
             lock (candado)
             {
+                if (juego != null)
+                {
+                    if (Lista("conservar " + juego).Contains(nombre)) return false;
+                    if (Lista("cerrar " + juego).Contains(nombre)) return true;
+                }
                 if (conservar.Contains(nombre)) return false;
                 if (cerrar.Contains(nombre)) return true;
                 return null;
@@ -79,8 +103,17 @@ namespace VigilanteLoL
         /// <param name="valor">true cerrar, false conservar, null lo que diga el programa.</param>
         public static void Decidir(string nombre, bool? valor)
         {
+            string juego = PorJuego ? Juegos.Clave : null;
             lock (candado)
             {
+                if (juego != null)
+                {
+                    Lista("cerrar " + juego).Remove(nombre); Lista("conservar " + juego).Remove(nombre);
+                    if (valor == true) Lista("cerrar " + juego).Add(nombre);
+                    if (valor == false) Lista("conservar " + juego).Add(nombre);
+                    Guardar();
+                    return;
+                }
                 cerrar.Remove(nombre); conservar.Remove(nombre);
                 if (valor == true) cerrar.Add(nombre);
                 if (valor == false) conservar.Add(nombre);

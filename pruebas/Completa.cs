@@ -15,7 +15,8 @@ namespace VigilanteLoL
 {
     /// <summary>
     /// Todo el recorrido con un LoL y un juego de mentira. Solo para una maquina desechable: cierra
-    /// programas, para servicios e instala y desinstala de verdad.
+    /// programas, para servicios e instala y desinstala de verdad. Va en tres partes que no dependen unas de otras
+    /// (lol, juegos, instalar), cada una en su maquina, para que corran a la vez.
     /// </summary>
     static class Completa
     {
@@ -87,33 +88,65 @@ namespace VigilanteLoL
             catch (Exception e) { Console.WriteLine(e); Ver("el primer uso no falla", false); }
         }
 
-        public static int Correr()
+        const string EQUILIBRADO = "381b4222-f694-41f0-9685-ff5bb260df2e", ALTO = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+        static Process discord, tray, ux, fondo, ventana, terca, rara, nube, ventilador, llamada, word, otra, gpu, educada, noquiere, barra, asistente, edge, reabierto;
+        static readonly List<Process> todos = new List<Process>();
+        static Process[] deWindows;
+        static Vigilante v;
+
+        /// <summary>Windows para estos servicios solo cuando llevan un rato sin usarse: se encienden justo antes de mirarlos.</summary>
+        static void Encender()
+        {
+            foreach (string s in new string[] { "BITS", "DoSvc" })
+                try { using (ServiceController c = new ServiceController(s)) { if (c.Status == ServiceControllerStatus.Stopped) c.Start(); c.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)); } }
+                catch (Exception e) { Console.WriteLine("servicio " + s + ": " + e.Message); }
+        }
+
+        /// <summary>Espera a que pase algo, sin quedarse mas de la cuenta.</summary>
+        static bool Hasta(int segundos, Func<bool> que)
+        {
+            for (int i = 0; i < segundos * 2; i++) { if (que()) return true; Thread.Sleep(500); }
+            return que();
+        }
+
+        public static int Correr(string parte)
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Solo en una maquina de pruebas desechable (CI=true)."); return 2; }
             dir = AppDomain.CurrentDomain.BaseDirectory;
             Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; if (s.Contains("EMPIEZA PARTIDA")) partidas++; if (s.Contains("Rainmeter no quiso cerrarse") || s.Contains("Slack pidió no cerrarse")) negadas++; };
-            Console.WriteLine("admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
+            Console.WriteLine("parte=" + parte + "  admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
+            if (parte == "lol") { Preparar(true); ConLol(); }
+            else if (parte == "juegos") { Preparar(false); OtrosJuegos(); }
+            else if (parte == "instalar") Resto();
+            else { Console.WriteLine("Falta la parte: lol, juegos o instalar."); return 2; }
+            if (v != null) v.Parar();
+            foreach (Process x in todos) if (!x.HasExited) x.Kill();
+            foreach (Process x in new Process[] { reabierto, edge }) if (x != null && !x.HasExited) x.Kill();
+            Console.WriteLine(fallos == 0 ? "TODO BIEN" : fallos + " FALLOS");
+            return fallos == 0 ? 0 : 1;
+        }
 
-            Process discord = Falso("Discord", "fondo"), tray = Falso("vgtray", "fondo"), ux = Falso("LeagueClientUx", "fondo");
-            Process fondo = Falso("utweb", "fondo"), ventana = Falso("vivaldi", "ventana"), terca = Falso("Rainmeter", "terca"), rara = Falso("cosarara", "fondo");
-            Process nube = Falso("OneDrive", "fondo"), ventilador = Falso("FanControl", "fondo"), llamada = Falso("Telegram", "fondo"), word = Falso("winword", "terca"), otra = Falso("otrorara", "ventana"), gpu = Falso("FireStorm", "fondo");
-            Process educada = Falso("Spotify", "bandeja"), noquiere = Falso("Slack", "noquiere");
+        /// <summary>Abre los programas de mentira y el vigilante, y hace el primer uso.</summary>
+        static void Preparar(bool conCliente)
+        {
+            discord = Falso("Discord", "fondo"); tray = Falso("vgtray", "fondo"); ux = conCliente ? Falso("LeagueClientUx", "fondo") : null;
+            fondo = Falso("utweb", "fondo"); ventana = Falso("vivaldi", "ventana"); terca = Falso("Rainmeter", "terca"); rara = Falso("cosarara", "fondo");
+            nube = Falso("OneDrive", "fondo"); ventilador = Falso("FanControl", "fondo"); llamada = Falso("Telegram", "fondo"); word = Falso("winword", "terca"); otra = Falso("otrorara", "ventana"); gpu = Falso("FireStorm", "fondo");
+            educada = Falso("Spotify", "bandeja"); noquiere = Falso("Slack", "noquiere");
             // Lo que Windows abre con cada juego: cerrarlo lo haria volver y sacaria de la partida.
-            Process barra = Falso("GameBar", "bandeja"), asistente = Falso("EdgeGameAssist", "fondo");
-            Process[] deWindows = { barra, asistente };
-            Process[] todos = { discord, tray, ux, fondo, ventana, terca, rara, nube, ventilador, llamada, word, otra, gpu, educada, noquiere, barra, asistente };
+            barra = Falso("GameBar", "bandeja"); asistente = Falso("EdgeGameAssist", "fondo");
+            deWindows = new Process[] { barra, asistente };
+            todos.AddRange(new Process[] { discord, tray, fondo, ventana, terca, rara, nube, ventilador, llamada, word, otra, gpu, educada, noquiere, barra, asistente });
+            if (ux != null) todos.Add(ux);
             // Asi apunta Windows que un programa esta usando el microfono.
             string micro = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged\" + Path.Combine(dir, "Telegram.exe").Replace('\\', '#');
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(micro)) k.SetValue("LastUsedTimeStop", 0L, RegistryValueKind.QWord);
             Thread.Sleep(1500);
             // Un proceso nace con la prioridad baja de quien lo abre: se parte de Normal para ver quien la cambia.
             foreach (Process x in todos) x.PriorityClass = ProcessPriorityClass.Normal;
-            const string EQUILIBRADO = "381b4222-f694-41f0-9685-ff5bb260df2e", ALTO = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
             Orden("powercfg.exe", "/setactive " + EQUILIBRADO);
-            foreach (string s in new string[] { "BITS", "DoSvc" })
-                try { using (ServiceController c = new ServiceController(s)) { if (c.Status == ServiceControllerStatus.Stopped) c.Start(); c.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)); } }
-                catch (Exception e) { Console.WriteLine("servicio " + s + ": " + e.Message); }
-            Vigilante v = new Vigilante();
+            Encender();
+            v = new Vigilante();
             v.Empezar();
 
             Console.WriteLine("ANTES DE ACEPTAR LA LISTA");
@@ -126,7 +159,10 @@ namespace VigilanteLoL
             h.SetApartmentState(ApartmentState.STA); h.IsBackground = true; h.Start();
             Ver("acepta la lista", h.Join(60000) && Datos.Si("aceptada " + Instalacion.Usuario, false));
             Ver("solo guarda lo que decidio la persona", Datos.Decision("otrorara") == true && Datos.Decision("OneDrive") == null && Datos.Decision("vivaldi") == null);
+        }
 
+        static void ConLol()
+        {
             Console.WriteLine("CLIENTE ABIERTO");
             Thread.Sleep(15000);
             Ver("sin Vanguard en marcha no cierra nada", v.Ahora.Fase == Fase.Cliente && !fondo.HasExited && !discord.HasExited && !ventana.HasExited);
@@ -150,11 +186,9 @@ namespace VigilanteLoL
 
             Console.WriteLine("EMPIEZA LA PARTIDA");
             // Windows para estos servicios solo cuando llevan un rato sin usarse: se encienden otra vez justo ahora.
-            foreach (string s in new string[] { "BITS", "DoSvc" })
-                try { using (ServiceController c = new ServiceController(s)) { if (c.Status == ServiceControllerStatus.Stopped) c.Start(); c.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(15)); } }
-                catch (Exception e) { Console.WriteLine("servicio " + s + ": " + e.Message); }
+            Encender();
             Process juego = Falso("League of Legends", "ventana");
-            Process edge = Falso("msedge", "ventana");              // el que abre Game Bar al empezar
+            edge = Falso("msedge", "ventana");              // el que abre Game Bar al empezar
             edge.PriorityClass = ProcessPriorityClass.Normal;
             deWindows = new Process[] { barra, asistente, edge };
             Thread.Sleep(15000); juego.Refresh();
@@ -185,7 +219,7 @@ namespace VigilanteLoL
             List<string> servicios = new List<string>();
             foreach (string[] c in Cambios.Lista(true)) if (c[0] == "servicio") servicios.Add(c[1]);
             Ver("pausa servicios de Windows: " + string.Join(", ", servicios.ToArray()), servicios.Count > 0);
-            Process reabierto = Falso("vivaldi", "ventana");
+            reabierto = Falso("vivaldi", "ventana");
             Thread.Sleep(65000); reabierto.Refresh();
             Ver("no cierra el navegador reabierto en plena partida, lo frena", !reabierto.HasExited && reabierto.PriorityClass == ProcessPriorityClass.BelowNormal);
 
@@ -202,7 +236,10 @@ namespace VigilanteLoL
             Ver("y devuelve el plan de energia", Plan() == EQUILIBRADO);
             foreach (Process x in deWindows) x.Refresh();
             Ver("y suelta Game Bar y su Edge, sin haberlos cerrado", Array.TrueForAll(deWindows, delegate(Process x) { return !x.HasExited && x.PriorityClass == ProcessPriorityClass.Normal; }));
+        }
 
+        static void OtrosJuegos()
+        {
             Console.WriteLine("OTRO JUEGO CON PRIORIDAD TOTAL");
             string carpeta = @"C:\JuegoDePrueba";
             Directory.CreateDirectory(carpeta);
@@ -220,7 +257,7 @@ namespace VigilanteLoL
             Thread.Sleep(45000); mio.Refresh(); lanzador.Refresh();
             Console.WriteLine("         FPS medidos: " + v.Ahora.Fps.ToString("0.0") + (File.Exists(Path.Combine(carpeta, "MiJuego.exe.guardado")) ? " (" + File.ReadAllText(Path.Combine(carpeta, "MiJuego.exe.guardado")) + ")" : ""));
             Ver("lo detecta y no le cambia la prioridad", v.Ahora.Fase == Fase.Partida && mio.PriorityClass == ProcessPriorityClass.Normal);
-            Ver("pasar del selector al juego no es otra partida", partidas == 2);
+            Ver("pasar del selector al juego no es otra partida", partidas == 1);
             Ver("no cierra su lanzador", !lanzador.HasExited);
             Ver("mide sus FPS sin tocarlo", v.Ahora.Fps > 45 && v.Ahora.Fps < 70);
             Juegos.Elegir(Juegos.LOL);
@@ -232,10 +269,48 @@ namespace VigilanteLoL
             Ver("al cerrar el juego no toma a su selector por otra partida", v.Ahora.Fase == Fase.Esperando);
             lanzador.Kill(); selector.Kill();
             Ver("guarda la partida para el panel", Historia.Partidas().Count >= 1 && Historia.Ultima().Length > 1);
+
+            Console.WriteLine("UNA PARTIDA SIN TOCAR NADA, PARA COMPARAR");
+            string[] serie = new string[90];
+            for (int i = 0; i < serie.Length; i++) serie[i] = "60";
+            for (int i = 3; i > 0; i--) File.AppendAllText(Path.Combine(Datos.Carpeta, "partidas.txt"), DateTime.Now.AddMinutes(-i).ToString("yyyy-MM-dd HH:mm") + "\t" + carpeta + "\t60.0\t50\t0\t\t" + string.Join(" ", serie) + "\tcon\r\n");
+            Datos.Poner("cerro", "");                               // como recien encendido el PC
+            Encender();
+            mio = Falso(carpeta, "MiJuego", "dibuja");
+            Thread.Sleep(50000);                                    // a los 30 segundos es cuando se tocaria todo
+            foreach (Process x in todos) x.Refresh();
+            Ver("reconoce que toca comparar", v.Control && v.Ahora.Fase == Fase.Partida);
+            Ver("no frena, ni cierra, ni para, ni cambia nada", Cambios.Lista(true).Count == 0 && !ventana.HasExited && ventana.PriorityClass == ProcessPriorityClass.Normal && rara.PriorityClass == ProcessPriorityClass.Normal && Plan() == EQUILIBRADO);
+            Ver("pero mide los FPS", v.Ahora.Fps > 45 && v.Ahora.Fps < 70);
+            mio.Kill();
+            Ver("termina", Hasta(20, delegate { return v.Ahora.Fase == Fase.Esperando; }));
+            Ver("y queda apuntada como jugada sin el programa", Historia.Partidas()[0].Length == 8 && Historia.Partidas()[0][7] == "sin" && !v.Control);
+
+            Console.WriteLine("VOLVER A ABRIR LO QUE SE CERRO");
+            Func<int> cuantos = delegate { return Process.GetProcessesByName("vivaldi").Length; };
+            foreach (Process x in new Process[] { discord, fondo, otra, educada, noquiere, terca, word }) if (!x.HasExited) x.Kill();        // para que solo quede uno que cerrar
+            Datos.Poner("reabrir", true); Datos.Poner("comparar", false); Vigilante.EsperaReabrir = 5;
+            Thread.Sleep(3000);
+            v.LimpiarYa();
+            Ver("el boton cierra el que tiene ventana", Hasta(90, delegate { return ventana.HasExited; }));
+            Thread.Sleep(12000);
+            Ver("y no lo vuelve a abrir antes de haber jugado", cuantos() == 0);
+            mio = Falso(carpeta, "MiJuego", "dibuja");
+            Ver("empieza el juego", Hasta(30, delegate { return v.Ahora.Fase == Fase.Partida; }) && cuantos() == 0);
+            mio.Kill();
+            Ver("al terminar de jugar lo vuelve a abrir", Hasta(45, delegate { return cuantos() > 0; }));
+            foreach (Process x in Process.GetProcessesByName("vivaldi")) x.Kill();
+            Datos.Poner("reabrir", false); Datos.Poner("comparar", true);
             Juegos.Elegir(Juegos.LOL);
 
             Console.WriteLine("GRAFICOS DE TF2 Y DE UNREAL");
             fallos += Prueba.Graficos2(@"C:\JuegosFalsos");
+
+            Console.WriteLine("GRAFICOS DE UNITY, MINECRAFT Y ROBLOX");
+            fallos += Prueba.Graficos3(@"C:\JuegosFalsos");
+
+            Console.WriteLine("CUENTAS DE LAS PARTIDAS");
+            fallos += Prueba.Cuentas(@"C:\JuegosFalsos");
 
             Console.WriteLine("SE VA LA LUZ A MITAD DE PARTIDA");
             Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid == rara.Id; });
@@ -243,8 +318,12 @@ namespace VigilanteLoL
             Ver("frenado", rara.PriorityClass == ProcessPriorityClass.BelowNormal);
             Ajustes.Restaurar(); rara.Refresh();
             Ver("al volver a abrirse lo arregla", rara.PriorityClass == ProcessPriorityClass.Normal);
-            v.Parar();
+        }
 
+        static void Resto()
+        {
+            Datos.Poner("aceptada " + Instalacion.Usuario, true);
+            Inventario.Leer();
             Console.WriteLine("DESHACER CAMBIOS DEL REGISTRO");
             const string RAMA = @"Software\Panas-prueba";
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RAMA)) k.SetValue("b", new byte[] { 2, 0, 1 }, RegistryValueKind.Binary);
@@ -257,16 +336,12 @@ namespace VigilanteLoL
             Console.WriteLine("DIAGNOSTICO Y CODIGO DE AYUDA");
             Diagnostico d = new Diagnostico(null);
             d.Hacer();
-            string codigo = d.Codigo(v.Cerradas);
+            string codigo = d.Codigo(new Vigilante().Cerradas);
             Console.WriteLine(codigo);
             Ver("ninguna revision falla", codigo.IndexOf("no se pudo revisar", StringComparison.Ordinal) < 0);
             Ver("el codigo esta entero y sin el nombre de usuario", codigo.Contains("FIN DEL CÓDIGO") && !Regex.IsMatch(codigo, @"\b" + Environment.UserName + @"\b", RegexOptions.IgnoreCase));
 
             Instalar();
-            foreach (Process x in todos) if (!x.HasExited) x.Kill();
-            foreach (Process x in new Process[] { reabierto, edge }) if (!x.HasExited) x.Kill();
-            Console.WriteLine(fallos == 0 ? "TODO BIEN" : fallos + " FALLOS");
-            return fallos == 0 ? 0 : 1;
         }
 
         static void Instalar()

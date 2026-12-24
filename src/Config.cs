@@ -97,6 +97,7 @@ namespace VigilanteLoL
 
         public static string AplicarGraficos(string f, int nivel)
         {
+            int antes = Nivel;
             if (!Deshacer()) return "No se pudo leer la configuración de LoL.";
             string t = File.ReadAllText(f);
             string[] menos = nivel > 1 ? MenosResolucion() : new string[0];
@@ -115,6 +116,7 @@ namespace VigilanteLoL
                 Escribir(f, t);
             }
             Datos.Poner("gráficos", nivel); Datos.Poner("gráficos lista", LISTA);
+            if (nivel != antes) VigilanteLoL.Graficos.Cambio(Juegos.LOL);
             string r = nivel == 0 ? "Gráficos de LoL como los tenías." : nivel == 1 ? "Gráficos de LoL en modo rápido." : menos.Length == 0 ? "Gráficos de LoL en modo rápido. La resolución de tu pantalla no se puede bajar." : "Gráficos de LoL en modo rápido y con menos resolución.";
             Datos.Anotar(r);
             return r;

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Net;
@@ -28,11 +27,12 @@ namespace VigilanteLoL
         /// despues de actualizarse. Al subir una version nueva se cambia esta lista.
         /// </summary>
         public static readonly string[] Cambios = {
-            "Durante la partida ya no se cierra ningún programa. Eso era lo que hacía asomar un trozo de ventana del navegador y sacaba del juego.",
-            "Si el juego y el programa se abren a la vez, ahora se espera a que el cliente termine de cargar antes de tocar nada.",
-            "La resolución la decide el usuario: en Ajustes se elige si el programa puede bajarla. Si se activa, al empezar la partida la pantalla se pone igual que el juego y al terminar vuelve a la habitual.",
-            "El programa se actualiza solo cuando hay una versión nueva y muestra esta hoja con los cambios. Se puede desactivar en Ajustes.",
-            "El informe del apartado Estado explica ahora, paso a paso y para este equipo, lo que hay que hacer a mano cuando el programa no puede resolverlo.",
+            "El panel dice ahora si el programa sube de verdad los FPS: compara las partidas jugadas con él y sin él. Si faltan para comparar, alguna (tres como mucho) se juega sin cerrar nada. Se puede apagar en Ajustes.",
+            "El panel resume también la semana: media de FPS, cuántas partidas y lo que más frenó el juego. Las partidas de práctica ya no cuentan.",
+            "Al terminar cada partida sale un aviso con la media y con lo que más la frenó.",
+            "La revisión del apartado Estado mira ahora la batería, los controladores del equipo y los archivos temporales, con su paso a paso para cada cosa.",
+            "El programa ya sabe bajar los gráficos de los juegos hechos con Unity, de Minecraft y de Roblox, además de los de League of Legends, Team Fortress 2 y el motor Unreal.",
+            "Dos opciones nuevas en Ajustes: recordar una lista de programas distinta para cada juego, y volver a abrir al terminar de jugar lo que se cerró para la partida.",
         };
 
         /// <summary>Un fallo que esta version corrige. Solo se le ensena a quien lo padecia en su equipo.</summary>
@@ -48,9 +48,7 @@ namespace VigilanteLoL
         /// al que no le pasaba, no se le ensena, para que la hoja sea corta y hable solo de lo suyo.
         /// </summary>
         public static readonly Arreglo[] Arreglos = {
-            new Arreglo("Se te abría un trozo de ventana del navegador y te sacaba del juego a mitad de partida.", NavegadorEnPartida),
-            new Arreglo("El cliente del juego se quedaba colgado en la pantalla de carga al abrirlo.", CerroMientrasCargaba),
-            new Arreglo("La partida se veía unas veces pequeña y otras a pantalla completa, sin un criterio claro.", BajoLaResolucion),
+            new Arreglo("La lista de «Lo que ha hecho el programa», en Ajustes, salía aplastada y casi no se podía leer.", PanelDeAjustes),
         };
 
         /// <summary>Los que de verdad le pasaron a este equipo.</summary>
@@ -76,43 +74,8 @@ namespace VigilanteLoL
             return diario;
         }
 
-        static bool Hora(string l, out DateTime t)
-        {
-            t = DateTime.MinValue;
-            return l.Length > 14 && DateTime.TryParseExact(l.Substring(0, 14), "dd/MM HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out t);
-        }
-
-        static readonly Regex navegador = new Regex(@"(Cerrado|frenado|Freno) .*(brave|chrome|edge|opera|vivaldi|firefox|navegador)", RegexOptions.IgnoreCase);
-
-        /// <summary>Se cerro o freno un navegador con la partida ya empezada: eso es lo que hacia asomar su ventana.</summary>
-        static bool NavegadorEnPartida()
-        {
-            bool dentro = false;
-            foreach (string l in Diario())
-            {
-                if (l.IndexOf("EMPIEZA PARTIDA", StringComparison.Ordinal) >= 0) dentro = true;
-                else if (l.IndexOf("TERMINA PARTIDA", StringComparison.Ordinal) >= 0) dentro = false;
-                else if (dentro && navegador.IsMatch(l)) return true;
-            }
-            return false;
-        }
-
-        /// <summary>Se cerraron programas en los dos primeros minutos del cliente, que es cuando se quedaba colgado.</summary>
-        static bool CerroMientrasCargaba()
-        {
-            DateTime abierto = DateTime.MinValue, t;
-            foreach (string l in Diario())
-            {
-                if (!Hora(l, out t)) continue;
-                if (l.IndexOf("Cliente de LoL abierto", StringComparison.Ordinal) >= 0) abierto = t;
-                else if (abierto != DateTime.MinValue && (t - abierto).TotalSeconds >= 0 && (t - abierto).TotalSeconds <= 120
-                    && (l.IndexOf("Cerrado ", StringComparison.Ordinal) >= 0 || l.IndexOf("Se cierran ", StringComparison.Ordinal) >= 0 || l.IndexOf("Cierro ", StringComparison.Ordinal) >= 0)) return true;
-            }
-            return false;
-        }
-
-        /// <summary>El programa le habia bajado la resolucion del juego por su cuenta.</summary>
-        static bool BajoLaResolucion() { return Datos.Texto("gráficos", "0") == "2"; }
+        /// <summary>Le pasó a todo el que venga de una versión anterior: la lista de Ajustes se quedaba sin sitio.</summary>
+        static bool PanelDeAjustes() { return Diario().Length > 0; }
 
         /// <summary>
         /// Baja la version nueva de la pagina del programa y la instala encima. Windows pedira permiso, como en

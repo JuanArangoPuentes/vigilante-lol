@@ -146,7 +146,7 @@ namespace VigilanteLoL
                 menu[p.Key].BackColor = p.Key == nombre ? Tema.Fondo : Tema.Panel;
                 menu[p.Key].ForeColor = p.Key == nombre ? Tema.Texto : Tema.Tenue;
             }
-            if (nombre == "Panel") serieVieja = null;
+            if (nombre == "Panel") { serieVieja = null; Cuentas(); }
             if (nombre == "Juego") LlenarJuegos();
             if (nombre == "Aplicaciones") LlenarAplicaciones();
             if (nombre == "Ajustes") LlenarAjustes();
@@ -204,7 +204,7 @@ namespace VigilanteLoL
         }
 
         // ------------------------------------------------------------------ panel
-        Label estado, explica, nombreJuego, pieCurva, totalCerrado;
+        Label estado, explica, nombreJuego, pieCurva, totalCerrado, prueba, semana;
         Dato dFps, dCpu, dGpu, dRam;
         Curva curva;
         ListView cerradas;
@@ -233,6 +233,15 @@ namespace VigilanteLoL
             d.Controls.Add(dFps = new Dato("FPS")); d.Controls.Add(dCpu = new Dato("Procesador")); d.Controls.Add(dGpu = new Dato("Gráfica")); d.Controls.Add(dRam = new Dato("Memoria libre"));
             t.Controls.Add(d);
 
+            TableLayoutPanel r = new TableLayoutPanel();
+            r.ColumnCount = 2; r.Dock = DockStyle.Fill; r.AutoSize = true; r.Margin = new Padding(0, 0, 0, Tema.P(12));
+            r.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58)); r.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+            prueba = Tema.Rotulo("", Tema.F(9.5f), Tema.Tenue); semana = Tema.Rotulo("", Tema.F(9.5f), Tema.Tenue);
+            prueba.AutoSize = false; semana.AutoSize = false;
+            prueba.Dock = semana.Dock = DockStyle.Fill; prueba.Height = semana.Height = Tema.P(34);
+            r.Controls.Add(prueba); r.Controls.Add(semana);
+            t.Controls.Add(r);
+
             TableLayoutPanel b = new TableLayoutPanel();
             b.ColumnCount = 2; b.Dock = DockStyle.Fill; b.Margin = new Padding(0);
             b.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58)); b.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
@@ -243,9 +252,23 @@ namespace VigilanteLoL
             b.Controls.Add(cerradas = Lista(200, 70));
             cerradas.Columns[1].TextAlign = HorizontalAlignment.Right;
             t.Controls.Add(b);
-            Filas(t, "-----*");
+            Filas(t, "------*");
             return t;
         }
+
+        /// <summary>Lo que se gana con el programa y como va la semana. Lee las partidas guardadas: por detras y no cada segundo.</summary>
+        void Cuentas()
+        {
+            cuentasEn = DateTime.UtcNow;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string a, b;
+                try { a = Balance.Prueba(); b = Balance.Semana(); }
+                catch (Exception e) { Datos.Anotar("No se pudieron hacer las cuentas de las partidas: " + e.Message); return; }
+                EnVentana(delegate { prueba.Text = a; semana.Text = b; });
+            });
+        }
+        DateTime cuentasEn;
 
         static Color Semaforo(double fps) { return fps <= 0 ? Tema.Tenue : fps < 40 ? Tema.Grave : fps < 55 ? Tema.Aviso : Tema.Bien; }
 
@@ -261,9 +284,10 @@ namespace VigilanteLoL
             string n = Novedades.Nueva;
             if (n != null) { nueva.Text = "Hay una versión nueva (" + n + "). Descargar"; nueva.Visible = true; }
             nombreJuego.Text = "Prioridad total: " + Juegos.Nombre;
-            estado.Text = primera ? "Falta un paso" : p ? "Jugando" : e.Fase == Fase.Cliente ? "LoL abierto" : Juegos.Carpeta == null ? "No encuentro " + Juegos.Corto : "Listo para jugar";
+            estado.Text = primera ? "Falta un paso" : p ? "Jugando" : e.Fase == Fase.Cliente ? "LoL abierto" : Juegos.Carpeta == null ? "No aparece " + Juegos.Corto : "Listo para jugar";
             explica.Text = primera ? "Entra en Aplicaciones, revisa la lista y pulsa Empezar. Hasta entonces no se toca nada."
-                : p ? (e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el equipo está dedicado al juego.")
+                : p ? (vigilante.Control ? "Partida de comparación: el programa solo mide." : e.Motivo != "" ? "Ahora lo frena: " + e.Motivo : "Todo el equipo está dedicado al juego.")
+                : vigilante.Control ? "La próxima partida se juega sin cerrar nada, para comparar. Si se prefiere con todo activado, basta con pulsar «Cerrar lo que sobra ya»."
                 : e.Fase == Fase.Cliente && cierraLol ? "Cierra el cliente de LoL del todo y vuelve a abrirlo una vez: así gastará menos procesador mientras juegas."
                 : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar " + (Vigilante.SubeEnCliente ? "se sube la energía y " : "") + "se cierra todo lo demás, para que el cliente vaya suelto y la partida empiece limpia."
                 : Juegos.Carpeta == null ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: del resto se encarga el programa.";
@@ -276,6 +300,7 @@ namespace VigilanteLoL
                 medidor.Medir(-1);
                 cpu = medidor.Cpu; gpu = medidor.Grafica;
             }
+            if ((DateTime.UtcNow - cuentasEn).TotalSeconds > (prueba.Text == "" ? 3 : 300)) Cuentas();
             double[] s = p ? e.Serie : serieVieja;
             if (s == null) s = serieVieja = Historia.Ultima();
             curva.Puntos = s;
@@ -308,7 +333,7 @@ namespace VigilanteLoL
         {
             TableLayoutPanel t = Columna();
             t.Controls.Add(Tema.Rotulo("¿A qué juego le doy toda la prioridad?", Tema.Negrita(20), Tema.Texto));
-            t.Controls.Add(Tema.Rotulo("Estos son los juegos que encontré en el PC. Al abrir el elegido, todo lo demás le cede el paso.", Tema.F(10), Tema.Tenue));
+            t.Controls.Add(Tema.Rotulo("Estos son los juegos que hay en el PC. Al abrir el elegido, todo lo demás le cede el paso.", Tema.F(10), Tema.Tenue));
             t.Controls.Add(juegos = Lista(360, 160, 140));
             juegos.MultiSelect = false; juegos.HideSelection = false;
             prioridad = Tema.Boton1("Dar prioridad total", true);
@@ -364,7 +389,7 @@ namespace VigilanteLoL
         Control PaginaAplicaciones()
         {
             TableLayoutPanel t = Columna();
-            t.Controls.Add(Tema.Rotulo("Qué se cierra al jugar", Tema.Negrita(20), Tema.Texto));
+            t.Controls.Add(Tema.Rotulo("Qué se quita para jugar", Tema.Negrita(20), Tema.Texto));
             t.Controls.Add(resumenApps = Tema.Rotulo("Buscando las aplicaciones de este PC...", Tema.F(10), Tema.Tenue));
             resumenApps.MaximumSize = new Size(Tema.P(740), 0);
             verInstaladas = Tema.Boton1("Instaladas", true); verSistema = Tema.Boton1("Del sistema", false);
@@ -461,7 +486,7 @@ namespace VigilanteLoL
             sistema.BeginUpdate(); sistema.Items.Clear(); sistema.Items.AddRange(s.ToArray()); sistema.EndUpdate();
             cargando = false;
             verInstaladas.Text = "Instaladas (" + l.Count + ")"; verSistema.Text = "Del sistema (" + s.Count + ")";
-            resumenApps.Text = "Marcada: se cierra al abrir " + (Juegos.EsLol ? "el cliente de LoL" : "tu juego") + ". Desmarca las que quieras conservar. Las del sistema, " + (Juegos.EsLol ? "" : "tu juego, ") + "LoL, Vanguard y los controladores nunca se tocan.";
+            resumenApps.Text = (Datos.PorJuego ? "Esta es la lista para " + Juegos.Nombre + ". " : "") + (Juegos.EsLol ? "Marcada: se cierra al abrir el cliente de LoL, y en la partida solo se frena." : "Marcada: se frena mientras juegas, y se cierra si pulsas «Cerrar lo que sobra ya» en el Panel.") + " Desmarca las que quieras conservar. Las del sistema, " + (Juegos.EsLol ? "" : "tu juego, ") + "LoL, Vanguard y los controladores nunca se tocan.";
             Iconos(instaladas, exes);
         }
 
@@ -484,7 +509,7 @@ namespace VigilanteLoL
         {
             TableLayoutPanel t = Columna();
             t.Controls.Add(veredicto = Tema.Rotulo("¿El juego va lento?", Tema.Negrita(20), Tema.Texto));
-            t.Controls.Add(progreso = Tema.Rotulo("Busco la causa en todo el PC y arreglo lo que pueda. Tarda menos de un minuto. Mejor con el juego cerrado.", Tema.F(10), Tema.Tenue));
+            t.Controls.Add(progreso = Tema.Rotulo("La revisión mira todo el PC y arregla lo que puede. Tarda menos de un minuto. Mejor con el juego cerrado.", Tema.F(10), Tema.Tenue));
             progreso.MaximumSize = new Size(Tema.P(740), 0);
             buscar = Tema.Boton1("Buscar la causa y solucionarla", true); buscar.Click += delegate { Buscar(false); };
             t.Controls.Add(Fila(buscar));
@@ -543,7 +568,7 @@ namespace VigilanteLoL
                     tarjetas.ResumeLayout();
                     string arregle = hechos == 0 ? "" : hechos + (hechos == 1 ? " cosa arreglada. " : " cosas arregladas. ");
                     Hallazgo causa = quedan.Find(delegate(Hallazgo x) { return !x.Sintoma; });
-                    veredicto.Text = causa != null ? causa.Titulo : quedan.Count == 0 ? "No queda nada por arreglar" : "No encuentro la causa";
+                    veredicto.Text = causa != null ? causa.Titulo : quedan.Count == 0 ? "No queda nada por arreglar" : "Sin una causa clara";
                     progreso.Text = arregle + (quedan.Count == 0 ? "Juega una partida y mira si ya va mejor." : causa == null ? "Copia el código de abajo y envíaselo a quien te pasó el programa." : "Lo que queda está abajo, lo más importante primero: pulsa su botón o sigue lo que dice.");
                     codigo.Text = texto.Replace("\n", "\r\n"); copiar.Text = "Copiar código"; ayuda.Visible = true;
                     buscar.Text = "Buscar otra vez"; buscar.Enabled = true;
@@ -558,7 +583,12 @@ namespace VigilanteLoL
         void Terminada(Resumen r)
         {
             serieVieja = null;
-            if (r.Media <= 0 || r.Segundos < 600) return;
+            Cuentas();
+            if (r.Media > 0 && r.Segundos >= 300)
+                Aviso(r.SinTocar ? "Panel" : "Estado", "Partida terminada: " + r.Media.ToString("0") + " FPS de media",
+                    r.SinTocar ? "En esta no se cerró nada, a propósito, para poder comparar. Las siguientes van con todo activado."
+                    : (r.Causa != "" ? "Lo que más la frenó: " + r.Causa + ". " : "") + (r.Media < 50 ? "Haz clic aquí para buscar la causa." : "Haz clic aquí para ver el detalle."), ToolTipIcon.Info);
+            if (r.Media <= 0 || r.Segundos < 600 || r.SinTocar) return;      // una de control va peor a proposito: no se cambia nada por ella
             // Se bajan graficos por la media de FPS, salvo que buena parte de la partida la frenara otra cosa.
             int veces;
             r.Causas.TryGetValue(r.Causa, out veces);
@@ -658,7 +688,7 @@ namespace VigilanteLoL
 
         // ------------------------------------------------------------------ ajustes
         ComboBox graficos;
-        CheckBox bajar, ligero, wifi, resolucion, solo;
+        CheckBox bajar, ligero, wifi, resolucion, solo, comparar, porJuego, reabrir;
         Label deQuien;
         TextBox registro;
         Control deLol;
@@ -671,7 +701,7 @@ namespace VigilanteLoL
             g.Margin = new Padding(0, Tema.P(5), Tema.P(8), 0);
             graficos = new ComboBox();
             graficos.DropDownStyle = ComboBoxStyle.DropDownList; graficos.FlatStyle = FlatStyle.Flat; graficos.BackColor = Tema.Panel; graficos.ForeColor = Tema.Texto; graficos.Width = Tema.P(300);
-            graficos.Items.AddRange(new object[] { "Como los tengo", "Rápidos (más FPS)", "Rápidos y con menos resolución (imagen más pequeña)" });
+            graficos.Items.AddRange(new object[] { "Sin cambios", "Rápidos (más FPS)", "Rápidos y con menos resolución (imagen más pequeña)" });
             graficos.SelectionChangeCommitted += delegate
             {
                 string r;
@@ -682,7 +712,7 @@ namespace VigilanteLoL
                     Datos.Poner(Pendiente, "");
                     // Elegir la resolución a mano manda: se respeta la decisión y no se deshace ni se rehace sola.
                     if (graficos.SelectedIndex == 2 || Graficos.Nivel < 2) { Datos.Poner("resolución", graficos.SelectedIndex == 2); cargando = true; resolucion.Checked = graficos.SelectedIndex == 2; cargando = false; }
-                    if (Graficos.Nivel < antes) { bajar.Checked = false; r += " No los volveré a bajar por mi cuenta."; }
+                    if (Graficos.Nivel < antes) { bajar.Checked = false; r += " Ya no se bajarán solos."; }
                 }
                 LlenarAjustes();
                 MessageBox.Show(this, r, Text);
@@ -691,7 +721,7 @@ namespace VigilanteLoL
             bajar = Tema.Casilla("Bajar los gráficos del juego lo necesario para pasar de 70 FPS", Datos.Si("bajar", true));
             bajar.CheckedChanged += delegate { Datos.Poner("bajar", bajar.Checked); };
             t.Controls.Add(bajar);
-            resolucion = Tema.Casilla("Dejarme bajar también la resolución (la imagen se ve más pequeña; sin esto nunca la toco solo)", Datos.Si("resolución", false));
+            resolucion = Tema.Casilla("Permitir bajar también la resolución (la imagen se ve más pequeña; sin esto no se toca nunca)", Datos.Si("resolución", false));
             resolucion.CheckedChanged += delegate
             {
                 Datos.Poner("resolución", resolucion.Checked);
@@ -706,10 +736,19 @@ namespace VigilanteLoL
             wifi = Tema.Casilla("Que el Wi-Fi no busque otras redes mientras juegas (evita tirones de internet)", Datos.Si("wifi", true));
             wifi.CheckedChanged += delegate { Datos.Poner("wifi", wifi.Checked); };
             t.Controls.Add(wifi);
-            solo = Tema.Casilla("Actualizarme solo cuando haya una versión nueva (con el juego cerrado; Windows pedirá permiso)", Datos.Si("actualizarse", true));
+            porJuego = Tema.Casilla("Recordar una lista de programas distinta para cada juego (si no, la misma lista vale para todos)", Datos.PorJuego);
+            porJuego.CheckedChanged += delegate { Datos.Poner("por juego", porJuego.Checked); };
+            t.Controls.Add(porJuego);
+            reabrir = Tema.Casilla("Volver a abrir al terminar de jugar los programas que se cerraron para la partida", Datos.Si("reabrir", false));
+            reabrir.CheckedChanged += delegate { Datos.Poner("reabrir", reabrir.Checked); };
+            t.Controls.Add(reabrir);
+            comparar = Tema.Casilla("Si faltan partidas para comparar los FPS con el programa y sin él, jugar alguna (tres como mucho) sin cerrar nada", Datos.Si("comparar", true));
+            comparar.CheckedChanged += delegate { Datos.Poner("comparar", comparar.Checked); };
+            t.Controls.Add(comparar);
+            solo = Tema.Casilla("Instalar la versión nueva automáticamente cuando la haya (con el juego cerrado; Windows pedirá permiso)", Datos.Si("actualizarse", true));
             solo.CheckedChanged += delegate { Datos.Poner("actualizarse", solo.Checked); };
             t.Controls.Add(solo);
-            Label h = Tema.Rotulo("Lo que he hecho", Tema.Negrita(11), Tema.Texto); h.Margin = new Padding(0, Tema.P(12), 0, Tema.P(6));
+            Label h = Tema.Rotulo("Lo que ha hecho el programa", Tema.Negrita(11), Tema.Texto); h.Margin = new Padding(0, Tema.P(12), 0, Tema.P(6));
             t.Controls.Add(h);
             registro = new TextBox();
             Tema.Oscuro(registro);
@@ -718,7 +757,7 @@ namespace VigilanteLoL
             Button q = Tema.Boton1("Deshacer todo y desinstalar", false);
             q.Click += delegate { Process.Start(Assembly.GetExecutingAssembly().Location, "--quitar"); };
             t.Controls.Add(Fila(q));
-            Filas(t, "------*-");
+            Filas(t, "-----------*-");
             return t;
         }
 
@@ -732,6 +771,9 @@ namespace VigilanteLoL
             graficos.SelectedIndex = Math.Max(0, Math.Min(2, Graficos.Nivel));
             resolucion.Checked = Datos.Si("resolución", false);
             solo.Checked = Datos.Si("actualizarse", true);
+            comparar.Checked = Datos.Si("comparar", true);
+            porJuego.Checked = Datos.PorJuego;
+            reabrir.Checked = Datos.Si("reabrir", false);
             ligero.Checked = Datos.Si("cliente ligero", true);
             cargando = false;
             try { registro.Text = File.Exists(Datos.RutaRegistro) ? File.ReadAllText(Datos.RutaRegistro, Encoding.UTF8) : "Todavía nada."; } catch { }

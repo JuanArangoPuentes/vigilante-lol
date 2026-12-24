@@ -14,6 +14,8 @@ namespace VigilanteLoL
         public double Fps, Carga, Arranque;     // media de FPS, segundos de pantalla de carga, segundos hasta empezar a cargar
         public string Grafica = "", Tamano = "";
         public string Red = "";
+        public int Personas;                    // 10 en una partida normal; 1 o 2 en la herramienta de practica
+        public double Minutos;
     }
 
     /// <summary>
@@ -137,6 +139,12 @@ namespace VigilanteLoL
                     if (m.Success) p.Grafica = m.Groups[1].Value;
                     m = Regex.Match(t, @"InitDevice\(XRes = (\d+), YRes = (\d+)");
                     if (m.Success) p.Tamano = m.Groups[1].Value + "x" + m.Groups[2].Value;
+                    HashSet<string> sitios = new HashSet<string>();         // solo se cuentan los puestos, no los nombres
+                    foreach (Match x in Regex.Matches(t, @"ROST\|[^\r\n]*?\b(Team\w+ \d+)\)")) sitios.Add(x.Groups[1].Value);
+                    p.Personas = sitios.Count;
+                    m = Regex.Match(t, @"^(\d+\.\d+)\|", RegexOptions.Multiline | RegexOptions.RightToLeft);
+                    if (m.Success) p.Minutos = Num(m.Groups[1].Value) / 60;
+                    if (p.Personas > 0 && p.Personas < 6) continue;         // las de practica no dicen como va el juego de verdad
                     if (p.Fps > 0) l.Add(p);
                 }
                 catch { }

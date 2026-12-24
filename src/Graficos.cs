@@ -1,15 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace VigilanteLoL
 {
     /// <summary>
-    /// Graficos del juego elegido. LoL va por su cuenta (Config). De los demas se conocen dos familias:
-    /// Team Fortress 2, con su archivo de arranque, y los del motor Unreal, con su archivo de ajustes. Solo se
-    /// cambian opciones normales del juego, con el juego cerrado, y se apunta como estaban para devolverlas.
+    /// Graficos del juego elegido. LoL va por su cuenta (Config). De los demas se conocen cinco familias:
+    /// Team Fortress 2 (archivo de arranque), el motor Unreal (archivo de ajustes), el motor Unity (registro del
+    /// usuario), Minecraft (options.txt) y Roblox (su archivo de ajustes). Solo se cambian opciones normales del
+    /// juego, con el juego cerrado, y se apunta como estaban para devolverlas.
     /// </summary>
     static class Graficos
     {
@@ -18,7 +21,15 @@ namespace VigilanteLoL
         static string Llave { get { return "gráficos " + Juegos.Clave; } }
         public static int Nivel { get { int n; return Juegos.EsLol ? Config.Nivel : int.TryParse(Datos.Texto(Llave, "0"), out n) ? n : 0; } }
         /// <summary>Se sabe cambiar los graficos de este juego.</summary>
-        public static bool Hay { get { return Juegos.EsLol ? Lol.Carpeta != null : Tf2(Juegos.Carpeta) != null || Unreal(Juegos.Carpeta) != null; } }
+        public static bool Hay
+        {
+            get
+            {
+                if (Juegos.EsLol) return Lol.Carpeta != null;
+                string c = Juegos.Carpeta;
+                return Tf2(c) != null || Unreal(c) != null || Unity(c) != null || Mine(c) != null || Roblox(c) != null;
+            }
+        }
         /// <summary>Ya se decidio una vez, por el programa o por el usuario.</summary>
         public static bool Decidido { get { return Datos.Texto(Juegos.EsLol ? "gráficos" : Llave, "") != ""; } }
 
@@ -30,17 +41,28 @@ namespace VigilanteLoL
             if (Juegos.EsLol) return Config.Graficos(nivel);
             if (Estorba()) return "Ahora no se puede: cierra " + Juegos.Nombre + " primero.";
             string c = Juegos.Carpeta, tf = Tf2(c), ini = tf == null ? Unreal(c) : null;
-            if (tf == null && ini == null) return "No sé cambiar los gráficos de este juego.";
-            Deshacer(tf ?? ini);
+            string uni = tf == null && ini == null ? Unity(c) : null, mine = tf == null && ini == null && uni == null ? Mine(c) : null;
+            string rbx = tf == null && ini == null && uni == null && mine == null ? Roblox(c) : null;
+            string donde = tf ?? ini ?? uni ?? mine ?? rbx;
+            if (donde == null) return "No se sabe cambiar los gráficos de este juego.";
+            Deshacer(donde);
             if (nivel > 0)
             {
-                if (tf != null) PonerTf2(tf, nivel); else PonerUnreal(ini, nivel);
+                if (tf != null) PonerTf2(tf, nivel);
+                else if (ini != null) PonerUnreal(ini, nivel);
+                else if (uni != null) PonerUnity(uni, nivel);
+                else if (mine != null) PonerMine(mine, nivel);
+                else PonerRoblox(rbx, nivel);
             }
+            if (nivel != Nivel) Cambio(Juegos.Clave);
             Datos.Poner(Llave, nivel);
-            string r = "Gráficos de " + Juegos.Nombre + (nivel == 0 ? " como los tenías." : nivel == 1 ? " en modo rápido." : " en modo rápido y con menos resolución.");
+            string r = "Gráficos de " + Juegos.Nombre + (nivel == 0 ? " como los tenías." : nivel == 1 || rbx != null ? " en modo rápido." : mine != null ? " en modo rápido y viendo menos lejos." : " en modo rápido y con menos resolución.");
             Datos.Anotar(r);
             return r;
         }
+
+        /// <summary>Apunta desde cuando se juega con estos graficos: las partidas de antes no se comparan con las de ahora.</summary>
+        public static void Cambio(string juego) { Datos.Poner("gráficos desde " + juego, DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)); }
 
         /// <summary>Tras un fallo: se deja como esta y no se vuelve a intentar solo.</summary>
         public static void Dejar() { Datos.Poner(Juegos.EsLol ? "gráficos" : Llave, Nivel); }
@@ -72,13 +94,15 @@ namespace VigilanteLoL
             List<Proc> foto = null;
             foreach (string[] c in Cambios.Lista(false))
             {
-                if (c[0] != "cvar" && c[0] != "unreal") continue;
+                if (c[0] != "cvar" && c[0] != "unreal" && c[0] != "roblox" && c[0] != "mine") continue;
                 string donde = c[1].Substring(0, c[1].LastIndexOf('|')), carpeta = Path.GetDirectoryName(donde) + "\\";
                 Match m = Regex.Match(donde, @"\\([^\\]+)\\Saved\\Config\\", O);
                 if (foto == null) foto = Foto.Tomar();
                 Proc p = foto.Find(delegate(Proc x)
                 {
                     if (x.Sesion != Reglas.MiSesion || Reglas.EsDeRiot(x)) return false;
+                    if (c[0] == "roblox") return x.Nombre.StartsWith("RobloxPlayer", StringComparison.OrdinalIgnoreCase);
+                    if (c[0] == "mine") return Regex.IsMatch(x.Nombre, "^javaw?$", O) && Foto.Ventanas(true).ContainsKey(x.Pid);
                     if (c[0] == "unreal") return m.Success && x.Nombre.StartsWith(m.Groups[1].Value, StringComparison.OrdinalIgnoreCase) && x.Nombre.EndsWith("Shipping", StringComparison.OrdinalIgnoreCase);
                     return x.Ruta != null && x.Ruta.StartsWith(carpeta, StringComparison.OrdinalIgnoreCase);
                 });
@@ -191,6 +215,118 @@ namespace VigilanteLoL
             Escribir(ini, t);
         }
 
+        // ---------------------------------------------------------------- motor Unity
+        static readonly Dictionary<string, string> unitys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Donde guarda Unity los ajustes de ese juego: cada juego Unity deja en su carpeta un app.info con el
+        /// nombre de la empresa y del producto, y esos dos nombres son su sitio en el registro del usuario.
+        /// </summary>
+        static string Unity(string c)
+        {
+            if (c == null || c.IndexOf("Riot Games", StringComparison.OrdinalIgnoreCase) >= 0) return null;
+            string r;
+            lock (unitys) if (unitys.TryGetValue(c, out r)) return r;
+            r = null;
+            try
+            {
+                foreach (string d in Directory.GetDirectories(c, "*_Data"))
+                {
+                    string f = Path.Combine(d, "app.info");
+                    if (!File.Exists(f)) continue;
+                    string[] l = File.ReadAllLines(f);
+                    if (l.Length < 2 || l[0].Trim().Length == 0 || l[1].Trim().Length == 0) continue;
+                    string clave = @"Software\" + l[0].Trim() + @"\" + l[1].Trim();
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(clave)) if (k != null) { r = clave; break; }
+                    return null;                                    // es Unity, pero aun no se ha abierto: se vuelve a mirar otro dia
+                }
+            }
+            catch (Exception) { }
+            lock (unitys) return unitys[c] = r;
+        }
+
+        static void PonerUnity(string clave, int nivel)
+        {
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(clave, true))
+            {
+                if (k == null) return;
+                foreach (string n in k.GetValueNames())
+                {
+                    if (k.GetValueKind(n) != RegistryValueKind.DWord) continue;
+                    int era = (int)k.GetValue(n), pongo = era;
+                    if (n.StartsWith("UnityGraphicsQuality", StringComparison.Ordinal) || n.StartsWith("Screenmanager Quality", StringComparison.Ordinal)) pongo = 0;
+                    else if (nivel > 1 && (n.StartsWith("Screenmanager Resolution Width", StringComparison.Ordinal) || n.StartsWith("Screenmanager Resolution Height", StringComparison.Ordinal))) pongo = era * 3 / 4;
+                    else if (nivel > 1 && n.StartsWith("Screenmanager Resolution Use Native", StringComparison.Ordinal)) pongo = 0;
+                    if (pongo >= era) continue;                     // solo a la baja, y lo que ya estaba bajo se respeta
+                    Cambios.Apuntar(false, "unity", clave + "|" + n, era.ToString(CultureInfo.InvariantCulture) + "|" + pongo.ToString(CultureInfo.InvariantCulture));
+                    k.SetValue(n, pongo, RegistryValueKind.DWord);
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- Minecraft
+        // Nombre de la opcion y el valor para el modo rapido y para el de menos resolucion.
+        static readonly string[][] mine = {
+            new string[] { "graphicsMode", "0", "0" }, new string[] { "renderDistance", "6", "4" }, new string[] { "simulationDistance", "6", "5" },
+            new string[] { "particles", "2", "2" }, new string[] { "ao", "false", "false" }, new string[] { "entityShadows", "false", "false" },
+            new string[] { "biomeBlendRadius", "0", "0" }, new string[] { "fancyGraphics", "false", "false" } };
+
+        /// <summary>El options.txt de Minecraft, o null.</summary>
+        static string Mine(string c)
+        {
+            // Solo el de Java. El de la Tienda, Dungeons o Legends son otros juegos y no usan este archivo.
+            if (c == null || !Regex.IsMatch(c, "minecraft", O) || Regex.IsMatch(c, "uwp|for windows|bedrock|dungeons|legends|education|story", O)) return null;
+            foreach (string d in new string[] { c, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft") })
+            {
+                string f = Path.Combine(d, "options.txt");
+                if (File.Exists(f)) return f;
+            }
+            return null;
+        }
+
+        static void PonerMine(string f, int nivel)
+        {
+            string t = Leer(f);
+            foreach (string[] o in mine)
+            {
+                string v = nivel > 1 ? o[2] : o[1];
+                Match m = Regex.Match(t, "^" + Regex.Escape(o[0]) + ":([^\r\n]*)", O);
+                if (!m.Success) continue;                           // solo opciones que ya existen en su archivo
+                string hay = m.Groups[1].Value.Trim();
+                // Solo a la baja: lo que el usuario ya tenga igual o mas ligero se queda como esta.
+                if (v == "false" ? hay != "true" : o[0] == "particles" ? Lol.Num(hay) >= Lol.Num(v) : Lol.Num(hay) <= Lol.Num(v)) continue;      // en particulas, 0 son todas
+                Cambios.Apuntar(false, "mine", f + "|" + o[0], hay + "|" + v);
+                t = t.Remove(m.Groups[1].Index, m.Groups[1].Length).Insert(m.Groups[1].Index, v);
+            }
+            Escribir(f, t);
+        }
+
+        // ---------------------------------------------------------------- Roblox
+        /// <summary>El archivo de ajustes de Roblox, o null.</summary>
+        static string Roblox(string c)
+        {
+            if (c == null || c.IndexOf("roblox", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Roblox\GlobalBasicSettings_13.xml");
+            return File.Exists(f) ? f : null;
+        }
+
+        static void PonerRoblox(string f, int nivel)
+        {
+            string t = Leer(f);
+            // 1 es lo mas ligero. Roblox no guarda la resolucion aqui, asi que los dos niveles dejan lo mismo.
+            foreach (string[] o in new string[][] { new string[] { "GraphicsQualityLevel", "1" }, new string[] { "SavedQualityLevel", "1" } })
+            {
+                Match m = Regex.Match(t, "name=\"" + o[0] + "\">([^<]*)<", O);
+                if (!m.Success) continue;
+                string hay = m.Groups[1].Value.Trim();
+                // En SavedQualityLevel, 0 es "automatica": ahi tambien se pone la mas ligera.
+                if (o[0] == "SavedQualityLevel" ? hay == o[1] : Lol.Num(hay) <= Lol.Num(o[1])) continue;
+                Cambios.Apuntar(false, "roblox", f + "|" + o[0], hay + "|" + o[1]);
+                t = t.Remove(m.Groups[1].Index, m.Groups[1].Length).Insert(m.Groups[1].Index, o[1]);
+            }
+            Escribir(f, t);
+        }
+
         // ---------------------------------------------------------------- vuelta atras
         /// <summary>Devuelve lo que se cambio. Con null, en todos los juegos. false si algo no se pudo.</summary>
         public static bool Deshacer(string solo)
@@ -200,18 +336,33 @@ namespace VigilanteLoL
             HashSet<string> tf2 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string[] c in Cambios.Lista(false))
             {
-                if (c[0] != "cvar" && c[0] != "unreal") { quedan.Add(c); continue; }
+                if (c[0] != "cvar" && c[0] != "unreal" && c[0] != "unity" && c[0] != "mine" && c[0] != "roblox") { quedan.Add(c); continue; }
                 int i = c[1].LastIndexOf('|'), j = c[2].IndexOf('|');
                 string donde = c[1].Substring(0, i), k = c[1].Substring(i + 1), era = c[2].Substring(0, j), puse = c[2].Substring(j + 1);
                 if (solo != null && !donde.Equals(solo, StringComparison.OrdinalIgnoreCase)) { quedan.Add(c); continue; }
                 try
                 {
+                    if (c[0] == "unity")
+                    {
+                        using (RegistryKey r = Registry.CurrentUser.OpenSubKey(donde, true))
+                        {
+                            object v = r == null ? null : r.GetValue(k);
+                            if (v is int && (int)v == (int)Lol.Num(puse)) r.SetValue(k, (int)Lol.Num(era), RegistryValueKind.DWord);
+                        }
+                        continue;
+                    }
                     string f = c[0] == "cvar" ? Path.Combine(donde, @"cfg\config.cfg") : donde;
                     if (c[0] == "cvar") tf2.Add(donde);
                     if (!File.Exists(f)) continue;
                     string t = Leer(f);
-                    Match m = c[0] == "cvar" ? Regex.Match(t, "^" + Regex.Escape(k) + "[ \t]+\"([^\"\r\n]*)\"[^\r\n]*\r?\n?", O) : Regex.Match(t, "^" + Regex.Escape(k) + "=([^\r\n]*)", O);
-                    if (!m.Success || Lol.Num(m.Groups[1].Value) != Lol.Num(puse)) continue;     // lo cambio el usuario: manda lo suyo
+                    Match m = c[0] == "cvar" ? Regex.Match(t, "^" + Regex.Escape(k) + "[ \t]+\"([^\"\r\n]*)\"[^\r\n]*\r?\n?", O)
+                        : c[0] == "mine" ? Regex.Match(t, "^" + Regex.Escape(k) + ":([^\r\n]*)", O)
+                        : c[0] == "roblox" ? Regex.Match(t, "name=\"" + Regex.Escape(k) + "\">([^<]*)<", O)
+                        : Regex.Match(t, "^" + Regex.Escape(k) + "=([^\r\n]*)", O);
+                    // Lo cambio el usuario: manda lo suyo. En las de si o no se compara el texto, que no son numeros.
+                    if (!m.Success) continue;
+                    string ahora = m.Groups[1].Value.Trim();
+                    if (puse == "false" || puse == "true" ? ahora != puse : Lol.Num(ahora) != Lol.Num(puse)) continue;
                     if (c[0] == "cvar" && era == "") t = t.Remove(m.Index, m.Length);               // no estaba: el juego pone su valor normal
                     else t = t.Remove(m.Groups[1].Index, m.Groups[1].Length).Insert(m.Groups[1].Index, era);
                     Escribir(f, t);

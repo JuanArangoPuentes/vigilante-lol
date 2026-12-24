@@ -11,7 +11,7 @@ namespace VigilanteLoL
     {
         static string Ruta { get { return Path.Combine(Datos.Carpeta, "partidas.txt"); } }
 
-        /// <summary>Una linea por partida: fecha, juego, media, minimo, tirones, causa y los FPS de cada 10 segundos.</summary>
+        /// <summary>Una linea por partida: fecha, juego, media, minimo, tirones, causa, los FPS de cada 10 segundos y si se toco algo.</summary>
         public static void Guardar(DateTime cuando, List<double> fps, Resumen r)
         {
             StringBuilder s = new StringBuilder();
@@ -19,7 +19,7 @@ namespace VigilanteLoL
             try
             {
                 List<string> l = new List<string>(File.Exists(Ruta) ? File.ReadAllLines(Ruta, Encoding.UTF8) : new string[0]);
-                l.Add(cuando.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "\t" + r.Juego + "\t" + r.Media.ToString("0.0", CultureInfo.InvariantCulture) + "\t" + r.Minimo.ToString("0", CultureInfo.InvariantCulture) + "\t" + r.Trabas + "\t" + r.Causa + "\t" + s);
+                l.Add(cuando.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "\t" + r.Juego + "\t" + r.Media.ToString("0.0", CultureInfo.InvariantCulture) + "\t" + r.Minimo.ToString("0", CultureInfo.InvariantCulture) + "\t" + r.Trabas + "\t" + r.Causa + "\t" + s + "\t" + (r.Mixta ? "mixta" : r.SinTocar ? "sin" : "con"));
                 if (l.Count > 60) l.RemoveRange(0, l.Count - 60);
                 File.WriteAllLines(Ruta, l.ToArray(), Encoding.UTF8);
             }
@@ -42,14 +42,14 @@ namespace VigilanteLoL
             catch (Exception) { }                                   // medir nunca debe estorbar
         }
 
-        /// <summary>Partidas del juego elegido, la ultima primero: {fecha, juego, media, minimo, tirones, causa, serie}.</summary>
+        /// <summary>Partidas del juego elegido, la ultima primero: {fecha, juego, media, minimo, tirones, causa, serie, modo}.</summary>
         public static List<string[]> Partidas()
         {
             List<string[]> l = new List<string[]>();
             try
             {
                 if (File.Exists(Ruta))
-                    foreach (string t in File.ReadAllLines(Ruta, Encoding.UTF8)) { string[] c = t.Split('\t'); if (c.Length == 7 && c[1] == Juegos.Clave) l.Insert(0, c); }
+                    foreach (string t in File.ReadAllLines(Ruta, Encoding.UTF8)) { string[] c = t.Split('\t'); if (c.Length >= 7 && c[1] == Juegos.Clave) l.Insert(0, c); }
             }
             catch (IOException) { }
             return l;

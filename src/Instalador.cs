@@ -210,7 +210,7 @@ namespace VigilanteLoL
         {
             if (!silencio)
             {
-                if (MessageBox.Show("Devuelvo Windows y tus juegos a como estaban y quito " + Datos.NOMBRE + ". ¿Seguro?", Datos.NOMBRE, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
+                if (MessageBox.Show("Windows y tus juegos vuelven a como estaban y se quita " + Datos.NOMBRE + ". ¿Seguro?", Datos.NOMBRE, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
                 while (Config.LolAbierto())
                     if (MessageBox.Show("Cierra LoL y su cliente para devolver también sus opciones.", Datos.NOMBRE, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry) return 1;
             }

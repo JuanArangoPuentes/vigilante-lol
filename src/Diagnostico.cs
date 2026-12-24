@@ -76,6 +76,9 @@ namespace VigilanteLoL
             Intentar("Disco", Disco);
             Intentar("Tarjeta gráfica", delegate { Grafica(h); });
             Intentar("Procesador (6 segundos de prueba)", Procesador);
+            Intentar("Batería", Bateria);
+            Intentar("Controladores del equipo", Controladores);
+            Intentar("Archivos temporales", Temporales);
             if (Juegos.EsLol) Intentar("Opciones de LoL", OpcionesLol);
             Intentar("Opciones de Windows", Windows);
             Intentar("Programas que arrancan solos", Arranque);
@@ -107,7 +110,8 @@ namespace VigilanteLoL
             {
                 foreach (ManagementBaseObject o in Wmi(@"root\cimv2", "SELECT Manufacturer, Model FROM Win32_ComputerSystem"))
                 {
-                    string m = (T(o, "Manufacturer") + " " + T(o, "Model")).Trim();
+                    string f = T(o, "Manufacturer"), m = T(o, "Model");
+                    if (!m.StartsWith(f, StringComparison.OrdinalIgnoreCase)) m = (f + " " + m).Trim();         // HP ya lo repite en el modelo
                     if (m.Length > 2) return m;
                 }
             }
@@ -191,7 +195,7 @@ namespace VigilanteLoL
         // -------------------------------------------------------------------------------------------
         void Historial(List<Partida> h)
         {
-            if (Juegos.Carpeta == null) { Poner(Nivel.Grave, "No encuentro League of Legends", "Ábrelo una vez y vuelve a buscar."); return; }
+            if (Juegos.Carpeta == null) { Poner(Nivel.Grave, "No aparece League of Legends en este equipo", "Ábrelo una vez y vuelve a buscar."); return; }
             if (h.Count == 0) { Poner(Nivel.Aviso, "Todavía no hay partidas que medir", "Juega una partida y vuelve a buscar: así sabré los FPS reales."); return; }
             double fps = 0, carga = 0, arranque = 0, mejor = 0;
             foreach (Partida p in h) { fps += p.Fps; carga += p.Carga; arranque += p.Arranque; mejor = Math.Max(mejor, p.Fps); }
@@ -200,7 +204,7 @@ namespace VigilanteLoL
             ficha.AppendLine(t + " Gráfica usada: " + h[0].Grafica + ", " + h[0].Tamano + ", arranque " + arranque.ToString("0") + " s.");
             Poner(fps < 45 ? Nivel.Grave : fps < 55 ? Nivel.Aviso : Nivel.Bien, "LoL va a " + fps.ToString("0") + " FPS de media", t); Lista[Lista.Count - 1].Sintoma = true;
             string causa = Datos.Texto("ultima_causa", "");
-            if (causa != "" && fps < 60) Poner(Nivel.Aviso, "En la última partida lo que más frenó LoL fue " + causa, "Lo medí mientras jugabas. Mira si abajo hay algo relacionado.");
+            if (causa != "" && fps < 60) Poner(Nivel.Aviso, "En la última partida lo que más frenó LoL fue " + causa, "Quedó medido durante la partida. Mira si abajo hay algo relacionado.");
             if (Juegos.EsLol && h.Count >= 5 && mejor < 31.5 && mejor > 28)
                 Poner(Nivel.Grave, "Parece que LoL está limitado a 30 FPS", "Ninguna partida pasó de 30. En partida: Esc > Video > Límite de FPS, y ponlo en 60 u 80.");
             if (carga + arranque > 45)
@@ -394,7 +398,7 @@ namespace VigilanteLoL
         const string GRAFICA = @"Software\Microsoft\DirectX\UserGpuPreferences";
         static string UsarPotente()
         {
-            if (Juegos.Exe == null) return "No encuentro el juego.";
+            if (Juegos.Exe == null) return "No se encuentra el juego.";
             Cambios.Registro(GRAFICA, Juegos.Exe, "GpuPreference=2;", RegistryValueKind.String);
             return "Listo. Se nota en la próxima partida.";
         }
@@ -422,7 +426,7 @@ namespace VigilanteLoL
                 double uso = (p.Cpu - a.Cpu) / 1e7 / s.Elapsed.TotalSeconds / Environment.ProcessorCount * 100;
                 if (uso > 12 && Regex.IsMatch(p.Nombre, "^(System|Secure System|Memory Compression|MsMpEng|TiWorker|TrustedInstaller|svchost|dwm|explorer|SearchIndexer|CompatTelRunner|WmiPrvSE|audiodg)$", RegexOptions.IgnoreCase))
                     Poner(Nivel.Aviso, "Windows está trabajando por detrás (" + uso.ToString("0") + "% del procesador)", "Suele ser el antivirus o una actualización. Espera a que termine antes de jugar, o reinicia.");
-                else if (uso > 12) Poner(Nivel.Aviso, p.Nombre + " gasta el " + uso.ToString("0") + "% del procesador ahora mismo", "Si no sabes que es, buscalo: un programa desconocido que gasta siempre así puede ser un virus minero. Pasa un análisis completo.", "Analizar con Windows", Abrir("windowsdefender://threat"));
+                else if (uso > 12) Poner(Nivel.Aviso, p.Nombre + " gasta el " + uso.ToString("0") + "% del procesador ahora mismo", "Si no sabes qué es, búscalo: un programa desconocido que gasta siempre así puede ser un virus minero. Pasa un análisis completo.", "Analizar con Windows", Abrir("windowsdefender://threat"));
             }
 
             if (SoloSiLibre) { ficha.AppendLine("(revisión automática: sin prueba de carga del procesador)"); return; }      // puede estar abriendose un juego
@@ -442,8 +446,108 @@ namespace VigilanteLoL
             velocidad = rinde;
             ficha.AppendLine("Bajo carga: límite " + limite.ToString("0") + "%, velocidad " + rinde.ToString("0") + "% de la nominal");
             if (rinde < 85)
+            {
                 Poner(Nivel.Grave, "El procesador se frena solo (va al " + rinde.ToString("0") + "% de su velocidad)", "Lo frena el propio equipo por calor o por falta de energía, y ningún programa puede saltárselo. " + Calor);
+                if (!Ajustes.DeMesa) Pasos("Muchas veces no es una avería: los portátiles reparten un tope de energía entre el procesador y la gráfica, y cuando los dos trabajan a la vez el equipo baja la velocidad para no pasarse.",
+                    "Lo que sí se puede hacer: jugar enchufado, con Windows en «Mejor rendimiento» (esto el programa ya lo pone durante la partida).",
+                    "Limpiar el polvo del ventilador y no apoyar el portátil sobre la cama o el sofá; una base con ventilador ayuda.",
+                    "Si tiene más de tres años, cambiar la pasta térmica en una tienda: suele devolver bastante velocidad.",
+                    "Bajar los gráficos del juego reparte mejor ese tope: con menos trabajo para la gráfica, al procesador le queda más energía.");
+            }
             else Poner(Nivel.Bien, "El procesador mantiene su velocidad", "Aguantó la prueba sin frenarse.");
+        }
+
+        // ------------------------------------------------------------------ salud del equipo
+        /// <summary>
+        /// Lo que le queda a la bateria frente a la que traia de fabrica.
+        /// </summary>
+        void Bateria()
+        {
+            if (Ajustes.DeMesa) return;
+            double fabrica = 0, queda = 0;
+            foreach (ManagementBaseObject o in Wmi(@"root\wmi", "SELECT DesignedCapacity FROM BatteryStaticData")) fabrica = Math.Max(fabrica, N(o, "DesignedCapacity"));
+            foreach (ManagementBaseObject o in Wmi(@"root\wmi", "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity")) queda = Math.Max(queda, N(o, "FullChargedCapacity"));
+            if (fabrica <= 0 || queda <= 0) return;                 // hay portatiles que no lo publican
+            double salud = queda / fabrica * 100;
+            ficha.AppendLine("Batería: " + queda.ToString("0") + " de " + fabrica.ToString("0") + " mWh de fábrica (" + salud.ToString("0") + "%)");
+            if (salud >= 80) { Poner(Nivel.Bien, "La batería está sana (" + salud.ToString("0") + "% de la capacidad de fábrica)", "Aguanta " + queda.ToString("0") + " de los " + fabrica.ToString("0") + " mWh que traía nueva."); return; }
+            Poner(salud < 60 ? Nivel.Grave : Nivel.Aviso, "La batería está al " + salud.ToString("0") + "% de su capacidad",
+                "Guarda " + queda.ToString("0") + " de los " + fabrica.ToString("0") + " mWh que traía de fábrica. Es desgaste normal: dura menos sin cargador. Muy gastada, puede apagar el portátil de golpe estando desenchufado.");
+            Pasos("Conviene jugar siempre enchufado y con el cargador original.",
+                "Para ver el detalle: abre el menú Inicio, escribe «cmd», pulsa Entrar y escribe «powercfg /batteryreport». Te dirá dónde dejó el informe.",
+                "Si está por debajo del 60%, lo que toca es cambiarla: busca «batería» y el modelo del equipo (" + Equipo() + ") o llévalo a una tienda.",
+                "Si la batería se ve hinchada o levanta el teclado, hay que dejar de usar el equipo y llevarlo a revisar.");
+        }
+
+        /// <summary>Dispositivos que Windows marca con problema: el triangulo amarillo del administrador de dispositivos.</summary>
+        void Controladores()
+        {
+            List<string> malos = new List<string>(), firmware = new List<string>();
+            foreach (ManagementBaseObject o in Wmi(@"root\cimv2", "SELECT Name, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0 AND ConfigManagerErrorCode <> 22 AND ConfigManagerErrorCode <> 45"))
+            {
+                string n = T(o, "Name");
+                if (n == "" || malos.Contains(n) || firmware.Contains(n)) continue;
+                // El firmware (la BIOS) no es un controlador: fallar ahi tiene otro arreglo y otra importancia.
+                if (Regex.IsMatch(n, "firmware|bios|uefi", RegexOptions.IgnoreCase)) { if (firmware.Count < 4) firmware.Add(n); }
+                else if (malos.Count < 8) malos.Add(n);
+            }
+            ficha.AppendLine("Dispositivos con problema: " + (malos.Count + firmware.Count == 0 ? "ninguno" : string.Join(", ", malos.ToArray()) + " " + string.Join(", ", firmware.ToArray())));
+            if (firmware.Count > 0)
+            {
+                Poner(Nivel.Aviso, "Windows no pudo instalar una actualización de la BIOS",
+                    string.Join(", ", firmware.ToArray()) + ". El equipo sigue funcionando con la que tenía. La BIOS es lo que arranca el PC y gestiona la suspensión: si el equipo se apaga de golpe mientras duerme, ponerla al día es lo primero que conviene probar.",
+                    "Abrir dispositivos", Abrir("devmgmt.msc"));
+                Pasos("Un motivo conocido es que la partición de arranque del disco no tenga sitio. Si Windows Update no puede, se prueba con el programa del propio fabricante.",
+                    "Busca en Google «soporte» y el modelo del equipo (" + Equipo() + ") para entrar en su página oficial.",
+                    "En Controladores y descargas, baja la BIOS más nueva (suele venir como un .exe que se ejecuta desde Windows).",
+                    "Enchufa el cargador, cierra todo y ejecútala. No apagues el PC mientras trabaja: el equipo se reiniciará varias veces solo.",
+                    "Si avisa de que falta espacio en la partición del sistema (EFI), eso lo tiene que ampliar alguien con herramientas de particiones; una tienda lo hace en un rato.");
+            }
+            if (malos.Count == 0) return;
+            Poner(Nivel.Aviso, malos.Count == 1 ? "Un dispositivo del equipo no tiene bien su controlador" : malos.Count + " dispositivos no tienen bien su controlador",
+                string.Join(", ", malos.ToArray()) + ". Windows " + (malos.Count == 1 ? "lo marca" : "los marca") + " con un triángulo amarillo. Si alguno es de red, de sonido o del chipset, el juego puede dar tirones aunque los FPS estén bien.",
+                "Abrir dispositivos", Abrir("devmgmt.msc"));
+            Pasos("Pulsa el botón de al lado: abre el Administrador de dispositivos de Windows.",
+                "Busca las líneas con un triángulo amarillo.",
+                "En cada una: botón derecho > Actualizar controlador > Buscar automáticamente.",
+                "Si así no lo encuentra, busca en Google «soporte» y el modelo del equipo (" + Equipo() + "), y baja de su página los controladores de chipset, red y sonido para Windows " + Win + ".",
+                "Reinicia el PC al terminar.");
+        }
+
+        /// <summary>Suma lo que ocupa una carpeta, sin pasarse de tiempo: hay temporales con miles de archivos.</summary>
+        static long Pesa(string carpeta, Stopwatch s)
+        {
+            long n = 0;
+            try
+            {
+                foreach (FileInfo f in new DirectoryInfo(carpeta).EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    n += f.Length;
+                    if (s.ElapsedMilliseconds > 4000) break;
+                }
+            }
+            catch (Exception) { }                                   // una carpeta protegida corta la cuenta: vale con lo sumado
+            return n;
+        }
+
+        /// <summary>Restos de instalaciones y de actualizaciones de Windows. Solo se miden; borrarlos lo hace Windows.</summary>
+        void Temporales()
+        {
+            if (SoloSiLibre) return;                                // la revision automatica no carga el disco
+            string w = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            Stopwatch s = Stopwatch.StartNew();
+            long total = 0;
+            foreach (string d in new string[] { Path.GetTempPath(), Path.Combine(w, "Temp"), Path.Combine(w, @"SoftwareDistribution\Download") }) total += Pesa(d, s);
+            double gb = total / 1073741824.0;
+            ficha.AppendLine("Archivos temporales: " + gb.ToString("0.0") + " GB");
+            if (gb < 3) return;
+            Poner(Nivel.Aviso, "Hay al menos " + gb.ToString("0.0") + " GB de archivos temporales",
+                "Son restos de instalaciones y de actualizaciones que ya no sirven para nada. Borrarlos no quita ningún programa ni ningún archivo tuyo, y con el disco menos lleno Windows y el juego van más sueltos.",
+                "Liberar espacio", Abrir("ms-settings:storagesense"));
+            Pasos("Pulsa el botón de al lado: abre «Almacenamiento» en la configuración de Windows.",
+                Win == "11" ? "Entra en «Archivos temporales»." : "Espera a que calcule y pulsa «Archivos temporales».",
+                "Marca «Archivos temporales», «Papelera de reciclaje» y «Limpieza de Windows Update», y pulsa «Quitar archivos».",
+                "Antes de marcar «Papelera de reciclaje», mira que no haya nada que quieras recuperar. La carpeta «Descargas» es mejor no marcarla.");
         }
 
         void OpcionesLol()
@@ -504,7 +608,7 @@ namespace VigilanteLoL
                 }
                 Inventario.Renovar();
             });
-            return "Listo: Windows lo está quitando, tarda unos segundos. Si Edge lo vuelve a instalar algún día, aquí te avisaré.";
+            return "Listo: Windows lo está quitando, tarda unos segundos. Si Edge lo vuelve a instalar algún día, volverá a salir en este informe.";
         }
 
         static int Dword(string clave, string nombre, int defecto)

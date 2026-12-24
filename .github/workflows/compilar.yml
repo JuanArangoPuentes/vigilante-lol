@@ -4,11 +4,11 @@ on:
     branches: [main]
     tags: ['v*']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  windows:
+  compilar:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Compilar
@@ -16,13 +16,49 @@ jobs:
         run: |
           .\pruebas\compilar-pruebas.ps1
           .\compilar.ps1
-      - name: Probar todo el recorrido con juegos de mentira
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programa
+          path: |
+            salida/*.exe
+            tmp/*.exe
+          if-no-files-found: error
+          retention-days: 5
+
+  # Las tres partes no dependen unas de otras: cada una en su maquina, a la vez.
+  probar:
+    needs: compilar
+    name: Probar (${{ matrix.parte }})
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [lol, juegos, instalar]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: programa
+      - name: Probar con juegos de mentira
         shell: powershell
         run: |
-          .\tmp\prueba.exe completa
+          .\tmp\prueba.exe completa ${{ matrix.parte }}
           exit $LASTEXITCODE
+
+  # Solo con etiqueta y con las tres partes bien. Se publica el mismo .exe que se ha probado.
+  publicar:
+    needs: probar
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: programa
       - name: Publicar la version
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}

@@ -51,11 +51,187 @@ namespace VigilanteLoL
             return mal;
         }
 
+        /// <summary>Juegos de mentira de las familias nuevas: Unity (registro), Minecraft y Roblox (sus archivos).</summary>
+        public static int Graficos3(string raiz)
+        {
+            int mal = 0;
+            Action<string, bool> ver = delegate(string q, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + q); if (!ok) mal++; };
+            string pro = "PanaUnity" + System.Diagnostics.Process.GetCurrentProcess().Id;
+            string uni = Path.Combine(raiz, "UnityFalso"), datos = Path.Combine(uni, "JuegoUnity_Data"), clave = @"Software\PanaPrueba\" + pro;
+            Directory.CreateDirectory(datos);
+            File.WriteAllText(Path.Combine(datos, "app.info"), "PanaPrueba\n" + pro + "\n");
+            File.WriteAllText(Path.Combine(uni, "JuegoUnity.exe"), "x");
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(clave))
+            {
+                k.SetValue("UnityGraphicsQuality_h1172827414", 3, Microsoft.Win32.RegistryValueKind.DWord);
+                k.SetValue("Screenmanager Resolution Width_h182942802", 1600, Microsoft.Win32.RegistryValueKind.DWord);
+                k.SetValue("Screenmanager Resolution Height_h2627697771", 900, Microsoft.Win32.RegistryValueKind.DWord);
+                k.SetValue("Volumen_h123", 1, Microsoft.Win32.RegistryValueKind.DWord);
+            }
+            string mine = Path.Combine(raiz, "MinecraftFalso"), opciones = Path.Combine(mine, "options.txt");
+            Directory.CreateDirectory(mine);
+            string antesMine = "version:3465\ngraphicsMode:2\nrenderDistance:12\nparticles:0\nentityShadows:true\nao:true\nlang:es_es\n".Replace("\n", "\r\n");
+            File.WriteAllText(opciones, antesMine);
+            File.WriteAllText(Path.Combine(mine, "MinecraftLauncher.exe"), "x");
+
+            Datos.Poner("juego a mano", Path.Combine(uni, "JuegoUnity.exe") + "|" + Path.Combine(mine, "MinecraftLauncher.exe"));
+            Inventario.Leer();
+
+            Juegos.Elegir(uni);
+            ver("reconoce un juego Unity", Graficos.Hay);
+            Console.WriteLine("         " + Graficos.Poner(2));
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(clave))
+                ver("baja la calidad y la resolucion, y no toca lo demas", (int)k.GetValue("UnityGraphicsQuality_h1172827414") == 0
+                    && (int)k.GetValue("Screenmanager Resolution Width_h182942802") == 1200 && (int)k.GetValue("Screenmanager Resolution Height_h2627697771") == 675 && (int)k.GetValue("Volumen_h123") == 1);
+            Graficos.Poner(0);
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(clave))
+                ver("al volver atras queda como estaba", (int)k.GetValue("UnityGraphicsQuality_h1172827414") == 3
+                    && (int)k.GetValue("Screenmanager Resolution Width_h182942802") == 1600 && (int)k.GetValue("Screenmanager Resolution Height_h2627697771") == 900);
+
+            Juegos.Elegir(mine);
+            ver("reconoce Minecraft", Graficos.Hay);
+            Graficos.Poner(1);
+            string t = File.ReadAllText(opciones);
+            ver("baja lo pesado, tambien las particulas, y no anade opciones", t.Contains("graphicsMode:0") && t.Contains("renderDistance:6") && t.Contains("particles:2")
+                && t.Contains("entityShadows:false") && t.Contains("ao:false") && t.Contains("lang:es_es") && !t.Contains("mipmapLevels"));
+            Graficos.Poner(0);
+            ver("al volver atras el archivo queda igual", File.ReadAllText(opciones) == antesMine);
+
+            string rbx = Path.Combine(raiz, "RobloxFalso"), ajustes = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Roblox\GlobalBasicSettings_13.xml");
+            bool suyo = File.Exists(ajustes);                       // en un PC con Roblox de verdad no se toca nada
+            if (!suyo)
+            {
+                Directory.CreateDirectory(rbx);
+                File.WriteAllText(Path.Combine(rbx, "RobloxPlayerBeta.exe"), "x");
+                Directory.CreateDirectory(Path.GetDirectoryName(ajustes));
+                string antesRbx = "<roblox><Item class=\"UserGameSettings\"><Properties><int name=\"GraphicsQualityLevel\">8</int><token name=\"SavedQualityLevel\">7</token></Properties></Item></roblox>";
+                File.WriteAllText(ajustes, antesRbx);
+                Datos.Poner("juego a mano", Path.Combine(rbx, "RobloxPlayerBeta.exe"));
+                Inventario.Leer();
+                Juegos.Elegir(rbx);
+                ver("reconoce Roblox", Graficos.Hay);
+                Graficos.Poner(1);
+                ver("deja la calidad al minimo", File.ReadAllText(ajustes).Contains(">1</int>") && File.ReadAllText(ajustes).Contains(">1</token>"));
+                Graficos.Poner(0);
+                ver("al volver atras el archivo queda igual", File.ReadAllText(ajustes) == antesRbx);
+                File.Delete(ajustes);
+                Directory.Delete(rbx, true);
+            }
+
+            Juegos.Elegir(Juegos.LOL);
+            Datos.Poner("juego a mano", "");
+            Inventario.Leer();
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\PanaPrueba", false);
+            Directory.Delete(uni, true); Directory.Delete(mine, true);
+            return mal;
+        }
+
+        /// <summary>
+        /// Las cuentas de las partidas: que se compara, cuando toca una sin tocar nada y que frase sale en el panel. Con un
+        /// juego cualquiera, y con un LoL de mentira que tiene sus propios registros.
+        /// </summary>
+        public static int Cuentas(string raiz)
+        {
+            int mal = 0;
+            Action<string, bool> ver = delegate(string q, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + q); if (!ok) mal++; };
+            string f = Path.Combine(Datos.Carpeta, "partidas.txt"), lol = Path.Combine(raiz, "LolFalso"), era = Juegos.Clave;
+            string guardado = File.Exists(f) ? File.ReadAllText(f) : null;
+            System.Reflection.FieldInfo donde = typeof(Lol).GetField("carpeta", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object real = donde.GetValue(null);
+            System.Globalization.CultureInfo num = System.Globalization.CultureInfo.InvariantCulture;
+            try
+            {
+                DateTime hoy = DateTime.Now;
+                int puntos = 90;
+                Action<string, DateTime, double, string, string> apuntar = delegate(string juego, DateTime cuando, double fps, string causa, string modo)
+                {
+                    string[] serie = new string[puntos];
+                    for (int k = 0; k < puntos; k++) serie[k] = "60";
+                    File.AppendAllText(f, cuando.ToString("yyyy-MM-dd HH:mm", num) + "\t" + juego + "\t" + fps.ToString("0.0", num) + "\t40\t2\t" + causa + "\t" + string.Join(" ", serie) + (modo == "" ? "" : "\t" + modo) + "\r\n");
+                };
+
+                Console.WriteLine("         -- un juego cualquiera");
+                Datos.Poner("juego", "prueba"); Datos.Poner("comparar", true);
+                File.WriteAllText(f, "");
+                puntos = 5;
+                for (int k = 0; k < 4; k++) apuntar("prueba", hoy.AddDays(-1), 90, "", "con");
+                ver("las partidas cortas no cuentan para comparar", !Balance.TocaControl() && Balance.Prueba().Contains("0 de 3 partidas con"));
+                File.WriteAllText(f, ""); puntos = 90;
+                ver("sin partidas no se deja ninguna sin tocar", !Balance.TocaControl());
+                apuntar("prueba", hoy.AddDays(-1), 60, "el disco", "con");
+                ver("tras la primera, la siguiente tampoco", !Balance.TocaControl());
+                apuntar("prueba", hoy.AddDays(-1), 62, "", "con"); apuntar("prueba", hoy.AddDays(-1), 58, "el disco", "con");
+                ver("con tres normales, la cuarta se juega sin tocar nada", Balance.TocaControl());
+                apuntar("prueba", hoy.AddDays(-1), 50, "", "sin");
+                ver("recien hecha una, no toca otra", !Balance.TocaControl());
+                apuntar("prueba", hoy.AddDays(-1), 99, "", "mixta");
+                apuntar("prueba", hoy.AddDays(-2), 49, "", "sin"); apuntar("prueba", hoy.AddDays(-3), 51, "", "sin");
+                apuntar("prueba", hoy, 61, "", "con"); apuntar("prueba", hoy, 63, "", "con"); apuntar("prueba", hoy, 64, "", "con");
+                ver("con tres sin tocar ya no se insiste", !Balance.TocaControl());
+                string p = Balance.Prueba(), s = Balance.Semana();
+                Console.WriteLine("         " + p); Console.WriteLine("         " + s);
+                ver("la comparacion sale con las dos medias y la diferencia, sin las que quedaron a medias", p.Contains("61 FPS (6 partidas)") && p.Contains("50 (3 partidas)") && p.Contains("+11 FPS"));
+                ver("la semana cuenta todas y dice la causa que se repite", s.Contains("10 partidas") && s.Contains("el disco"));
+                Datos.Poner("gráficos desde prueba", hoy.AddHours(-1).ToString("yyyy-MM-dd HH:mm", num));
+                ver("si se cambian los graficos, se empieza a comparar de cero", Balance.Prueba().Contains("3 de 3 partidas con él y 0 de 3"));
+                Datos.Poner("gráficos desde prueba", "");
+                File.WriteAllText(f, "");
+                foreach (double x in new double[] { 50, 60, 70 }) { apuntar("prueba", hoy.AddDays(-1), x, "", "con"); apuntar("prueba", hoy.AddDays(-1), x - 2, "", "sin"); }
+                ver("no presume de una diferencia que puede ser casualidad", Balance.Prueba().Contains("sin diferencia clara"));
+                File.WriteAllText(f, "");
+                for (int k = 0; k < 3; k++) apuntar("prueba", hoy.AddDays(-1), 60, "", "con");
+                Datos.Poner("comparar", false);
+                ver("apagado en Ajustes, no se deja ninguna sin tocar", !Balance.TocaControl());
+                Datos.Poner("comparar", true);
+
+                Console.WriteLine("         -- LoL, con sus propios registros");
+                Datos.Poner("juego", Juegos.LOL);
+                Directory.CreateDirectory(Path.Combine(lol, "Game"));
+                donde.SetValue(null, lol);
+                Action<DateTime, double, int, int, int> registro = delegate(DateTime cuando, double fps, int gente, int minutos, int alto)
+                {
+                    string d = Path.Combine(lol, @"Logs\GameLogs\" + cuando.ToString("yyyy-MM-ddTHH-mm-ss", num)), g = Path.Combine(d, "x_r3dlog.txt");
+                    Directory.CreateDirectory(d);
+                    System.Text.StringBuilder b = new System.Text.StringBuilder("000001.000| ALWAYS|   R3D| InitDevice(XRes = " + alto * 16 / 9 + ", YRes = " + alto + ")\r\n");
+                    for (int vez = 0; vez < 2; vez++)                // LoL escribe la plantilla mas de una vez
+                        for (int k = 0; k < gente; k++) b.Append("000006.512| ALWAYS|  ROST| CONNECTION READY | Team" + (gente > 10 ? "Order " + k : (k < 5 ? "Order " : "Chaos ") + k % 5) + ") 'x' - Champion(Lux)\r\n");
+                    b.Append((minutos * 60).ToString("000000", num) + ".000| ALWAYS|   FPS| Average FPS:           " + fps.ToString("0.00", num) + "\r\n");
+                    File.WriteAllText(g, b.ToString()); File.SetCreationTime(g, cuando);
+                };
+                File.WriteAllText(f, "");
+                registro(hoy.AddDays(-20), 30, 10, 25, 720);         // de antes de usar el programa: no se sabe
+                for (int k = 0; k < 3; k++) { DateTime d = hoy.AddDays(-6).AddHours(k * 0.5); apuntar(Juegos.LOL, d, 10, "", ""); registro(d.AddMinutes(1), 60 + k * 2, 10, 25, 720); }
+                registro(hoy.AddDays(-6).AddHours(3), 20, 10, 25, 720);         // programa cerrado, pero recien usado: el PC seguia limpio
+                ver("aprende de los registros de LoL las partidas con el programa", Balance.Prueba().Contains("3 de 3 partidas con él y 0 de 3"));
+                ver("y si faltan de las otras, pide jugar una sin tocar nada", Balance.TocaControl());
+                for (int k = 0; k < 3; k++) registro(hoy.AddDays(-3).AddHours(k), 50 + k, 10, 25, 720);
+                registro(hoy.AddDays(-2), 200, 1, 60, 720);          // practica
+                registro(hoy.AddDays(-2).AddHours(1), 90, 10, 5, 720);          // muy corta
+                registro(hoy.AddDays(-2).AddHours(2), 90, 10, 25, 1080);        // otra resolucion
+                registro(hoy.AddDays(-2).AddHours(3), 90, 18, 25, 720);         // otro modo de juego
+                registro(hoy.AddHours(-1), 51, 10, 25, 720);
+                p = Balance.Prueba(); s = Balance.Semana();
+                Console.WriteLine("         " + p); Console.WriteLine("         " + s);
+                ver("compara solo las iguales: ni practica, ni cortas, ni otra resolucion, ni otro modo", p.Contains("62 FPS (3 partidas)") && p.Contains("51 (4 partidas)") && p.Contains("+11 FPS"));
+                ver("con las jugadas sin el programa ya no hace falta sacrificar ninguna", !Balance.TocaControl());
+                ver("la semana no cuenta la de practica", s.Contains("11 partidas"));
+            }
+            catch (Exception e) { Console.WriteLine(e); ver("las cuentas de las partidas no fallan", false); }
+            finally
+            {
+                donde.SetValue(null, real);
+                Datos.Poner("juego", era);
+                if (guardado == null) File.Delete(f); else File.WriteAllText(f, guardado);
+                if (Directory.Exists(lol)) Directory.Delete(lol, true);
+            }
+            return mal;
+        }
+
         static int Main(string[] a)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             string modo = a.Length > 0 ? a[0] : "reglas";
-            if (modo == "completa") return Completa.Correr();
+            if (modo == "completa") return Completa.Correr(a.Length > 1 ? a[1] : "");
             if (modo == "reglas")
             {
                 DateTime t = DateTime.UtcNow;
@@ -64,7 +240,8 @@ namespace VigilanteLoL
                 Console.WriteLine(f.Count + " procesos en " + (DateTime.UtcNow - t).TotalMilliseconds.ToString("0.0") + " ms; admin=" + Datos.EsAdmin + " datos=" + Datos.Carpeta);
                 foreach (App x in App.Lista(f)) Console.WriteLine("{0,-9} {1,-34} {2,5} MB {3} {4} | {5}", x.Trato, x.Nombre, x.Memoria >> 20, x.ConVentana ? "VENTANA" : "       ", Reglas.Tipo(x.Nombre), x.Titulo);
             }
-            else if (modo == "graficos") return Graficos2(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
+            else if (modo == "graficos") return Graficos2(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos")) + Graficos3(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
+            else if (modo == "cuentas") return Cuentas(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
             else if (modo == "red")
             {
                 int seg = a.Length > 1 ? int.Parse(a[1]) : 20;
@@ -91,6 +268,7 @@ namespace VigilanteLoL
                 Proc p = Juegos.Buscar(Foto.Tomar());
                 Console.WriteLine("elegido: " + Juegos.Nombre + " en " + Juegos.Carpeta + "; jugando: " + (p == null ? "no" : p.Nombre));
             }
+            else if (modo == "balance") { Console.WriteLine(Balance.Prueba()); Console.WriteLine(Balance.Semana()); Console.WriteLine("toca sin tocar nada: " + Balance.TocaControl()); }
             else if (modo == "historial")
             {
                 Console.WriteLine("LoL en " + Lol.Carpeta);
