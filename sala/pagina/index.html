@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Sala de Panas crew</title>
+<link rel="icon" href="logo.jpg">
+<style>
+  :root { color-scheme: dark; --fondo: #0a0a0a; --panel: #181818; --borde: #343434; --tenue: #a8a8a8; --bien: #46be8c; --grave: #eb6458; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--fondo); color: #fff; font: 15px/1.45 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; padding: 20px; gap: 14px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  p { margin: 0; color: var(--tenue); }
+  button, select, input { font: inherit; color: #fff; background: var(--panel); border: 1px solid var(--borde); border-radius: 4px; padding: 9px 12px; }
+  button { cursor: pointer; background: #484848; border-color: #787878; }
+  button:hover { background: #606060; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  label { display: grid; gap: 5px; color: var(--tenue); font-size: 13px; }
+  form { display: grid; gap: 14px; max-width: 420px; }
+  #aviso.mal { color: var(--grave); }
+  #aviso:empty { display: none; }
+  #dentro, .dentro #entrar { display: none; }
+  .dentro #dentro { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; }
+  #gente { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  #gente li { display: grid; grid-template-columns: 1fr auto 110px; grid-auto-flow: column; align-items: center; gap: 10px; background: var(--panel); border-left: 4px solid var(--borde); padding: 10px 12px; min-height: 52px; }
+  #gente li#yo { grid-template-columns: 1fr auto; }
+  #gente li.habla { border-left-color: var(--bien); }
+  .nombre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mudo .nombre { color: var(--tenue); }
+  .nota { color: var(--tenue); font-size: 13px; text-align: right; }
+  .ver { padding: 5px 10px; font-size: 13px; }
+  input[type=range] { padding: 0; width: 110px; accent-color: #e1e1e1; }
+  #visor { position: relative; background: #000; }
+  #visor video { width: 100%; max-height: 60vh; display: block; }
+  #visor:fullscreen video { max-height: 100vh; height: 100vh; }
+  #grande { position: absolute; right: 8px; top: 8px; padding: 5px 10px; font-size: 13px; }
+  .mandos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+  .mandos .apagado { background: var(--grave); border-color: var(--grave); color: #0a0a0a; }
+  #salir { background: var(--panel); border-color: var(--borde); margin-left: auto; }
+  details { border-top: 1px solid var(--borde); padding-top: 12px; }
+  summary { cursor: pointer; color: var(--tenue); }
+  details div { display: grid; gap: 12px; padding-top: 12px; max-width: 420px; }
+</style>
+</head>
+<body>
+<h1>Sala de Panas crew</h1>
+<p id="aviso" role="status"></p>
+<form id="entrar">
+  <label>Nombre<input id="nombre" maxlength="24" autocomplete="off" required></label>
+  <label>Clave de la sala<input id="clave" type="password" maxlength="60" autocomplete="off" required></label>
+  <p>Entran juntos todos los que escriban la misma clave.</p>
+  <div><button id="boton">Entrar</button></div>
+</form>
+<section id="dentro">
+  <p id="cuantos"></p>
+  <ul id="gente"></ul>
+  <div id="visor" hidden><video id="pantalla" playsinline></video><button id="grande" type="button">Pantalla completa</button></div>
+  <div class="mandos">
+    <button id="micro" type="button">Silenciar</button><button id="sonido" type="button">Dejar de oír</button><button id="compartir" type="button">Compartir pantalla</button><button id="salir" type="button">Salir</button>
+  </div>
+  <p id="usando"></p>
+  <details><summary>Micrófono, sonido y ruido</summary><div>
+    <label>Micrófono<select id="elige-micro"></select></label>
+    <label>Sonido<select id="elige-sonido"></select></label>
+    <label>Ruido de alrededor<select id="limpieza"><option value="alta">Quitar todo lo que no sea la voz</option><option value="normal">Quitar solo el ruido de fondo</option><option value="nada">No quitar nada</option></select></label>
+  </div></details>
+</section>
+<script type="module" src="sala.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "name": "panas-sala",
+  "main": "servidor/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "pagina", "binding": "PAGINA" },
+  "durable_objects": { "bindings": [{ "name": "SALA", "class_name": "Sala" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sala"] }]
+}

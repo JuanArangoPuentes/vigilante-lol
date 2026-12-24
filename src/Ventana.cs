@@ -39,7 +39,7 @@ namespace VigilanteLoL
             marca.AutoSize = false; marca.Size = new Size(Tema.P(190), Tema.P(26)); marca.TextAlign = ContentAlignment.MiddleCenter; marca.Margin = new Padding(0, 0, 0, Tema.P(16)); lado.Controls.Add(marca);
             contenido.Dock = DockStyle.Fill; contenido.Padding = new Padding(Tema.P(24), Tema.P(20), Tema.P(16), Tema.P(16));
             Controls.Add(contenido); Controls.Add(lado);
-            Pagina(lado, "Panel", PaginaPanel()); Pagina(lado, "Juego", PaginaJuego()); Pagina(lado, "Aplicaciones", PaginaAplicaciones()); Pagina(lado, "Estado", PaginaEstado()); Pagina(lado, "Ajustes", PaginaAjustes());
+            Pagina(lado, "Panel", PaginaPanel()); Pagina(lado, "Juego", PaginaJuego()); Pagina(lado, "Aplicaciones", PaginaAplicaciones()); Pagina(lado, "Estado", PaginaEstado()); if (Sala.Hay) Pagina(lado, "Sala", PaginaSala()); Pagina(lado, "Ajustes", PaginaAjustes());
             Label version = Tema.Rotulo("Versión " + Novedades.Version, Tema.F(8.5f), Tema.Tenue); version.Margin = new Padding(Tema.P(20), Tema.P(14), 0, 0); lado.Controls.Add(version);
             Ir(primera ? "Aplicaciones" : "Panel");
 
@@ -684,6 +684,43 @@ namespace VigilanteLoL
             if (Nativo.PantallaCompleta() || Vigilante.RiotArrancando(Foto.Tomar())) return;    // se juega a otra cosa o se abre Riot
             Datos.Poner("revisar", false); Datos.Poner("revisado", hoy);
             EnVentana(delegate { Buscar(true); });
+        }
+
+        // ------------------------------------------------------------------ sala de voz
+        Control PaginaSala()
+        {
+            TableLayoutPanel t = Columna();
+            t.Controls.Add(Tema.Rotulo("Sala de voz", Tema.Negrita(20), Tema.Texto));
+            Label l = Tema.Rotulo("Para hablar y compartir la pantalla con otras personas que tengan el programa. Entran juntas todas las que escriban la misma clave.", Tema.F(10), Tema.Tenue);
+            l.MaximumSize = new Size(Tema.P(740), 0); l.Margin = new Padding(0, 0, 0, Tema.P(14)); t.Controls.Add(l);
+            TextBox nombre = Campo(Datos.Texto("sala nombre", "")), clave = Campo(Datos.Texto("sala clave", ""));
+            nombre.MaxLength = 24; clave.MaxLength = 60;
+            t.Controls.Add(Tema.Rotulo("Nombre", Tema.F(10), Tema.Texto)); t.Controls.Add(nombre);
+            t.Controls.Add(Tema.Rotulo("Clave de la sala", Tema.F(10), Tema.Texto));
+            Button inventa = Tema.Boton1("Inventar una", false), copia = Tema.Boton1("Copiar", false);
+            t.Controls.Add(Fila(clave, inventa, copia));
+            Button entra = Tema.Boton1("Entrar a la sala", true);
+            Label dice = Tema.Rotulo("", Tema.F(10), Tema.Aviso); dice.Margin = new Padding(Tema.P(4), Tema.P(8), 0, 0);
+            t.Controls.Add(Fila(entra, dice));
+            Label como = Tema.Rotulo("Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. Se quita el ruido de alrededor. La voz va cifrada de un equipo a otro.", Tema.F(9.5f), Tema.Tenue);
+            como.MaximumSize = new Size(Tema.P(740), 0); t.Controls.Add(como);
+            inventa.Click += delegate { clave.Text = Sala.Inventar(); dice.Text = "Hay que enviársela a los demás."; };
+            copia.Click += delegate { try { if (clave.Text.Trim() != "") { Clipboard.SetText(clave.Text.Trim()); dice.Text = "Copiada."; } } catch (System.Runtime.InteropServices.ExternalException) { dice.Text = "No se pudo copiar. Prueba otra vez."; } };
+            entra.Click += delegate
+            {
+                string n = nombre.Text.Trim(), c = clave.Text.Trim();
+                if (n == "") { dice.Text = "Falta el nombre."; nombre.Focus(); return; }
+                if (c.Length < 6) { dice.Text = "La clave tiene que tener al menos 6 caracteres."; clave.Focus(); return; }
+                Datos.Poner("sala nombre", n); Datos.Poner("sala clave", c);
+                try { dice.Text = Sala.Abrir(n, c) ?? ""; } catch (Exception e) { dice.Text = "No se pudo abrir la sala: " + e.Message; }
+            };
+            return t;
+        }
+        static TextBox Campo(string texto)
+        {
+            TextBox c = new TextBox();
+            c.Text = texto; c.Width = Tema.P(300); c.Font = Tema.F(11); c.BackColor = Tema.Panel; c.ForeColor = Tema.Texto; c.BorderStyle = BorderStyle.FixedSingle; c.Margin = new Padding(0, 0, Tema.P(8), Tema.P(12));
+            return c;
         }
 
         // ------------------------------------------------------------------ ajustes

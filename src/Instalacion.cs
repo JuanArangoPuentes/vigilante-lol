@@ -139,11 +139,12 @@ namespace VigilanteLoL
             return Path.Combine(Environment.GetFolderPath(f), Datos.NOMBRE + ".lnk");
         }
 
-        static void Acceso(string lnk, string exe)
+        static void Acceso(string lnk, string exe) { Acceso(lnk, exe, ""); }
+        public static void Acceso(string lnk, string exe, string args)
         {
             object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             object a = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnk });
-            foreach (string[] p in new string[][] { new string[] { "TargetPath", exe }, new string[] { "WorkingDirectory", Path.GetDirectoryName(exe) }, new string[] { "Description", "Toda la potencia del PC para tu juego" } })
+            foreach (string[] p in new string[][] { new string[] { "TargetPath", exe }, new string[] { "Arguments", args }, new string[] { "WorkingDirectory", Path.GetDirectoryName(exe) }, new string[] { "Description", "Toda la potencia del PC para tu juego" } })
                 a.GetType().InvokeMember(p[0], BindingFlags.SetProperty, null, a, new object[] { p[1] });
             a.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, a, null);
         }
@@ -211,7 +212,7 @@ namespace VigilanteLoL
         {
             // rmdir sin /s solo borra carpetas vacias: nada que no sea nuestro se pierde.
             ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                "/d /c ping -n 6 127.0.0.1 >nul & del /f /q \"" + Path.Combine(c, EXE) + "\" & rmdir /s /q \"" + Datos.Carpeta + "\" & rmdir \"" + c + "\" & rmdir \"" + Defecto + "\"");
+                "/d /c ping -n 6 127.0.0.1 >nul & del /f /q \"" + Path.Combine(c, EXE) + "\" & rmdir /s /q \"" + Datos.Carpeta + "\" & rmdir /s /q \"" + Sala.Carpeta + "\" & rmdir \"" + Path.GetDirectoryName(Sala.Carpeta) + "\" & rmdir \"" + c + "\" & rmdir \"" + Defecto + "\"");
             i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = Environment.SystemDirectory;
             Process.Start(i).Dispose();
         }
