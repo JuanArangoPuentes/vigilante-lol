@@ -5,7 +5,7 @@
 // Mientras no hay voz sale silencio de verdad, y entonces no se envia nada. El sonido va 64 ms por detras de la
 // decision, para no comerse el principio de las palabras. El volumen se iguala segun la voz, no segun el ruido.
 
-const HZ = 8000, VENTANA = 320, SALTO = 128, LARGO = Math.round(HZ / 50), CORTO = Math.round(HZ / 400);
+const HZ = 8000, VENTANA = 256, SALTO = 128, LARGO = Math.round(HZ / 50), CORTO = Math.round(HZ / 400);
 const LEJOS = 18, AGUANTA = 22, IDEAL = -22, INICIAL = -34;
 const SEGUIDAS = 4;                     // 64 ms de tono: medido con teclados, con 3 se cuela casi la mitad de los golpes y con 5 se pierden principios de palabra
 const db = x => 10 * Math.log10(x + 1e-12);
