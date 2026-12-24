@@ -184,6 +184,7 @@ namespace VigilanteLoL
             if (limpiar && !porEmpezar && (juego != null || !RiotArrancando(foto)))
             {
                 limpiar = false; delBoton = true;
+                volver = false;                                             // lo cierra para jugar ahora: no se devuelve hasta que haya jugado
                 if (control && juego != null) res.Mixta = true;             // esta partida ya no sirve de comparacion
                 control = false;
                 Olvidar(); cola.Clear(); pedido = null;

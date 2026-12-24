@@ -538,16 +538,16 @@ namespace VigilanteLoL
             Stopwatch s = Stopwatch.StartNew();
             long total = 0;
             foreach (string d in new string[] { Path.GetTempPath(), Path.Combine(w, "Temp"), Path.Combine(w, @"SoftwareDistribution\Download") }) total += Pesa(d, s);
-            double gb = total / 1073741824.0;
-            ficha.AppendLine("Archivos temporales: " + gb.ToString("0.0") + " GB");
-            if (gb < 3) return;
+            double gb = total / 1073741824.0, libre = new DriveInfo(w.Substring(0, 1)).AvailableFreeSpace / 1073741824.0;
+            ficha.AppendLine("Archivos temporales: al menos " + gb.ToString("0.0") + " GB, con " + libre.ToString("0") + " GB libres");
+            if (gb < 3 || libre > 40) return;                       // si sobra sitio, borrarlos no cambia nada
             Poner(Nivel.Aviso, "Hay al menos " + gb.ToString("0.0") + " GB de archivos temporales",
-                "Son restos de instalaciones y de actualizaciones que ya no sirven para nada. Borrarlos no quita ningún programa ni ningún archivo tuyo, y con el disco menos lleno Windows y el juego van más sueltos.",
+                "Son restos de instalaciones y de actualizaciones. Quedan " + libre.ToString("0") + " GB libres, y con el disco casi lleno Windows va a tirones. Borrarlos no quita ningún programa ni ningún documento.",
                 "Liberar espacio", Abrir("ms-settings:storagesense"));
             Pasos("Pulsa el botón de al lado: abre «Almacenamiento» en la configuración de Windows.",
                 Win == "11" ? "Entra en «Archivos temporales»." : "Espera a que calcule y pulsa «Archivos temporales».",
-                "Marca «Archivos temporales», «Papelera de reciclaje» y «Limpieza de Windows Update», y pulsa «Quitar archivos».",
-                "Antes de marcar «Papelera de reciclaje», mira que no haya nada que quieras recuperar. La carpeta «Descargas» es mejor no marcarla.");
+                "Marca «Archivos temporales» y «Limpieza de Windows Update», y pulsa «Quitar archivos».",
+                "Mejor no marcar «Descargas» ni «Papelera de reciclaje» sin mirar antes si hay algo que quieras guardar.");
         }
 
         void OpcionesLol()
