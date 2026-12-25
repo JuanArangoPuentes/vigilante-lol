@@ -34,13 +34,13 @@ try {
   ver('quien solo hace ruido no se oye', o.Beto.suena < 3, t(o.Beto));
 
   await caro.pulsa('micro'); await espera(600);
-  o = await oye(beto, 2.5); ver('al silenciarse no se le oye', o.Caro.suena < 1 && await beto.di(`[...document.querySelectorAll('#gente .nota')].some(x => x.textContent.includes('silenciado'))`), t(o.Caro));
+  o = await oye(beto, 2.5); ver('al silenciarse no se le oye', o.Caro.suena < 1 && await beto.di(`[...document.querySelectorAll('#gente .nota')].some(x => x.textContent.includes('Silenciado'))`), t(o.Caro));
   await caro.pulsa('micro');
   await caro.di(`(() => { document.querySelector('[name=modo][value=tecla]').click(); document.getElementById('tecla').click(); dispatchEvent(new KeyboardEvent('keydown', { key: 'm', keyCode: 77 })); })()`); await espera(600);
   ver('se elige la tecla, y se le pide al programa que la mire', suyo.dicho.findLast(m => m.t === 'tecla')?.vk === 77 && JSON.parse(suyo.ajustes).tecla === 'M');
   o = await oye(beto, 2.5); ver('con tecla, sin pulsarla no se oye', o.Caro.suena < 1, t(o.Caro));
   s.programa('caro', { t: 'tecla', si: true }); await espera(250); o = await oye(beto, 4); ver('mientras se pulsa, sí', o.Caro.suena > 25, t(o.Caro));
-  s.programa('caro', { t: 'tecla', si: false }); await espera(700); o = await oye(beto, 2); ver('y al soltarla se calla', o.Caro.suena < 1, t(o.Caro));
+  s.programa('caro', { t: 'tecla', si: false }); await espera(1200); o = await oye(beto, 2); ver('y al soltarla se calla', o.Caro.suena < 1, t(o.Caro));
   await caro.di(`document.querySelector('[name=modo][value=voz]').click()`);
   await caro.di(`(e => { e.value = 200; e.dispatchEvent(new Event('input')); })(document.getElementById('mi-voz'))`); await espera(300); const alta = (await oye(beto, 5)).Caro.nivel;
   await caro.di(`(e => { e.value = 40; e.dispatchEvent(new Event('input')); })(document.getElementById('mi-voz'))`); await espera(300); const baja = (await oye(beto, 5)).Caro.nivel;
@@ -81,7 +81,8 @@ try {
   const t1 = Date.now(); await caro.pulsa('salir');
   ver('quien sale desaparece enseguida', await hasta(async () => await ana.di(`__sala.red.gente.size`) === 1 && await ana.di(`document.querySelectorAll('#gente li').length`) === 2) && Date.now() - t1 < 3000);
   await caro.pulsa('volver'); ver('y puede volver a entrar', await juntos(gente));
-  await s.usuario('caro', 'Caro', 'otra clave'); await caro.ir(`http://127.0.0.1:${P}/caro/`); await espera(800);
+  await s.usuario('caro', 'Caro', 'otra clave'); s.ensordecer(1); await caro.ir(`http://127.0.0.1:${P}/caro/`); await espera(800);
+  ver('si el servidor abre pero no contesta, lo vuelve a intentar', await hasta(() => caro.di(`__sala.red?.unida`), 12_000));
   ver('y cambiarse a otra sala', await caro.di(`__sala.red.unida && __sala.red.gente.size === 0`) && await ana.di(`__sala.red.gente.size`) === 1);
   }
   const e = gente.flatMap(q => q.fallos.filter(x => !/WebSocket connection to/.test(x)).map(x => q.nombre + ': ' + x));

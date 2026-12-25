@@ -44,8 +44,11 @@ try {
   await ana.di(`(async () => { const q = __sala.listas.crear(); for (let i = 0; i < 450; i++) q.canciones.push({ tipo: 'youtube', ref: 'x' + i, titulo: 'Una canción con un nombre bastante largo, número ' + i + ' ' + 'ñ'.repeat(80), artista: 'Quien canta', dura: 0 }); await __sala.listas.meter(q.id, { tipo: 'youtube', ref: 'abcdefghijk', titulo: 'La última', artista: '', dura: 0 }); })()`);
 
   const { sesion } = await api('entrar', { nombre: 'Ana Maria', clave: estira('Ana Maria', CLAVE) }); ver('sus listas suben al servidor', await hasta(async () => (await api('traer', { sesion })).listas.includes('La última'), 20000));
+  const va = await api('traer', { sesion }); await api('guardar', { sesion, desde: va.cuando, listas: JSON.stringify([...JSON.parse(va.listas), { id: 'otra', nombre: 'Hecha en otro equipo', canciones: [] }]) });
+  await ana.di(`__sala.listas.meter(__sala.listas.l[0].id, { tipo: 'youtube', ref: 'abcdefghijl', titulo: 'Y una más', artista: '', dura: 0 })`);
+  ver('si se cambian a la vez en dos equipos, se juntan', await hasta(async () => { const l = await ana.di(`JSON.stringify(__sala.listas.l)`); return l.includes('Hecha en otro equipo') && l.includes('Y una más') && (await api('traer', { sesion })).listas === l; }, 12000));
   const otro = await abre('pc2');
-  r = await otro.manda('entrar', 'ana maría', CLAVE); ver('en otro equipo entra con la misma cuenta: su sala y sus listas están', r.vale && r.codigo === codigo && r.salas === 1 && r.listas.includes('La última') && JSON.parse(r.listas)[0].canciones.length === 451, Math.round(r.listas.length / 1024) + ' KB de listas');
+  r = await otro.manda('entrar', 'ana maría', CLAVE); ver('en otro equipo entra con la misma cuenta: su sala y sus listas están', r.vale && r.codigo === codigo && r.salas === 1 && r.listas.includes('La última') && JSON.parse(r.listas).map(q => q.canciones.length).join() === '452,0', Math.round(r.listas.length / 1024) + ' KB de listas');
 
   const id = (await s.admin('panel')).cuentas.find(c => c.codigo === codigo).id;
   await s.admin('bloquear', { cuenta: id, si: true });

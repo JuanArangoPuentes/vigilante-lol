@@ -7,9 +7,9 @@ const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + 
 new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', readFileSync(new URL('../pagina/puerta.js', import.meta.url), 'utf8'))(
   class { constructor() { this.port = { postMessage() {} }; } }, (n, c) => { Clase = c; }, HZ);
 
-function pasar(x) {
-  const p = new Clase(), s = new Float32Array(x.length);
-  for (let i = 0; i + 128 <= x.length; i += 128) { const b = new Float32Array(128); p.process([[x.subarray(i, i + 128)]], [[b]]); s.set(b, i); }
+function pasar(x, dice = () => {}) {
+  const p = new Clase(), s = new Float32Array(x.length); let i = 0; p.port.postMessage = m => dice(m, i / HZ);
+  for (; i + 128 <= x.length; i += 128) { const b = new Float32Array(128); p.process([[x.subarray(i, i + 128)]], [[b]]); s.set(b, i); }
   return s;
 }
 const T = HZ / 50, RETRASO = Math.round(HZ * 0.064);                         // trozos de 20 ms
@@ -42,6 +42,12 @@ r = pasan(seguido, s2, i => i > n + HZ && habla(i - n)); ver('otra voz al fondo 
 const media = x => { const l = []; for (let i = HZ * 4; i + T + RETRASO < n; i += T) if (habla(i)) l.push(nivel(x, i + RETRASO, i + RETRASO + T)); return l.sort((a, b) => a - b)[l.length >> 1]; };
 const floja = media(pasar(por(voz, -14))), fuerte = media(pasar(por(voz, 8)));
 ver('iguala el volumen de quien habla bajo y quien habla alto', Math.abs(floja - fuerte) < 5, floja.toFixed(0) + ' y ' + fuerte.toFixed(0) + ' dB, y entraban con 22 de diferencia');
+// Un microfono casi mudo: la puerta no deja pasar nada, y se avisa. El nivel que se dice es el de la voz mientras habla.
+const suena = 10 * Math.log10((() => { let e = 0, k = 0; for (let i = 0; i + T < n; i += T) if (habla(i)) { e += 10 ** (nivel(voz, i, i + T) / 10); k++; } return e / k; })()), a = L => suma(por(voz, L - suena), ventilador(n, L - 30));
+const avisos = x => { const l = []; pasar(x, (m, seg) => { if ('bajo' in m) l.push([m.bajo, seg]); else if (m.abierta && !l.pasa) l.pasa = seg; }); return l; };
+let l = avisos(a(-60)); ver('con el micrófono casi mudo, avisa en los primeros segundos', l.length === 1 && l[0][0] && l[0][1] < 10 && !l.pasa, l.map(x => x[1].toFixed(1) + ' s').join() || 'no avisa');
+l = avisos((x => { x.set(a(-60)); x.set(voz, n); return x; })(new Float32Array(n * 2))); ver('y al pasar voz se quita el aviso', l.length === 2 && !l[1][0] && Math.abs(l[1][1] - l.pasa) < 0.1, l.map(x => x[1].toFixed(1) + ' s').join() || 'no avisa');
+ver('con una voz normal o floja, con ruido solo o con otra persona al fondo, no', [voz, a(-50), ruido, fondo, suma(ventilador(n, -70), teclado(n, -50)), seguido].every(x => !avisos(x).length));
 let ms = 1e9; for (let i = 0; i < 3; i++) { const t0 = performance.now(); pasar(mezcla); ms = Math.min(ms, performance.now() - t0); }       // lo mejor de tres: si el equipo esta ocupado, mediria a los demas
 ver('gasta poco', ms / (n / HZ) < 10, (ms / (n / HZ) / 10).toFixed(2) + '% de un núcleo');
 process.exit(mal ? 1 : 0);

@@ -17,7 +17,8 @@ const fin = async () => { console.log(mal ? mal + ' FALLOS' : 'TODO BIEN'); awai
 // ---------------------------------------------------------------- lo que pone Cloudflare
 class Punta {                                                   // un extremo de un WebSocket
   l = []; cerrada = false; ficha = null;
-  send(x) { if (this.cerrada) throw new TypeError("Can't call WebSocket send() after close()."); if (typeof x !== 'string') throw new TypeError('texto'); this.otra.llega(x); }
+  accept() {}
+  send(x) { if (this.cerrada) { if (this.objeto) throw new TypeError("Can't call WebSocket send() after close()."); return; } if (typeof x !== 'string') throw new TypeError('texto'); this.otra.llega(x); }
   close() { if (!this.cerrada) { this.cerrada = this.otra.cerrada = true; this.objeto?.ido(this); this.otra.objeto?.ido(this.otra); } }
   llega(x) { if (this.objeto) this.objeto.mensaje(this, x); else this.l.push(x === 'pong' ? x : JSON.parse(x)); }
   serializeAttachment(d) { const t = JSON.stringify(d); if (t.length > 16_384) throw new Error('ficha demasiado grande'); this.ficha = t; }
@@ -71,8 +72,9 @@ ver('contesta', (await (await pide('/')).text()) === 'Panas crew game boost');
 let JEFE = '';
 if (AQUI || process.argv[3]) { const q = await api('quien', { enlace: ALTA }); JEFE = q.nombre ?? ''; ver('la cuenta del administrador nace con el servidor' + (DE_VERDAD ? ', y se llama ' + q.nombre : ''), DE_VERDAD ? !!q.nombre : q.nombre === 'Mando', q); }
 ver('a la sala solo se llega desde el programa', (await pideSala(NADIE, { Upgrade: 'websocket' })).status === 403 && (await pideSala(NADIE, { Upgrade: 'websocket', Origin: 'https://malo.example' })).status === 403 && (await pideSala(NADIE, { Origin: YO })).status === 426);
-ver('sin cuenta no se entra', (await entra('f'.repeat(64), NADIE)).ultimo('fuera')?.por === 'usuario' && /no son correctos/.test((await api('entrar', { nombre: 'nadie' + randomBytes(4).toString('hex'), clave: 'f'.repeat(64) })).mal));
-ver('ninguna otra web puede llamar, ni mandar de más', await api('entrar', {}, { Origin: 'https://malo.example' }) === 403 && await api('entrar', 'x'.repeat(70_000)) === 413 && !!(await api('entrar', 'no es json')).mal);
+const inventada = await entra('f'.repeat(64), NADIE); ver('probando salas al azar no se entra' + (DE_VERDAD ? '' : ' ni se crea ninguna'), inventada.ultimo('fuera')?.por === 'sala' && inventada.w.cerrada && (DE_VERDAD || env.SALAS.l.size === 0), inventada.l);
+ver('sin cuenta no se entra', /no son correctos/.test((await api('entrar', { nombre: 'nadie' + randomBytes(4).toString('hex'), clave: 'f'.repeat(64) })).mal));
+ver('ninguna otra web puede llamar, ni mandar de más', await api('entrar', {}, { Origin: 'https://malo.example' }) === 403 && await api('entrar', 'x'.repeat(70_000)) === 413 && await api('entrar', 'x'.repeat(400_000)) === 413 && !!(await api('entrar', 'no es json')).mal);
 const pag = await pide('/cambiar'); ver('sirve la página de la contraseña', pag.status === 200 && /default-src 'none'/.test(pag.headers.get('content-security-policy')) && (await pag.text()).includes('cambiar.js') && (await (await pide('/cambiar.js')).text()).includes('600000'));
 if (!AQUI) await fin();
 
@@ -80,10 +82,12 @@ if (!AQUI) await fin();
 ver('y pone su contraseña con el enlace', (await api('cambiar', { enlace: ALTA, clave: estira(JEFE, 'una de prueba') })).nombre === JEFE && !!(await api('quien', { enlace: ALTA })).mal);
 const mando = await api('entrar', { nombre: JEFE.toLowerCase(), clave: estira(JEFE, 'una de prueba') }); ver('entra y es administrador', mando.admin === true);
 const sala = await api('admin/crearsala', { sesion: mando.sesion, nombre: 'Los panas' }), ana = await api('registrar', { nombre: 'Ana', clave: estira('Ana', 'abcd') }), beto = await api('registrar', { nombre: 'Beto', clave: estira('Beto', 'abcd') });
-ver('crea una sala, y los demás se unen con el código', (await api('unirse', { sesion: ana.sesion, codigo: sala.codigo })).sala?.id === sala.id && (await api('unirse', { sesion: beto.sesion, codigo: sala.codigo })).sala?.id === sala.id);
+ver('crea una sala, y los demás se unen con el código', !!sala.id && (await api('unirse', { sesion: ana.sesion, codigo: sala.codigo })).sala?.id === sala.id && (await api('unirse', { sesion: beto.sesion, codigo: sala.codigo })).sala?.id === sala.id);
 ver('el programa da señales y recibe sus salas', (await api('latido', { sesion: ana.sesion, version: '2.8', en: '' })).salas?.[0]?.nombre === 'Los panas');
 const L = JSON.stringify([{ id: '1', nombre: 'Mía', canciones: Array.from({ length: 900 }, (_, i) => ({ ref: 'x' + i, titulo: 'ñ'.repeat(100) })) }]); ver('guarda y devuelve listas largas', (await api('guardar', { sesion: ana.sesion, listas: L })).cuando > 0 && (await api('traer', { sesion: ana.sesion })).listas === L);
 
+ver('lo que se dicen por dentro no se puede pedir desde fuera', (await Promise.all(['pase', 'hay', 'orden'].map(q => api(q, { sesion: ana.sesion, sala: sala.id, borrada: true })))).every(r => /no existe/.test(r.mal)));
+ver('en una sala que sí existe, sin cuenta tampoco', (await entra('f'.repeat(64), sala.id)).ultimo('fuera')?.por === 'usuario');
 const a = await entra(ana.sesion, sala.id), b = await entra(beto.sesion, sala.id);
 ver('entran y se presentan', a.ultimo('dentro')?.sala === 'Los panas' && b.ultimo('dentro')?.gente[0]?.nombre === 'Ana' && a.ultimo('entra')?.nombre === 'Beto' && String(b.ultimo('dentro')?.ice[0]?.urls).startsWith('stun:'));
 a.di({ t: 'a', para: b.ultimo('dentro').id, d: 'oferta' }); await espera(10); ver('se ponen de acuerdo para llamarse', b.ultimo('a')?.d === 'oferta');
@@ -101,6 +105,12 @@ a.di({ t: 'm', id: crypto.randomUUID(), archivo: { id: idFoto, nombre: 'foto.png
 if (DE_VERDAD) await new Promise(r => setTimeout(r, 15_000));                  // a los diez segundos callada, la sala se duerme
 f.di({ t: 'm', id: crypto.randomUUID(), texto: 'después de dormir' }); await espera(20); ver('al despertar la sala, siguen todos', a.ultimo('m')?.m.texto === 'después de dormir' && a.ultimo('m').m.nombre === JEFE); f.w.close(); await espera(20);
 
+// Si la oficina no contesta, la conexion no se puede quedar abierta y callada.
+if (!DE_VERDAD) {
+  const oficina = env.OFICINA, grita = console.error; let dicho = 0; const g = await enchufa(sala.id);
+  env.OFICINA = { ...oficina, get: () => ({ fetch: async () => { throw new Error('la oficina no contesta'); } }) }; console.error = () => dicho++; g.send(JSON.stringify({ t: 'hola', sesion: mando.sesion })); await espera(20); env.OFICINA = oficina; console.error = grita;
+  ver('si el servidor tropieza al entrar, corta para que se vuelva a intentar', g.cerrada && !g.l.length && dicho === 1 && !!(await entra(mando.sesion, sala.id)).ultimo('dentro'));
+}
 // Direcciones de paso, para las redes cerradas: se piden a Cloudflare con la clave del servidor.
 if (!DE_VERDAD) {
   const real = globalThis.fetch; let pedido = null; env.TURN_ID = 'id'; env.TURN_CLAVE = 'clave';

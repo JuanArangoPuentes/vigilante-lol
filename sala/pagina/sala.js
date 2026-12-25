@@ -4,14 +4,24 @@ import { Voz } from './voz.js';
 import { Red, CALIDAD } from './red.js';
 import { api, panel } from './admin.js';
 import { Charla, pesa, avance } from './charla.js';
-import { reales, corto } from './aparatos.js';
+import { reales, corto, bluetooth } from './aparatos.js';
 import { Musica } from './musica.js';
 import { Listas } from './listas.js';
 import { monta } from './pestana.js';
 
 const $ = id => document.getElementById(id);
 const crea = (e, clase, texto) => { const x = document.createElement(e); if (clase) x.className = clase; if (texto != null) x.textContent = texto; return x; };
-const avisa = (t, mal) => { $('aviso').textContent = t; $('aviso').className = mal ? 'mal' : ''; };
+const CERRADO = 'El programa se ha cerrado o se ha actualizado. Lo que se cambie aquí no se guarda: cierra esta ventana y vuelve a entrar desde el programa.', REPETIDA = 'Se ha abierto en otra ventana.';
+
+// Arriba sale lo ultimo que haya que decir y, detras, lo que siga pasando: eso no lo borra lo siguiente que se diga, y se quita solo cuando se arregla.
+const pasa = { programa: '', sala: '', micro: '' };
+let dicho = '', grave = false;
+function cartel() { const l = Object.values(pasa).filter(Boolean); $('aviso').textContent = [dicho, ...l].filter(Boolean).join(' '); $('aviso').className = grave || l.length ? 'mal' : ''; }
+const desliza = e => e.style.setProperty('--v', (e.value - e.min) / (e.max - e.min || 1));       // hasta donde se pinta lleno un regulador
+const regula = (e, v) => { e.value = v; desliza(e); };
+addEventListener('input', e => { if (e.target.type === 'range') desliza(e.target); }, true);
+const avisa = (t, mal) => { dicho = t; grave = !!mal; cartel(); };
+const sigue = (que, t) => { if (pasa[que] !== t) { pasa[que] = t; cartel(); } };
 
 // Lo de fabrica: se entra y se habla. Lo demas lo cambia cada uno en Configuracion.
 const aj = { modo: 'voz', vk: 0, tecla: '', ruido: 'alta', miVoz: 100, otros: 100, micro: '', sonido: '', calidad: 'fluida', musica: 50, volumenes: {} };
@@ -19,18 +29,22 @@ let guardando;
 const guarda = () => { clearTimeout(guardando); guardando = setTimeout(() => programa.decir({ t: 'ajustes', ajustes: aj }), 400); };
 
 const programa = new Programa(), caras = new Map(), estado = { micro: true, sonido: true, pantalla: false, juego: false, musica: false };
-let yo, voz, red, charla, musica, listas, pestana, reloj, ultima = 0, mirando = null;
+let yo, voz, red, charla, musica, listas, pestana, reloj, ultima = 0, mirando = null, tarde = 0, repetida = false;
 
 // ---------------------------------------------------------------- entrar y salir
 const porque = e => e?.name === 'NotAllowedError' ? 'No hay permiso para usar el micrófono: se puede escuchar, pero no hablar. Se permite en el candado de la barra de esta ventana.'
   : e?.name === 'NotFoundError' ? 'No hay ningún micrófono conectado: se puede escuchar, pero no hablar.'
   : e?.name === 'NotReadableError' ? 'Otro programa tiene ocupado el micrófono.' : 'No se pudo usar el micrófono: ' + (e?.message ?? e);
 
+/** No se puede entrar: se dice por que y se deja probar otra vez. Sin el programa detras no se puede, falle lo que falle. */
+function noentra(texto) { voz?.cerrar(); if (!programa.abierto) { sigue('programa', ''); texto = CERRADO; } $('dice').textContent = texto; $('volver').hidden = false; }
 async function entrar() {
-  $('volver').hidden = true; $('dice').textContent = 'Entrando en la sala…'; avisa('');
+  avisa(''); if (!programa.abierto) return noentra();
+  $('volver').hidden = true; $('dice').textContent = 'Entrando en la sala…';
   voz = new Voz({ fijos: { micro: aj.micro, sonido: aj.sonido }, limpieza: aj.ruido, volumen: aj.miVoz / 100, conTecla: aj.modo === 'tecla' });
   try { await voz.abrir(); } catch (e) { voz.fallo = e; }
-  if (voz.fallo) avisa(porque(voz.fallo), true);
+  if (repetida) return;                                         // mientras tanto se ha abierto otra ventana, y es la que vale
+  if (!voz.destino) { console.warn('al preparar el sonido', voz.fallo); return noentra('No se ha podido preparar el sonido de la sala. Prueba a entrar otra vez.'); }
   Object.assign(estado, { micro: true, sonido: true, pantalla: false, musica: false });
   const quien = { nombre: yo.usuario, codigo: yo.codigo, sesion: yo.sesion };
   red = new Red(`${yo.servidor}/sala/${yo.sala.id}`, quien, voz.pista, estado);
@@ -38,42 +52,58 @@ async function entrar() {
   charla = new Charla(red, quien); charla.jugando = estado.juego;
   conMusica(red, quien);
   red.addEventListener('sonido', e => { const c = cara(e.dato); c.otro.srcObject = e.dato.otro; alSonido(c.otro); otros(); });
-  red.addEventListener('cambio', pinta);
+  red.addEventListener('cambio', () => { pinta(); tarda(); });
   red.addEventListener('voz', e => suena(e.dato));
   red.addEventListener('seva', e => { const c = caras.get(e.dato); c?.caja.remove(); c?.audio.pause(); c?.otro.pause(); caras.delete(e.dato); if (mirando === e.dato) cierraVisor(); pita(330); });
   red.addEventListener('fuera', e => fuera({ llena: 'La sala está llena: caben 10 personas a la vez.', otra: 'Se ha entrado en la sala con esta cuenta desde otra ventana u otro equipo.', usuario: 'Hay que volver a entrar con la cuenta en el programa.', expulsado: 'El administrador ha sacado esta cuenta de la sala.', sala: 'Esta sala ya no existe.' }[e.dato]));
   red.addEventListener('permisos', permisos);
-  charla.addEventListener('historia', e => historial(e.dato.primera)); charla.addEventListener('nochat', () => avisa('El administrador no permite a esta cuenta escribir en el chat.', true)); charla.addEventListener('foto', e => tarjeta(e.dato.id));
+  charla.addEventListener('historia', e => historial(e.dato.primera)); charla.addEventListener('nochat', e => avisa({ tope: 'Esta cuenta ya ha puesto en el chat todo lo que cabe en un día. Mañana se puede seguir.', lleno: 'El servidor no ha podido guardar el mensaje: hoy no admite más o no le queda sitio. La voz sigue funcionando.' }[e.dato] ?? 'El administrador no permite a esta cuenta escribir en el chat.', true)); charla.addEventListener('foto', e => tarjeta(e.dato.id));
   charla.addEventListener('mensaje', e => llega(e.dato.m, e.dato.mueve, e.dato.mio)); charla.addEventListener('avance', e => progresa(e.dato));
-  voz.addEventListener('cambio', aparatos); voz.addEventListener('sonido', sonidos); voz.addEventListener('nivel', nivel);
+  voz.addEventListener('cambio', alMicro); voz.addEventListener('bajo', usando); voz.addEventListener('sonido', () => { rotas = 0; sonidos(); }); voz.addEventListener('nivel', nivel);
   voz.addEventListener('hablando', () => $('yo')?.classList.toggle('habla', voz.hablando && estado.micro));
   document.body.className = 'dentro';
-  boton('micro', true, 'Silenciar', 'Activar micrófono'); boton('sonido', true, 'Dejar de oír', 'Volver a oír');
-  sonidos(); aparatos(); historial(true); pinta(); tecla();
-  red.entrar(); reloj = setInterval(mira, 200);
+  boton('micro', true, 'Silenciar', 'Volver a hablar'); boton('sonido', true, 'Dejar de oír', 'Volver a oír');
+  sonidos(); alMicro(); historial(true); pinta(); tecla();
+  red.entrar(); reloj = setInterval(mira, 200); tarda();
+}
+/** Quince segundos sin conseguirlo ya no son «un momento»: se dice, y se quita al entrar. */
+function tarda() {
+  if (!red || red.unida) { clearTimeout(tarde); tarde = 0; sigue('sala', ''); }
+  else tarde ||= setTimeout(() => sigue('sala', 'No se consigue entrar en la sala. Puede ser la conexión, el servidor o que esta red no lo permita. Se sigue intentando.'), 15_000);
 }
 function fuera(texto) {
   if (!red) return;
   clearInterval(reloj); parar(); callaPrograma(); musica.cerrar(); cierraVisor(); red.salir(); voz.cerrar(); programa.decir({ t: 'tecla', vk: 0 });
   for (const c of caras.values()) { c.audio.pause(); c.otro.pause(); }
   caras.clear(); $('gente').replaceChildren(); red = null;
-  document.body.className = 'fuera'; avisa(''); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false;
+  document.body.className = 'fuera'; avisa(''); sigue('micro', ''); tarda(); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false;
 }
 $('volver').onclick = entrar;
 $('salir').onclick = () => { fuera(); window.close(); };
 addEventListener('pagehide', () => red?.salir());
 
-/** Un pitido corto: alguien entra, sale o escribe. */
+let pitos = null, calla;
+/** Un pitido corto: alguien entra, sale o escribe. Con un motor aparte, que solo esta abierto mientras suena: el de la voz no tiene salida (voz.js). */
 function pita(hz) {
-  const c = voz?.ctx; if (c?.state !== 'running') return;
-  const o = new OscillatorNode(c, { frequency: hz }), g = new GainNode(c, { gain: 0.04 * aj.otros / 100 });
-  g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.16);
-  o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + 0.18);
+  try {
+    const c = pitos ??= new AudioContext({ sinkId: voz?.sonido?.deviceId ?? '' }), t = c.currentTime;
+    const o = new OscillatorNode(c, { frequency: hz }), g = new GainNode(c, { gain: 0.04 * aj.otros / 100 });
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g).connect(c.destination); o.start(); o.stop(t + 0.18);
+  } catch { /* sin pitido */ }
+  clearTimeout(calla); calla = setTimeout(() => { pitos?.close(); pitos = null; }, 1000);
 }
 
 // ---------------------------------------------------------------- sonido
-const alSonido = a => { if (voz.sonido && a.setSinkId) a.setSinkId(voz.sonido.deviceId).catch(() => {}); };
-function sonidos() { for (const c of caras.values()) { alSonido(c.audio); alSonido(c.otro); } alSonido(musica.audio); alSonido(voz.ctx); }      // si hay audífonos, por los altavoces del equipo no sale nada
+/** Al quedarse sin salida (audifonos desenchufados, el sonido de Windows que se reinicia), el navegador da el <audio> por roto, y pedirle otra vez el mismo aparato no hace nada: hay que pasar antes por otro. */
+const alSonido = async a => { const id = voz.sonido?.deviceId; if (!id || !a.setSinkId) return; try { if (a.error) await a.setSinkId(''); await a.setSinkId(id); } catch { /* ese aparato ya no esta: se elegira otro */ } };
+function sonidos() { for (const c of caras.values()) { alSonido(c.audio); alSonido(c.otro); } alSonido(musica.audio); }      // si hay audífonos, por los altavoces del equipo no sale nada
+let rotas = 0, rompio = 0, arregla;
+/** Se ha roto, y a lo mejor el aparato vuelve a ser el mismo: se le pide otra vez, esperando cada vez mas y sin insistir para siempre. */
+function rota() {
+  const ya = performance.now(); if (ya - rompio > 60_000) rotas = 0; rompio = ya;
+  clearTimeout(arregla); if (rotas < 5) arregla = setTimeout(() => { rotas++; if (red) sonidos(); }, 1500 * (rotas + 1));
+}
 function volumen(p) { const c = caras.get(p); if (c) c.audio.volume = (aj.volumenes[p.codigo] ?? 100) / 100 * aj.otros / 100; }
 function suena(p) {
   const c = cara(p); c.audio.srcObject = p.flujo; alSonido(c.audio); volumen(p);
@@ -90,7 +120,7 @@ $('micro').onclick = () => {
   if (red.mudo) return;
   const si = !estado.micro; voz.silenciar(!si); red.decir({ micro: si });
   if (si && !estado.sonido) $('sonido').click();
-  boton('micro', si, 'Silenciar', 'Activar micrófono'); pinta();
+  boton('micro', si, 'Silenciar', 'Volver a hablar'); pinta();
 };
 $('sonido').onclick = () => {
   const si = !estado.sonido; red.decir({ sonido: si });
@@ -101,9 +131,15 @@ $('sonido').onclick = () => {
 };
 
 // ---------------------------------------------------------------- configuracion
-function aparatos() {
-  $('usando').textContent = voz.fallo ? '' : `Micrófono: ${corto(voz.micro)}. Sonido: ${corto(voz.sonido)}.`;
+/** Con que se habla y por donde suena, y lo que convenga saber de eso. */
+function usando() {
+  $('usando').textContent = voz.fallo ? '' : `Micrófono: ${corto(voz.micro)}.${voz.bajo ? ' Se oye muy bajo: sube su volumen en Windows o pon la supresión de ruido en «Normal».' : ''} Sonido: ${corto(voz.sonido)}.${bluetooth(voz.micro) ? ' Con el micrófono de unos audífonos Bluetooth, todo el sonido baja de calidad. Se cambia en Configuración.' : ''}`;
   $('usando').title = `${voz.micro?.label ?? ''}\n${voz.sonido?.label ?? ''}`;
+}
+/** El microfono ha cambiado, ha dejado de ir o ha vuelto. */
+function alMicro() { sigue('micro', voz.fallo ? porque(voz.fallo) : ''); aparatos(); }
+function aparatos() {
+  usando();
   for (const [id, tipo, k] of [['elige-micro', 'audioinput', 'micro'], ['elige-sonido', 'audiooutput', 'sonido']]) {
     const op = (v, t) => { const o = crea('option', '', t); o.value = v; return o; };
     $(id).replaceChildren(op('', 'Automático: los audífonos si hay'), ...reales(voz.lista ?? [], tipo).map(d => op(d.label, d.label)));
@@ -120,7 +156,7 @@ function nivel() { $('medidor').firstChild.style.width = Math.max(0, Math.min(10
 $('configurar').onclick = () => {
   for (const r of document.getElementsByName('modo')) r.checked = r.value === aj.modo;
   $('ruido').value = aj.ruido; $('calidad').value = aj.calidad;
-  for (const [id, k] of [['mi-voz', 'miVoz'], ['los-demas', 'otros']]) { $(id).value = aj[k]; $(id).parentNode.querySelector('output').textContent = aj[k] + ' %'; }
+  for (const [id, k] of [['mi-voz', 'miVoz'], ['los-demas', 'otros']]) { regula($(id), aj[k]); $(id).parentNode.querySelector('output').textContent = aj[k] + ' %'; }
   tecla(); voz.medir(true); $('config').showModal();
 };
 $('cerrar-config').onclick = () => $('config').close();
@@ -144,11 +180,12 @@ addEventListener('mousedown', e => { if (eligiendo && RATON[e.button]) { e.preve
 const escribiendo = () => document.hasFocus() && document.activeElement === $('texto') && (aj.vk === 32 || (aj.vk >= 48 && aj.vk <= 90) || aj.vk >= 186);
 programa.addEventListener('tecla', e => voz?.pulsar(e.dato.si && !escribiendo()));
 programa.addEventListener('juego', e => { estado.juego = e.dato.si; red?.decir({ juego: e.dato.si }); if (charla) charla.jugando = e.dato.si; });
-programa.addEventListener('otra', () => { if (!red) { musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = 'La música se ha abierto en otra ventana.'; } });
-programa.addEventListener('cerrado', () => { voz?.pulsar(false); if (red && aj.modo === 'tecla') avisa('El programa se ha cerrado y la tecla para hablar no funciona. En Configuración se puede hablar sin tecla.', true); });
+// La nueva se queda con el programa, y a esta se le corta: aqui ya no se puede hacer nada.
+programa.addEventListener('otra', () => { repetida = true; if (red) fuera(REPETIDA); else { voz?.cerrar(); musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = REPETIDA; } $('volver').hidden = true; });
+programa.addEventListener('cerrado', () => { if (!yo || repetida) return; voz?.pulsar(false); sigue('programa', CERRADO + (red && aj.modo === 'tecla' ? ' La tecla para hablar tampoco funciona: en Configuración se puede hablar sin ella.' : '')); });
 
 // ---------------------------------------------------------------- pantalla
-function parar() { for (const t of red?.pantalla?.getTracks() ?? []) t.stop(); $('compartir').textContent = 'Compartir pantalla o ventana'; }
+function parar() { for (const t of red?.pantalla?.getTracks() ?? []) t.stop(); $('compartir').textContent = 'Compartir pantalla o ventana'; $('compartir').classList.remove('activo'); }
 $('compartir').onclick = async () => {
   if (red.pantalla) { parar(); return red.compartir(null); }
   const c = CALIDAD[aj.calidad], puede = navigator.mediaDevices.getSupportedConstraints();
@@ -161,14 +198,14 @@ $('compartir').onclick = async () => {
     });
     const v = f.getVideoTracks()[0];
     v.contentHint = 'motion'; v.onended = () => { parar(); red?.compartir(null); };
-    await red.compartir(f); $('compartir').textContent = 'Dejar de compartir';
+    await red.compartir(f); $('compartir').textContent = 'Dejar de compartir'; $('compartir').classList.add('activo');
   } catch (e) { if (e.name !== 'NotAllowedError') avisa('No se pudo compartir: ' + e.message, true); }
 };
 function cierraVisor() { mirando = null; $('pantalla').srcObject = null; $('visor').hidden = true; otros(); }
 function mirar(p) {
   const antes = mirando;
   if (antes) { red.mirar(antes, false); cierraVisor(); }
-  if (antes !== p) { mirando = p; $('de').textContent = 'Pantalla de ' + p.nombre; $('visor').hidden = false; pide(p); }
+  if (antes !== p) { mirando = p; $('de').title = $('de').title = $('de').textContent = 'Pantalla de ' + p.nombre; $('visor').hidden = false; pide(p); }
   pinta();
 }
 function pide(p) { red.mirar(p, true); $('pantalla').srcObject = p.video; $('pantalla').muted = true; $('pantalla').play().catch(() => {}); otros(); }
@@ -181,8 +218,8 @@ document.addEventListener('visibilitychange', () => { if (mirando) { if (documen
 function conMusica(r, quien) {
   musica = new Musica(r, r && charla, quien); musica.volumen = aj.musica / 100;
   listas ??= new Listas(programa, yo.listas);
-  pestana = monta({ musica, listas, programa, yo, avisa, enSala: () => !!red });
-  $('volumen-musica').value = aj.musica;
+  pestana = monta({ musica, listas, programa, yo, avisa, regula, enSala: () => !!red });
+  regula($('volumen-musica'), aj.musica);
 }
 $('volumen-musica').oninput = e => { aj.musica = +e.target.value; musica.volumen = aj.musica / 100; otros(); guarda(); };
 setInterval(() => pestana?.tiempo(), 1000);
@@ -203,7 +240,7 @@ function otros() {
 // El sonido de otro programa lo capta Panas crew game boost, que ve cuales estan sonando, y aqui se manda a todos.
 let grifo = null;
 function callaPrograma() {
-  $('suenan').hidden = true; $('compartir-sonido').textContent = 'Compartir el sonido de un programa';
+  $('suenan').hidden = true; $('compartir-sonido').textContent = 'Compartir el sonido de un programa'; $('compartir-sonido').classList.remove('activo');
   if (!red?.programa) return;
   programa.alSonar = null; programa.decir({ t: 'capta', pid: 0 }); red.sonar(null); grifo?.disconnect(); grifo = null; $('pista').textContent = '';
 }
@@ -220,7 +257,7 @@ async function captar(p) {
   sale.stream.getAudioTracks()[0].contentHint = 'music';
   programa.alSonar = d => grifo?.port.postMessage(d, [d]);
   programa.decir({ t: 'capta', pid: p.pid }); await red.sonar(sale.stream);
-  $('compartir-sonido').textContent = 'Dejar de compartir el sonido'; $('pista').textContent = `La sala está oyendo ${p.nombre}.`;
+  $('compartir-sonido').textContent = 'Dejar de compartir el sonido'; $('compartir-sonido').classList.add('activo'); $('pista').textContent = `La sala está oyendo ${p.nombre}.`;
 }
 programa.addEventListener('nocapta', e => { callaPrograma(); avisa(e.dato.por, true); });
 
@@ -228,32 +265,42 @@ programa.addEventListener('nocapta', e => { callaPrograma(); avisa(e.dato.por, t
 function cara(p) {
   let c = caras.get(p);
   if (c) return c;
-  c = { caja: crea('li'), nombre: crea('span', 'nombre'), nota: crea('span', 'nota'), ver: crea('button', 'ver'), ajusta: crea('button', 'ajusta suave', 'Moderar'), volumen: crea('input'), audio: new Audio(), otro: new Audio() };
-  c.otro.muted = true;
+  c = { caja: crea('li'), nombre: crea('span', 'nombre'), nota: conNota(), ver: crea('button', 'ver'), ajusta: crea('button', 'ajusta suave', 'Moderar'), volumen: crea('input'), audio: new Audio(), otro: new Audio() };
+  c.otro.muted = true; c.audio.onerror = c.otro.onerror = rota;
   c.ver.type = 'button'; c.ver.onclick = () => mirar(p);
-  Object.assign(c.volumen, { type: 'range', min: 0, max: 100, step: 5, value: aj.volumenes[p.codigo] ?? 100, title: 'Volumen de esta persona' });
+  Object.assign(c.volumen, { type: 'range', min: 0, max: 100, step: 5, title: 'Volumen de esta persona' }); regula(c.volumen, aj.volumenes[p.codigo] ?? 100);
   c.volumen.setAttribute('aria-label', 'Volumen de ' + p.nombre);
   c.volumen.oninput = () => { aj.volumenes[p.codigo] = +c.volumen.value; volumen(p); guarda(); };
   c.audio.muted = !estado.sonido;
-  c.ajusta.type = 'button'; c.ajusta.onclick = () => moderar(p);
-  c.caja.append(c.nombre, c.nota, c.volumen, c.ver, c.ajusta); $('gente').append(c.caja);
+  c.ajusta.type = 'button'; c.ajusta.title = 'Moderar'; c.ajusta.onclick = () => moderar(p);
+  c.caja.append(enFila(c.nombre, c.volumen), c.nota, c.ajusta, c.ver); $('gente').append(c.caja);
   caras.set(p, c); pita(520);
   return c;
 }
-const nota = (codigo, ...l) => [codigo, ...l.filter(Boolean)].join(' · ');
+const enFila = (...l) => { const f = crea('div', 'fila'); f.append(...l); return f; };
+const conNota = () => { const n = crea('div', 'nota'); n.append(crea('span')); return n; };
+/** Quien es y, debajo, que hace: un icono y una palabra. Sin nada que decir, su codigo. Se escribe solo lo que cambia: esto se repasa muy a menudo. */
+function rotula(caja, nombre, jefe, nota, codigo, [que, texto, mas] = ['codigo', codigo]) {
+  if (nombre.textContent !== caja.dataset.nombre || !caja.dataset.nombre) { caja.dataset.nombre = nombre.textContent; caja.dataset.inicial = [...nombre.textContent.trim()][0]?.toUpperCase() ?? ''; }
+  nombre.title = `${nombre.textContent}${jefe ? ', administrador' : ''}\nCódigo: ${codigo}`; nombre.classList.toggle('jefe', jefe);
+  if (nota.dataset.que !== que) nota.dataset.que = que;
+  if (nota.firstChild.textContent !== texto) nota.firstChild.textContent = texto;
+  nota.title = mas ?? texto; caja.classList.toggle('callado', que === 'mudo' || que === 'sordo');
+}
+const DEL_JEFE = ['mudo', 'Silenciado por el administrador'];
 function pinta() {
   if (!red) return;
   let mia = $('yo');
-  if (!mia) { mia = crea('li'); mia.id = 'yo'; mia.append(crea('span', 'nombre'), crea('span', 'nota')); $('gente').prepend(mia); }
-  mia.children[0].textContent = yo.usuario;
-  mia.children[1].textContent = nota(yo.codigo, red.pantalla && 'compartiendo', red.mudo ? 'silenciado por el administrador' : !estado.micro ? 'silenciado' : aj.modo === 'tecla' ? (aj.vk ? 'habla con ' + aj.tecla : 'falta elegir la tecla') : '');
-  mia.classList.toggle('mudo', !estado.micro || red.mudo); mia.children[0].classList.toggle('jefe', !!yo.admin); $('nombre-sala').textContent = red.nombre ?? yo.sala.nombre;
+  if (!mia) { mia = crea('li'); mia.id = 'yo'; mia.append(enFila(crea('span', 'nombre', yo.usuario), crea('span', 'tu', 'Tú')), conNota()); $('gente').prepend(mia); }
+  rotula(mia, mia.querySelector('.nombre'), !!yo.admin, mia.querySelector('.nota'), yo.codigo, red.mudo ? DEL_JEFE : !estado.sonido ? ['sordo', 'Sin oír ni hablar'] : !estado.micro ? ['mudo', 'Silenciado']
+    : aj.modo === 'tecla' ? ['tecla', aj.vk ? 'Habla con ' + aj.tecla : 'Falta elegir la tecla'] : red.pantalla ? ['pantalla', 'Comparte su pantalla'] : undefined);
+  titula(red.nombre ?? yo.sala.nombre); $('gente').classList.toggle('muchos', red.gente.size > 6);
   for (const p of red.gente.values()) {
     const c = cara(p), va = p.pc?.connectionState;
-    c.nombre.textContent = p.nombre;
-    c.nota.textContent = nota(p.codigo, va !== 'connected' ? (va === 'failed' || va === 'disconnected' ? 'reconectando…' : 'conectando…') : p.mudo ? 'silenciado por el administrador' : !p.estado.sonido ? 'no oye' : !p.estado.micro ? 'silenciado' : p.lenta ?? (p.estado.musica ? 'pone música' : p.estado.juego && 'jugando'));
-    c.nota.title = c.nota.textContent;
-    c.caja.classList.toggle('mudo', !p.estado.micro || p.mudo); c.nombre.classList.toggle('jefe', !!p.admin); c.ajusta.hidden = !yo.admin || p.admin; c.audio.muted = !estado.sonido || p.mudo;
+    if (c.nombre.textContent !== p.nombre) c.nombre.textContent = p.nombre;
+    rotula(c.caja, c.nombre, !!p.admin, c.nota, p.codigo, va !== 'connected' ? ['conecta', va === 'failed' || va === 'disconnected' ? 'Reconectando…' : 'Conectando…'] : p.mudo ? DEL_JEFE : !p.estado.sonido ? ['sordo', 'No oye'] : !p.estado.micro ? ['mudo', 'Silenciado']
+      : p.lenta ? ['mal', 'Conexión floja', p.lenta] : p.estado.pantalla ? ['pantalla', 'Comparte su pantalla'] : p.estado.musica ? ['musica', 'Pone música'] : p.estado.juego ? ['juego', 'Jugando'] : undefined);
+    c.ajusta.hidden = !yo.admin || p.admin; c.audio.muted = !estado.sonido || p.mudo;
     if (c.musica !== p.estado.musica) { c.musica = p.estado.musica; otros(); }
     c.ver.hidden = !p.estado.pantalla; c.ver.textContent = mirando === p ? 'Dejar de ver' : 'Ver su pantalla';
     if (mirando === p && !p.estado.pantalla) cierraVisor();
@@ -261,13 +308,19 @@ function pinta() {
   }
   $('cuantos').textContent = red.unida ? (red.gente.size ? `${red.gente.size + 1} en la sala` : 'Nadie más en la sala por ahora') : 'Conectando con la sala…';
 }
+/** El nombre de la sala, en grande; si es largo, mas pequeño y en dos renglones. */
+function titula(t) { const e = $('nombre-sala'); if (e.textContent === t && e.title) return; e.textContent = e.title = t; e.className = /\S{22}/.test(t) ? 'larguisima' : t.length > 16 ? 'larga' : ''; }
 /** Quien habla y, cada 5 segundos, como va cada llamada. Con la ventana tapada no hace nada. */
 async function mira() {
   if (document.hidden || !red) return;
-  for (const p of red.gente.values()) caras.get(p)?.caja.classList.toggle('habla', p.estado.micro && !p.mudo && (p.oye?.getSynchronizationSources()[0]?.audioLevel ?? 0) > 0.01);
-  if (performance.now() - ultima < 5000) return;
-  ultima = performance.now();
-  for (const p of red.gente.values()) { const q = await red.calidad(p); p.lenta = q && (q.pierde > 8 || q.ms > 250) ? `conexión floja (${q.ms.toFixed(0)} ms, pierde ${q.pierde.toFixed(0)} %)` : undefined; }
+  const ya = performance.now();
+  for (const p of red.gente.values()) {
+    if ((p.oye?.getSynchronizationSources()[0]?.audioLevel ?? 0) > 0.01) p.sonaba = ya;
+    caras.get(p)?.caja.classList.toggle('habla', p.estado.micro && !p.mudo && ya - (p.sonaba ?? -1e9) < 700);         // entre palabra y palabra no se apaga: si no, la fila parpadea
+  }
+  if (ya - ultima < 5000) return;
+  ultima = ya;
+  for (const p of red.gente.values()) { const q = await red.calidad(p); p.lenta = q && (q.pierde > 8 || q.ms > 250) ? `La voz tarda ${q.ms.toFixed(0)} ms y se pierde un ${q.pierde.toFixed(0)} %` : undefined; }
   pinta();
 }
 
@@ -283,7 +336,11 @@ async function moderar(p) {
 $('cerrar-moderar').onclick = () => $('moderar').close();
 
 // ---------------------------------------------------------------- chat
-const HORA = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }), DIA = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const HORA = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }), DIA = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }), OTRO = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long', year: 'numeric' });
+const HACE = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
+/** Cuantos dias hace, contando por fechas: a la una de la madrugada, lo de hace dos horas es de ayer. */
+const dias = h => Math.round((new Date().setHours(12, 0, 0, 0) - new Date(h).setHours(12, 0, 0, 0)) / 86_400_000);
+const fecha = h => { const n = dias(h), t = n < 2 ? HACE.format(-n, 'day') : (n < 300 ? DIA : OTRO).format(h); return t[0].toUpperCase() + t.slice(1); };
 const tarjetas = new Map();                                     // id del archivo -> su tarjeta en pantalla
 function conEnlaces(e, t) {
   let i = 0;
@@ -292,26 +349,32 @@ function conEnlaces(e, t) {
   }
   e.append(t.slice(i));
 }
-function linea(m, antes) {
-  const l = crea('li'), otro = !antes || antes.de !== m.de || m.hora - antes.hora > 300_000;
+/** Un mensaje y, si es el primero de otro dia, antes la fecha. */
+function lineas(m, antes) {
+  const l = crea('li'), otroDia = antes ? dias(antes.hora) !== dias(m.hora) : dias(m.hora) > 0, otro = !antes || otroDia || antes.de !== m.de || m.hora - antes.hora > 300_000;
   l.dataset.id = m.id; if (m.pendiente) l.classList.add('pendiente');
-  if (otro) { l.classList.add('nuevo'); const q = crea('div', 'quien'); q.append(crea('b', '', m.nombre || 'Alguien'), crea('span', 'nota', (Date.now() - m.hora < 43_200_000 ? HORA : DIA).format(m.hora))); q.title = m.de; l.append(q); }
+  if (otro) { l.classList.add('nuevo'); const q = crea('div', 'quien'); const b = crea('b', '', m.nombre || 'Alguien'); b.title = `${b.textContent}\nCódigo: ${m.de}`; q.append(b, crea('span', 'nota', HORA.format(m.hora))); l.append(q); }
   if (m.texto) { const d = crea('div', 'dicho'); conEnlaces(d, m.texto); l.append(d); }
   if (m.archivo) { const c = crea('div'); tarjetas.set(m.archivo.id, { c, m }); l.append(c); tarjeta(m.archivo.id); }
   if (!m.pendiente && (yo.admin || m.de === yo.codigo)) { const b = crea('button', 'borra suave', 'Borrar'); b.type = 'button'; b.onclick = () => charla.borrar(m.id); l.append(b); }
-  return l;
+  return otroDia ? [crea('li', 'dia', fecha(m.hora)), l] : [l];
 }
 /** @param abajo ir al final: al entrar. Si no, se queda donde se estaba leyendo. */
 function historial(abajo) {
   const l = charla.lista, e = $('mensajes'), resto = e.scrollHeight - e.scrollTop;
-  tarjetas.clear(); e.replaceChildren(...l.map((m, i) => linea(m, l[i - 1])));
+  tarjetas.clear(); e.replaceChildren(...l.flatMap((m, i) => lineas(m, l[i - 1])));
   if (charla.mas) { const b = crea('button', 'suave', 'Ver mensajes anteriores'), x = crea('li', 'mas'); b.type = 'button'; b.onclick = () => { b.disabled = true; charla.anteriores(); }; x.append(b); e.prepend(x); }
   if (!l.length) e.append(crea('li', 'vacio', 'Aquí se puede escribir y compartir imágenes y archivos de cualquier tamaño, también arrastrándolos o pegándolos. Los mensajes y las imágenes se guardan; los archivos van directos de un equipo a otro.'));
   e.scrollTop = abajo ? 1e9 : e.scrollHeight - resto;
 }
+// Leyendo lo ultimo se sigue en lo ultimo aunque cambie de tamaño el chat (al abrir una pantalla compartida) o lo que hay en el (una imagen que carga, un archivo que empieza a bajar).
+let pegado = true;
+const alFinal = () => { if (pegado) $('mensajes').scrollTop = 1e9; };
+$('mensajes').addEventListener('scroll', e => { const x = e.target; pegado = x.scrollHeight - x.scrollTop - x.clientHeight < 60; }, { passive: true });
+new ResizeObserver(alFinal).observe($('mensajes'));
 function llega(m, mueve, mio) {
   const e = $('mensajes'), abajo = e.scrollHeight - e.scrollTop - e.clientHeight < 80 || mio, l = charla.lista;
-  if (!mueve && l.at(-1) === m) { e.querySelector('.vacio')?.remove(); e.append(linea(m, l.at(-2))); } else historial(abajo);
+  if (!mueve && l.at(-1) === m) { e.querySelector('.vacio')?.remove(); e.append(...lineas(m, l.at(-2))); } else historial(abajo);
   if (abajo) e.scrollTop = 1e9;
   if (m.de !== yo.codigo && document.hidden && !estado.juego) pita(880);
 }
@@ -322,23 +385,28 @@ function tarjeta(id) {
   if (foto) {
     if (c.className === 'con-foto') return;
     const f = crea('img', 'foto'); f.src = foto; f.alt = a.nombre; f.onclick = () => ampliar(m);
-    f.onload = () => { const e = $('mensajes'); if (e.scrollHeight - e.scrollTop - e.clientHeight < 320) e.scrollTop = 1e9; };
+    f.onload = alFinal;
     c.className = 'con-foto'; return c.replaceChildren(f);
   }
   c.className = 'archivo';
-  const envios = [...charla.subidas].filter(s => s.id === id), como = crea('span', 'como'), hijos = [crea('span', 'titulo', a.nombre), como];
+  const envios = [...charla.subidas].filter(s => s.id === id);
+  // Mientras avanza solo cambian los numeros. Con botones nuevos cuatro veces por segundo, un clic a medias se perderia.
+  const forma = [b && b.estado, ...envios.map(s => s.p.codigo + s.canal?.id)].join();
+  if (t.forma === forma && c.firstChild) return t.vivos.forEach(f => f());
+  t.forma = forma; t.vivos = [];
+  const como = crea('span', 'como'), hijos = [crea('span', 'titulo', a.nombre), como];
   const mando = (texto, f, clase) => { const x = crea('button', clase, texto); x.type = 'button'; x.onclick = f; hijos.push(x); };
-  const barra = (x) => { const p = crea('progress'); p.max = Math.max(1, x.tam); p.value = x.hecho; hijos.push(p); };
+  const barra = (x, donde = como, dice = avance) => { const p = crea('progress'), f = () => { donde.textContent = dice(x); p.value = x.hecho; }; p.max = Math.max(1, x.tam); p.setAttribute('aria-label', a.nombre); t.vivos.push(f); f(); hijos.push(p); };
   if (m.de === yo.codigo) {
     como.textContent = pesa(a.tam) + (mio ? envios.length ? '' : ' · disponible mientras esta ventana siga abierta' : ' · ya no se puede bajar');
-    for (const s of envios) { como.textContent += `\n${s.p.nombre}: ${avance(s)}`; barra(s); }
+    for (const s of envios) { const d = crea('span', 'como'); hijos.push(d); barra(s, d, s => `${s.p.nombre}: ${avance(s)}`); }
   } else if (!b || b.estado === 'cancelada') { como.textContent = pesa(a.tam); mando('Descargar', () => descargar(m)); }
   else if (b.estado === 'hecho') como.textContent = pesa(a.tam) + ' · guardado';
-  else if (b.estado === 'cierra') { como.textContent = 'Terminando de guardar…'; barra(b); }
+  else if (b.estado === 'cierra') barra(b, como, () => 'Terminando de guardar…');
   else if (b.estado === 'nohay') como.textContent = pesa(a.tam) + ' · ya no está disponible: quien lo envió cerró la sala o movió el archivo';
   else if (b.estado === 'error') { como.textContent = 'No se pudo guardar: ' + (b.fallo?.name === 'QuotaExceededError' ? 'no queda sitio en el disco' : b.fallo?.message ?? 'error'); mando('Reintentar', () => descargar(m)); }
-  else { como.textContent = b.estado === 'espera' ? `${pesa(b.hecho)} de ${pesa(b.tam)} · en pausa hasta que vuelva ${m.nombre}` : avance(b); mando('Cancelar', () => charla.cancelar(b), 'suave'); barra(b); }
-  c.replaceChildren(...hijos);
+  else { mando('Cancelar', () => charla.cancelar(b)); barra(b, como, b.estado === 'espera' ? b => `${pesa(b.hecho)} de ${pesa(b.tam)} · en pausa hasta que vuelva ${m.nombre}` : avance); }
+  c.replaceChildren(...hijos); alFinal();
 }
 const pendientes = new Set();
 /** El avance llega muchas veces por segundo; en pantalla basta con unas pocas, y con la ventana tapada con ninguna. */
@@ -377,17 +445,22 @@ addEventListener('dragleave', e => { if (conArchivos(e) && --encima <= 0) { enci
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); encima = 0; document.body.classList.remove('arrastra'); if (conArchivos(e)) charla.ofrecer([...e.dataTransfer.items].filter(i => i.kind === 'file' && !i.webkitGetAsEntry?.()?.isDirectory).map(i => i.getAsFile())); });
 
+for (const e of document.querySelectorAll('input[type=range]')) desliza(e);
+
 // ---------------------------------------------------------------- empezar
 (async () => {
   try { yo = await programa.conectar({ '#musica': 'musica', '#admin': 'panel' }[location.hash] ?? 'programa'); } catch { $('dice').textContent = 'Esta ventana se abre desde Panas crew game boost, en el apartado «Sala de voz».'; return; }
+  const tinta = c => { if (/^#[0-9a-f]{6}$/i.test(c)) document.documentElement.style.setProperty('--ac', c); };       // el color del programa, tambien si se cambia con esto abierto
+  tinta(yo.color); programa.addEventListener('color', e => tinta(e.dato.color));
   programa.addEventListener('listas', e => listas?.poner(e.dato.listas));
   programa.addEventListener('sala', () => location.reload());                      // en el programa se ha elegido otra sala
   programa.addEventListener('cierra', () => { fuera('Se ha salido de la cuenta en el programa.'); window.close(); });
   try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; } catch { /* los de fabrica */ }
   estado.juego = yo.juego;
   await new Promise(r => { programa.addEventListener('listas', e => { yo.listas = e.dato.listas; r(); }, { once: true }); setTimeout(r, 1500); });
+  if (repetida) return;
   if (location.hash === '#admin' && yo.admin) { document.body.className = 'admin'; document.title = 'Administración de Panas crew'; return panel(yo, $('admin'), avisa); }
-  if (location.hash === '#musica') { document.body.className = 'solo'; conMusica(null, { nombre: yo.usuario, codigo: yo.codigo }); $('musica').hidden = false; document.title = 'Música de Panas crew'; return; }         // solo para escuchar, sin sala ni micrófono
+  if (location.hash === '#musica') { document.body.className = 'solo'; titula('Música'); $('cuantos').textContent = 'Lo que se ponga aquí suena solo en este equipo.'; conMusica(null, { nombre: yo.usuario, codigo: yo.codigo }); $('musica').hidden = false; document.title = 'Música de Panas crew'; return; }         // solo para escuchar, sin sala ni micrófono
   if (!yo.sala) { $('dice').textContent = 'La sala se elige en Panas crew game boost, en el apartado «Sala de voz».'; return; }
   await entrar();
 })();

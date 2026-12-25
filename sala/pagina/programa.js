@@ -10,5 +10,7 @@ export class Programa extends EventTarget {
       w.onclose = () => { mal(new Error('sin programa')); this.dispatchEvent(new Event('cerrado')); };
     });
   }
-  decir(o) { if (this.w?.readyState === 1) this.w.send(JSON.stringify(o)); }
+  /** Si el programa sigue ahi. Cuando se cierra o se actualiza, esta ventana ya no lo recupera: el nuevo la sirve en otra direccion. */
+  get abierto() { return this.w?.readyState === 1; }
+  decir(o) { if (this.abierto) this.w.send(JSON.stringify(o)); }
 }

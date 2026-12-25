@@ -6,9 +6,9 @@ const mando = (texto, f, clase) => { const b = crea('button', clase, texto); b.t
 const video = t => /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/i.exec(t)?.[1];
 const spotify = t => /^https?:\/\/open\.spotify\.com\/(?:intl-\w+\/)?((?:track|album|playlist|artist)\/\w{22})/i.exec(t)?.[1];
 
-/** @param x { musica, listas, programa, yo, avisa, sonido, enSala } */
+/** @param x { musica, listas, programa, yo, avisa, regula, enSala } */
 export function monta(x) {
-  const { musica, listas, programa, avisa } = x, abiertas = new Set();
+  const { musica, listas, programa, avisa, regula } = x, abiertas = new Set();
   const abrir = url => { programa.decir({ t: 'abrir', url }); };
   const enYoutube = refs => { abrir(refs.length === 1 ? `https://www.youtube.com/watch?v=${refs[0]}` : `https://www.youtube.com/watch_videos?video_ids=${encodeURIComponent(refs.slice(0, 50).join(','))}`); fuera('YouTube'); };
   const fuera = donde => { $('pista').textContent = `Se abre en ${donde}.` + (x.enSala() ? ' Para que lo oigan todos en la sala, pulsa «Compartir el sonido de un programa» cuando esté sonando.' : ''); };
@@ -16,12 +16,12 @@ export function monta(x) {
   /** Una cancion en pantalla. */
   function fila(c, ...mandos) {
     const l = crea('li', 'cancion'), t = crea('div'); t.append(crea('span', 'titulo', c.titulo), crea('span', 'nota', [c.artista, c.dura > 0 && c.tipo !== 'youtube' && reloj(c.dura), c.puso && 'la puso ' + c.puso].filter(Boolean).join(' · ')));
-    l.append(t, ...mandos.filter(Boolean)); return l;
+    t.title = [...t.children].map(e => e.textContent).filter(Boolean).join('\n'); l.append(t, ...mandos.filter(Boolean)); return l;
   }
   function aLista(c, archivo) {
-    const s = crea('select'); s.setAttribute('aria-label', 'Agregar a una lista'); const op = (v, t) => { const o = crea('option', '', t); o.value = v; return o; };
-    s.append(op('', 'Agregar a…'), ...listas.l.map(q => op(q.id, q.nombre)), op('nueva', 'Una lista nueva'));
-    s.onchange = async () => { const q = s.value === 'nueva' ? listas.crear() : listas.una(s.value); s.value = ''; if (q) $('pista').textContent = await listas.meter(q.id, c, archivo?.()) ? `Agregada a ${q.nombre}.` : `Ya estaba en ${q.nombre}, o la lista está llena.`; };
+    const s = crea('select'); s.setAttribute('aria-label', 'Añadir a una lista'); const op = (v, t) => { const o = crea('option', '', t); o.value = v; return o; };
+    s.append(op('', 'Añadir a…'), ...listas.l.map(q => op(q.id, q.nombre)), op('nueva', 'Una lista nueva'));
+    s.onchange = async () => { const q = s.value === 'nueva' ? listas.crear() : listas.una(s.value); s.value = ''; if (q) $('pista').textContent = await listas.meter(q.id, c, archivo?.()) ? `Añadida a ${q.nombre}.` : `Ya estaba en ${q.nombre}, o la lista está llena.`; };
     return s;
   }
   const deYoutube = c => fila(c, mando('Abrir en YouTube', () => enYoutube([c.ref])), aLista(c));
@@ -58,16 +58,23 @@ export function monta(x) {
   // ---------------------------------------------------------------- lo que suena
   function cola() {
     const { cola: l, i } = musica.e, c = musica.ahora;
-    $('sonando').hidden = !c; $('sin-cola').hidden = l.length > 0;
-    if (c) { $('cancion').textContent = c.titulo + (c.artista ? ' — ' + c.artista : ''); $('cancion').title = $('cancion').textContent; $('pausa').textContent = musica.e.suena ? 'Pausar' : 'Seguir'; }
+    $('sonando').hidden = !c; $('sin-cola').hidden = l.length > 0; $('sin-cola').textContent = musica.solo ? 'Todavía nada. Elige una canción.' : 'Todavía nada. Las canciones que se pongan aquí las oyen todos a la vez.';
+    if (c) { $('cancion').textContent = c.titulo + (c.artista ? ' — ' + c.artista : ''); $('cancion').title = $('cancion').textContent; $('pausa').textContent = $('pausa').title = musica.e.suena ? 'Pausar' : 'Seguir'; $('pausa').classList.toggle('suena', musica.e.suena); $('otra').title = 'Siguiente'; }
     $('cola').replaceChildren(...l.slice(i).map((q, k) => { const f = fila(q, k ? mando('Poner ya', () => musica.saltar(q.id), 'suave') : null, mando('Quitar', () => musica.quitar(q.id), 'suave'), aLista(q, () => musica.archivoDe(q.ref))); if (!k) f.classList.add('suena'); if (musica.malas.has(q.id)) f.querySelector('.nota').textContent = 'No se puede reproducir en este equipo'; return f; }));
     for (const r of document.getElementsByName('para')) r.checked = r.value === (musica.solo ? 'mi' : 'sala');
   }
-  const tiempo = () => { const c = musica.ahora; if (c && !document.hidden) $('tiempo').textContent = c.dura >= 6 * 3600 ? '' : `${reloj(Math.min(musica.donde(), c.dura))} / ${reloj(c.dura)}`; };
+  let mueve = false;                                            // mientras se arrastra, la barra es de quien la arrastra
+  const tiempo = () => {
+    const c = musica.ahora; if (!c || document.hidden) return;
+    const va = Math.min(musica.donde(), c.dura), sin = c.dura >= 6 * 3600, d = $('donde');          // una emision en directo no tiene final
+    $('tiempo').textContent = sin ? '' : `${reloj(mueve ? +d.value : va)} / ${reloj(c.dura)}`; d.hidden = sin;
+    if (!mueve) { d.max = Math.max(1, Math.floor(c.dura)); regula(d, Math.floor(va)); }
+  };
+  $('donde').oninput = () => { mueve = true; tiempo(); }; $('donde').onchange = () => { mueve = false; musica.ir(+$('donde').value); };
   $('pausa').onclick = () => musica.pausar(musica.e.suena); $('otra').onclick = () => musica.siguiente();
   for (const r of document.getElementsByName('para')) r.onchange = () => musica.aSolas(r.value === 'mi');
   $('mias').onclick = () => $('canciones').click(); $('canciones').onchange = e => { musica.ponerArchivos([...e.target.files]); e.target.value = ''; };
-  musica.addEventListener('mala', e => avisa(`«${e.dato}» no es una canción que se pueda reproducir.`, true));
+  musica.addEventListener('mala', e => avisa(`«${e.dato}» no es una canción que se pueda reproducir, o pesa más de 500 MB.`, true));
   musica.addEventListener('cambio', () => { cola(); tiempo(); });
 
   // ---------------------------------------------------------------- listas
@@ -83,12 +90,12 @@ export function monta(x) {
     $('listas').replaceChildren(...listas.l.map(q => {
       const d = crea('details', 'lista'), s = crea('summary'), yt = q.canciones.filter(c => c.tipo === 'youtube').map(c => c.ref), aqui = q.canciones.filter(c => c.tipo === 'audius' || c.tipo === 'archivo').length;
       d.open = abiertas.has(q.id); d.ontoggle = () => { if (d.open) abiertas.add(q.id); else abiertas.delete(q.id); };
-      s.append(crea('b', '', q.nombre), crea('span', 'nota', q.canciones.length === 1 ? '1 canción' : q.canciones.length + ' canciones'));
+      s.title = q.nombre; s.append(crea('b', '', q.nombre), crea('span', 'nota', q.canciones.length === 1 ? '1 canción' : q.canciones.length + ' canciones'));
       const nombre = crea('input'); nombre.value = q.nombre; nombre.maxLength = 60; nombre.setAttribute('aria-label', 'Nombre de la lista'); nombre.onchange = () => listas.llamar(q.id, nombre.value);
       let seguro = false; const borra = mando('Borrar lista', () => { if (seguro) listas.borrar(q.id); else { seguro = true; borra.textContent = 'Pulsa otra vez para borrarla'; } }, 'suave');
       const m = crea('div', 'linea'); m.append(...[aqui > 0 && mando(yt.length ? `Reproducir aquí (${aqui})` : 'Reproducir', () => reproducir(q)), yt.length > 0 && mando(aqui ? `Abrir en YouTube (${yt.length})` : 'Reproducir en YouTube', () => enYoutube(yt)), nombre, borra].filter(Boolean));
       const o = crea('ol'); o.append(...q.canciones.map(c => fila(c, c.tipo === 'youtube' ? mando('Abrir', () => enYoutube([c.ref]), 'suave') : c.tipo === 'spotify' ? mando('Abrir en Spotify', () => { abrir('https://open.spotify.com/' + c.ref); fuera('Spotify'); }, 'suave') : null, mando('Quitar', () => listas.sacar(q.id, c.ref), 'suave'))));
-      d.append(s, m, q.canciones.length ? o : crea('p', 'nota', 'Está vacía: busca una canción y elige esta lista en «Agregar a…».')); return d;
+      d.append(s, m, q.canciones.length ? o : crea('p', 'nota', 'Está vacía: busca una canción y elige esta lista en «Añadir a…».')); return d;
     }));
   }
   $('nueva-lista').onclick = () => { const q = listas.crear(); abiertas.add(q.id); pintaListas(); };

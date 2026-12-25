@@ -10,7 +10,7 @@
 </head>
 <body class="fuera">
 <p id="aviso" role="status"></p>
-<main id="espera"><h1>Sala de voz</h1><p id="dice">Entrando en la sala…</p><button id="volver" type="button" hidden>Volver a entrar</button></main>
+<main id="espera"><div class="mago"></div><h1>Sala de voz</h1><p id="dice">Entrando en la sala…</p><button id="volver" type="button" class="principal" hidden>Volver a entrar</button></main>
 <div id="sala">
   <aside>
     <header><h1 id="nombre-sala">Sala de voz</h1><p id="cuantos"></p></header>
@@ -18,7 +18,7 @@
     <div id="mandos">
       <button id="micro" type="button">Silenciar</button><button id="sonido" type="button">Dejar de oír</button>
       <button id="compartir" type="button" class="ancho">Compartir pantalla o ventana</button>
-      <button id="configurar" type="button">Configuración</button><button id="salir" type="button" class="suave">Salir</button>
+      <button id="configurar" type="button">Configuración</button><button id="salir" type="button">Salir</button>
     </div>
     <p id="usando"></p>
   </aside>
@@ -27,23 +27,30 @@
       <video id="pantalla" playsinline></video>
       <div class="barra"><span id="de"></span><label>Sonido<input id="suena" type="range" min="0" max="100" value="100"></label><button id="grande" type="button">Pantalla completa</button></div>
     </div>
-    <div id="pestanas" role="tablist"><button id="ver-chat" type="button" role="tab" aria-selected="true">Chat</button><button id="ver-musica" type="button" role="tab" aria-selected="false">Música</button></div>
-    <div id="sonando" hidden><span id="cancion"></span><span id="tiempo" class="nota"></span><button id="pausa" type="button">Pausar</button><button id="otra" type="button" class="suave">Siguiente</button></div>
+    <div id="cabeza">
+      <div id="pestanas" role="tablist"><button id="ver-chat" type="button" role="tab" aria-selected="true">Chat</button><button id="ver-musica" type="button" role="tab" aria-selected="false">Música</button></div>
+      <div id="sonando" hidden><span id="cancion"></span><span id="tiempo" class="nota"></span><input id="donde" type="range" min="0" max="1" value="0" aria-label="Por dónde va la canción"><button id="pausa" type="button">Pausar</button><button id="otra" type="button">Siguiente</button></div>
+    </div>
     <div id="musica" hidden>
-      <form id="buscar"><input id="que" maxlength="300" placeholder="Nombre de una canción, o un enlace de YouTube o de Spotify" aria-label="Canción o enlace"><button>Buscar</button></form>
-      <div class="linea"><button id="mias" type="button" class="suave">Añadir canciones del equipo</button><button id="compartir-sonido" type="button" class="suave">Compartir el sonido de un programa</button><label>Volumen<input id="volumen-musica" type="range" min="0" max="100" step="2"></label></div>
-      <div id="suenan" class="linea" hidden></div>
-      <div id="destino" class="linea"><label class="linea"><input type="radio" name="para" value="sala">Para todos en la sala</label><label class="linea"><input type="radio" name="para" value="mi">Solo para esta persona</label></div>
-      <p id="pista" role="status"></p>
-      <div id="halladas"></div>
-      <section><h3>Suena</h3><p id="sin-cola" class="nota">Todavía nada. Las canciones que se pongan aquí las oyen todos a la vez.</p><ol id="cola"></ol></section>
-      <section><h3>Listas</h3><div id="listas"></div><button id="nueva-lista" type="button">Nueva lista</button></section>
+      <div class="columna">
+        <form id="buscar"><input id="que" maxlength="300" placeholder="Nombre de una canción, o un enlace de YouTube o de Spotify" aria-label="Canción o enlace"><button class="principal">Buscar</button></form>
+        <div class="linea"><button id="mias" type="button">Añadir canciones del equipo</button><button id="compartir-sonido" type="button">Compartir el sonido de un programa</button></div>
+        <div id="suenan" class="linea" hidden></div>
+        <div class="linea entre"><div id="destino" class="linea"><label class="linea"><input type="radio" name="para" value="sala">Para todos en la sala</label><label class="linea"><input type="radio" name="para" value="mi">Solo en este equipo</label></div><label class="linea">Volumen<input id="volumen-musica" type="range" min="0" max="100" step="2"></label></div>
+        <p id="pista" role="status"></p>
+        <div id="halladas"></div>
+        <p id="sin-buscar" class="nota">Aquí salen las canciones que se encuentren. Las del catálogo libre suenan en esta ventana, sin anuncios; las de YouTube y Spotify se abren en su página.</p>
+      </div>
+      <div class="columna">
+        <section><h3>Suena</h3><p id="sin-cola" class="nota">Todavía nada. Las canciones que se pongan aquí las oyen todos a la vez.</p><ol id="cola"></ol></section>
+        <section><h3>Listas</h3><div id="listas"></div><button id="nueva-lista" type="button">Nueva lista</button></section>
+      </div>
     </div>
     <ol id="mensajes" aria-label="Chat"></ol>
     <form id="escribir">
       <button id="adjuntar" type="button">Adjuntar</button>
       <textarea id="texto" rows="1" maxlength="4000" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea>
-      <button id="enviar">Enviar</button>
+      <button id="enviar" class="principal">Enviar</button>
     </form>
     <p id="suelta">Suelta aquí los archivos para compartirlos</p>
   </section>
@@ -51,29 +58,32 @@
 <input id="archivos" type="file" multiple hidden>
 <input id="canciones" type="file" accept="audio/*" multiple hidden>
 <div id="admin"></div>
-<dialog id="moderar" aria-labelledby="titulo-moderar"><h2 id="titulo-moderar"></h2><div id="opciones"></div><div class="linea fin"><button id="cerrar-moderar" type="button" class="suave">Cerrar</button></div></dialog>
-<dialog id="foto"><img alt=""><div class="barra"><span></span><button id="guardar-foto" type="button">Guardar</button><button id="cerrar-foto" type="button" class="suave">Cerrar</button></div></dialog>
+<dialog id="moderar" aria-labelledby="titulo-moderar"><h2 id="titulo-moderar"></h2><div id="opciones"></div><div class="linea fin"><button id="cerrar-moderar" type="button">Cerrar</button></div></dialog>
+<dialog id="foto"><img alt=""><div class="barra"><span></span><button id="guardar-foto" type="button">Guardar</button><button id="cerrar-foto" type="button">Cerrar</button></div></dialog>
 <dialog id="config" aria-labelledby="titulo-config">
   <h2 id="titulo-config">Configuración</h2>
+  <div class="columna">
   <fieldset><legend>Cómo se habla</legend>
     <label class="linea"><input type="radio" name="modo" value="voz">Con el micrófono abierto: basta con hablar</label>
     <label class="linea"><input type="radio" name="modo" value="tecla">Solo mientras se mantiene pulsada una tecla</label>
     <div class="linea"><button id="tecla" type="button"></button><span class="nota">La tecla también llega al juego: conviene una que el juego no use.</span></div>
   </fieldset>
+  <fieldset><legend>Sonido</legend>
+    <label>Aparato<select id="elige-sonido"></select></label>
+    <label>Volumen de los demás<span class="linea"><input id="los-demas" type="range" min="0" max="100" step="5"><output for="los-demas"></output></span></label>
+  </fieldset>
+  </div><div class="columna">
   <fieldset><legend>Micrófono</legend>
     <label>Aparato<select id="elige-micro"></select></label>
     <label>Supresión de ruido<select id="ruido"><option value="alta">Fuerte: solo pasa la voz</option><option value="normal">Normal: quita el ruido de fondo</option><option value="nada">Apagada</option></select></label>
     <label>Volumen de esta voz para los demás<span class="linea"><input id="mi-voz" type="range" min="0" max="200" step="5"><output for="mi-voz"></output></span></label>
     <div id="medidor" role="img" aria-label="Nivel del micrófono"><i></i></div>
   </fieldset>
-  <fieldset><legend>Sonido</legend>
-    <label>Aparato<select id="elige-sonido"></select></label>
-    <label>Volumen de los demás<span class="linea"><input id="los-demas" type="range" min="0" max="100" step="5"><output for="los-demas"></output></span></label>
-  </fieldset>
   <fieldset><legend>Al compartir pantalla</legend>
     <label>Calidad<select id="calidad"><option value="fluida">Fluida: 720p, la que menos afecta al juego</option><option value="nitida">Nítida: 1080p</option><option value="rapida">Rápida: 720p a 60 imágenes por segundo</option></select></label>
   </fieldset>
-  <div class="linea fin"><button id="cerrar-config" type="button">Listo</button></div>
+  </div>
+  <div class="linea fin"><button id="cerrar-config" type="button" class="principal">Listo</button></div>
 </dialog>
 <script type="module" src="sala.js"></script>
 </body>

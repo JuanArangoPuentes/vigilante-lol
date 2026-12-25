@@ -1,6 +1,7 @@
 // La sala, sin navegador: presenta, reenvia solo a quien toca, guarda el chat, aplica lo que decide el administrador y aguanta
 // mensajes raros. Y las puertas del servidor.
-import { arrancar, estira, ALTA } from './servidor.mjs';
+import { arrancar, estira, memoria, ALTA } from './servidor.mjs';
+import { Sala } from '../servidor/logica.js';
 import { randomUUID } from 'node:crypto';
 const P = 8771, s = await arrancar(P), U = `http://127.0.0.1:${P}`;
 let mal = 0;
@@ -33,11 +34,23 @@ ver('un mensaje llega a todos una sola vez, con quien lo escribe de verdad', bet
 const idFoto = randomUUID(); beto.di({ t: 'm', id: randomUUID(), archivo: { id: idFoto, nombre: 'foto.png', tam: 5, tipo: 'image/png', foto: true }, foto: 'data:image/webp;base64,AAAA' }); await espera(60);
 beto.di({ t: 'm', id: randomUUID(), archivo: { id: randomUUID(), nombre: 'malo', tam: 5, tipo: 'x', foto: true }, foto: 'data:text/html;base64,AAAA' }); ana.di({ t: 'foto', id: idFoto }); await espera(60);
 ver('las fotos se guardan, y solo si son fotos', ana.ultimo('foto').datos === 'data:image/webp;base64,AAAA' && ana.l.filter(m => m.t === 'm').length === 2);
+ana.di({ t: 'm', id: randomUUID(), archivo: { id: idFoto, nombre: 'otra.png', tam: 5, tipo: 'image/png', foto: true }, foto: 'data:image/webp;base64,BBBB' }); await espera(60); ana.di({ t: 'foto', id: idFoto }); await espera(60);
+ver('nadie puede cambiar la foto que ha puesto otra persona', ana.ultimo('foto').datos === 'data:image/webp;base64,AAAA' && ana.l.filter(m => m.t === 'm').length === 2);
 for (let i = 0; i < 70; i++) ana.di({ t: 'm', id: randomUUID(), texto: 'mensaje ' + i }); await espera(250);
 const uCaro = await s.usuario('caro', 'Caro', A), caro = await entra(uCaro), h = caro.ultimo('historia');
 ver('quien entra ve lo que se había hablado, en orden', h.l.length === 60 && h.l.at(-1).texto === 'mensaje 69' && h.l[0].texto === 'mensaje 10' && h.mas === true);
 caro.di({ t: 'antes', n: h.l[0].n }); await espera(60); ver('y puede ver lo de antes', caro.ultimo('historia').l[0].texto === 'Hola, <b>panas</b>' && caro.ultimo('historia').mas === false && caro.ultimo('historia').l.length === 12);
 caro.di({ t: 'borra', id: id1 }); await espera(60); const sigue = !ana.ultimo('borrado'); ana.di({ t: 'borra', id: id1 }); await espera(60); ver('cada uno borra solo lo suyo', sigue && caro.ultimo('borrado')?.id === id1);
+{ // Una cuenta que no para, en una sala aparte y sin red.
+  const sql = memoria(), q = new Sala(sql), dice = [], HOY = Date.UTC(2026, 11, 24), yo = { datos: { id: 'x', cuenta: 'c', codigo: 'c', nombre: 'Pesado' }, enviar: o => dice.push(o), cerrar() {} };
+  const pon = (cuando, d) => { dice.length = 0; q.mensaje(yo, JSON.stringify({ t: 'm', id: randomUUID(), texto: 'x', ...d }), [yo], null, cuando); return dice[0]; }, foto = { archivo: { id: randomUUID(), nombre: 'f', tam: 1, tipo: 'image/png', foto: true }, foto: 'data:image/webp;base64,' + 'A'.repeat(899_000) };
+  let mensajes = 0, fotos = 0; while (mensajes < 9000 && pon(HOY + mensajes).t === 'm') mensajes++; while (fotos < 900 && pon(HOY + 864e5, { ...foto, archivo: { ...foto.archivo, id: randomUUID() } }).t === 'm') fotos++;
+  ver('una sola cuenta no puede llenar la memoria del servidor', mensajes === 4000 && fotos === 111 && pon(HOY + 864e5, foto).por === 'tope' && pon(HOY + 2 * 864e5).t === 'm', [mensajes, fotos]);
+  const p = new Sala(memoria(), 3_000_000), quedan = () => p.sql.exec('SELECT id FROM fotos ORDER BY rowid').toArray().map(f => f.id), ids = Array.from({ length: 5 }, () => randomUUID()); let ultimo;
+  for (const id of ids) p.mensaje(yo, JSON.stringify({ t: 'm', id: ultimo = randomUUID(), ...foto, archivo: { ...foto.archivo, id } }), [yo], null, HOY); const antes = quedan(); p.mensaje(yo, JSON.stringify({ t: 'borra', id: ultimo }), [yo], null, HOY);
+  ver('si una sala se llena, se van las fotos más antiguas y los mensajes se quedan', antes.join() === ids.slice(2).join() && p.historia().l.length === 4 && quedan().length === 2 && p.sql.exec('SELECT lleva FROM gasto WHERE cuenta = ?', '').toArray()[0].lleva < 1_900_000, [antes.length, quedan().length]);
+  q.sql = { exec: (o, ...v) => { if (/^INSERT/.test(o)) throw new Error('SQLITE_FULL'); return sql.exec(o, ...v); } }; const era = console.error; console.error = () => {}; ver('y si no queda sitio, lo dice', pon(HOY + 2 * 864e5).por === 'lleno'); console.error = era;
+}
 for (const x of ['', '{', 'null', '[]', '7', '{"t":"a"}', '{"t":"hola"}', '{"t":"estado","estado":null}', '{"t":"m","id":5,"texto":{}}', '{"t":"antes","n":"x"}', '{"t":"foto"}', '{"t":"borra","id":[]}', '{"t":"m","id":"' + randomUUID() + '","archivo":"x"}']) ana.di(x);
 await espera(80); ana.di('ping'); await espera(60); ver('aguanta mensajes raros y sigue viva', ana.l.at(-1) === 'pong');
 caro.di({ t: 'estado', estado: { micro: false, sonido: true, pantalla: true, juego: 1, veneno: 1 } }); await espera(60);

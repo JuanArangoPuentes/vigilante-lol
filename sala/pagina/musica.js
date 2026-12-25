@@ -5,12 +5,14 @@
 // saca musica de YouTube ni de Spotify: sus normas no lo permiten y por eso cerraron los programas que lo hacian. Quien
 // los use puede compartir en la sala el sonido de ese programa.
 const API = 'https://api.audius.co/v1', APP = 'app_name=PanasCrewGameBoost', CANCIONES = 100;
+/** La cancion de otra persona se trae sola y entera a la memoria: sin un tope, una de mentira se la llenaria a todos. */
+const PESA = 500 * 1024 * 1024;
 const T = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').slice(0, n) : '';
 const valida = c => {
   if (!c || typeof c !== 'object') return null;
   const x = { id: T(c.id, 40), tipo: c.tipo === 'archivo' ? 'archivo' : 'audius', ref: T(c.ref, 40), titulo: T(c.titulo, 140) || 'Sin título', artista: T(c.artista, 80), dura: Math.min(6 * 3600, Math.max(1, +c.dura || 0)), de: T(c.de, 9), puso: T(c.puso, 24) };
   if (x.tipo === 'archivo') { x.tam = Math.max(0, Math.floor(+c.tam) || 0); x.mime = /^audio\/[\w.+-]{1,40}$/.test(c.mime) ? c.mime : 'audio/mpeg'; }
-  return x.id && (x.tipo === 'archivo' ? /^[0-9a-f-]{36}$/ : /^\w{3,14}$/).test(x.ref) ? x : null;
+  return x.id && !(x.tam > PESA) && (x.tipo === 'archivo' ? /^[0-9a-f-]{36}$/ : /^\w{3,14}$/).test(x.ref) ? x : null;
 };
 const cancion = t => ({ tipo: 'audius', ref: t.id, titulo: T(t.title, 140), artista: T(t.user?.name, 80), dura: t.duration });
 
@@ -28,11 +30,16 @@ export class Musica extends EventTarget {
   /** @param red la sala, o null para escuchar a solas */
   constructor(red, charla, yo) {
     super();
-    Object.assign(this, { red, charla, yo, sala: nada(), mia: nada(), solo: !red, audio: new Audio(), puesta: '', direcciones: new Map(), malas: new Set(), propias: new Map(), atasco: 0.15 });
+    Object.assign(this, { red, charla, yo, sala: nada(), mia: nada(), solo: !red, audio: new Audio(), puesta: '', ultima: '', vueltas: 0, direcciones: new Map(), malas: new Set(), propias: new Map(), atasco: 0.15 });
     this.audio.preload = 'auto';
-    this.audio.onerror = () => { if (this.puesta && this.audio.src) { this.malas.add(this.puesta); this.#avisa(); } };
+    this.audio.onerror = () => {
+      const id = this.puesta; if (!id || !this.audio.src) return;
+      // La cancion esta bien: se ha perdido la salida de sonido (audifonos desenchufados). Se pone otra vez por donde vaya, con un tope.
+      if (/AUDIO_RENDERER/.test(this.audio.error?.message) && this.vueltas++ < 5) { clearTimeout(this.vuelve); this.vuelve = setTimeout(() => { if (this.puesta === id) { this.puesta = ''; this.#toca(); } }, 2000); return; }
+      this.malas.add(id); this.#avisa();
+    };
     this.audio.onplaying = () => { if (this.pedido) { this.atasco = Math.min(2, (performance.now() - this.pedido) / 1000); this.pedido = 0; } };      // lo que tarda en arrancar, para adelantarse la proxima vez
-    this.reloj = setInterval(() => this.#toca(), 1000);
+    this.reloj = setInterval(() => { this.#toca(); this.#suelta(); }, 1000);
     red?.addEventListener('charla', e => { const p = e.dato; p.desfase = undefined; p.ida = Infinity; this.#pideHora(p, 4); if (this.sala.v) this.#manda([p]); });
     red?.addEventListener('dicho', e => { const { p, m } = e.dato; if (m?.t === 'musica') this.#recibe(p, m.e); else if (m?.t === 'hora') this.#hora(p, m); });
     if (red) this.enHora = setInterval(() => { if (this.sala.suena) for (const p of red.gente.values()) this.#pideHora(p, 2); }, 30_000);      // dos relojes nunca van exactamente igual de deprisa
@@ -95,7 +102,7 @@ export class Musica extends EventTarget {
     for (const f of archivos) {
       const id = crypto.randomUUID(), u = URL.createObjectURL(f), a = new Audio(), [artista, titulo] = (/^(.+?) - (.+)$/.exec(f.name.replace(/\.\w{2,5}$/, '')) ?? ['', '', f.name.replace(/\.\w{2,5}$/, '')]).slice(1);
       const dura = await new Promise(r => { a.onloadedmetadata = () => r(a.duration); a.onerror = () => r(0); a.src = u; });
-      if (!isFinite(dura) || dura <= 0) { URL.revokeObjectURL(u); this.dispatchEvent(Object.assign(new Event('mala'), { dato: f.name })); continue; }
+      if (!isFinite(dura) || dura <= 0 || f.size > PESA) { URL.revokeObjectURL(u); this.dispatchEvent(Object.assign(new Event('mala'), { dato: f.name })); continue; }
       this.direcciones.set(id, u); this.tengo(id, f);
       this.poner({ tipo: 'archivo', ref: id, titulo, artista, dura, tam: f.size, mime: f.type });
     }
@@ -135,12 +142,22 @@ export class Musica extends EventTarget {
     if (fin) this.#avisa();
     if (!c || !e.suena || this.malas.has(c.id)) { if (!a.paused) a.pause(); if (!c && this.puesta) { this.puesta = ''; a.removeAttribute('src'); a.load(); } return; }
     if (e.cola[e.i + 1]?.tipo === 'archivo' && c.dura - this.donde(e) < 60) this.#direccion(e.cola[e.i + 1]);            // la siguiente, que ya este aqui
-    if (this.puesta !== c.id) { const u = this.#direccion(c); if (!u) { if (!a.paused) a.pause(); return; } this.puesta = c.id; a.src = u; this.pedido = performance.now(); a.currentTime = this.donde(e) + this.atasco; }
+    if (this.puesta !== c.id) { const u = this.#direccion(c); if (!u) { if (!a.paused) a.pause(); return; } if (this.ultima !== c.id) { this.ultima = c.id; this.vueltas = 0; } this.puesta = c.id; a.src = u; this.pedido = performance.now(); a.currentTime = this.donde(e) + this.atasco; }
     else if (!a.seeking && a.readyState >= 2 && Math.abs(a.currentTime - this.donde(e)) > 0.35) { this.pedido = performance.now(); a.currentTime = this.donde(e) + (a.paused ? 0.05 : this.atasco); }
     // Lo que queda se iguala sin que se note: una pizca mas deprisa o mas despacio.
     const va = a.currentTime - this.donde(e); a.playbackRate = !a.seeking && Math.abs(va) > 0.03 && Math.abs(va) <= 0.35 ? 1 - Math.max(-0.04, Math.min(0.04, va / 4)) : 1;
     if (a.paused) a.play().catch(() => {});
   }
-  cerrar() { clearInterval(this.reloj); clearInterval(this.enHora); this.audio.pause(); this.audio.removeAttribute('src'); }
+  /** Las canciones que han traido de otros equipos ocupan memoria: fuera las que ni suenan ni van a sonar. Las de aqui no ocupan, y hay que poder pasarselas a los demas. */
+  #suelta() {
+    const hacen = new Set([this.sala, this.mia].flatMap(e => e.cola.slice(e.i)).map(c => c.ref)), sobra = ref => !hacen.has(ref) && !this.propias.has(ref);
+    for (const [ref, u] of this.direcciones) if (sobra(ref) && this.audio.src !== u) { URL.revokeObjectURL(u); this.direcciones.delete(ref); }
+    for (const [ref, b] of this.charla?.bajadas ?? []) if (!b.enDisco && sobra(ref) && !this.direcciones.has(ref)) { if (b.blob) this.charla.bajadas.delete(ref); else this.charla.cancelar(b); }
+  }
+  cerrar() {
+    clearInterval(this.reloj); clearInterval(this.enHora); clearTimeout(this.vuelve); this.audio.pause(); this.audio.removeAttribute('src');
+    for (const u of this.direcciones.values()) URL.revokeObjectURL(u);
+    this.direcciones.clear(); this.propias.clear(); this.sala = nada(); this.mia = nada(); this.#suelta();
+  }
 }
 export const reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

@@ -41,6 +41,14 @@ try {
 
   await ana.pulsa('salir'); await ana.pulsa('volver');
   ver('el chat sigue ahí al volver', await hasta(async () => (await lee(ana)).length === 3));
+  // Se corta justo al enviar, antes de saber que ha llegado. Se borra, y otro corte no lo puede traer de vuelta.
+  const volvio = () => hasta(() => ana.di(`!!__sala.red?.unida && __sala.red.ws.readyState === 1`)); await volvio();
+  await ana.di(`(() => { const w = WebSocket.prototype, era = w.send; globalThis.__van = []; w.send = function (x) { __van.push(x); return era.call(this, x); }; __sala.charla.decir('esto sobra'); __sala.red.ws.close(); })()`);
+  await espera(300); await volvio(); await hasta(async () => (await lee(beto)).includes('esto sobra'));
+  await ana.di(`__sala.charla.borrar(__sala.charla.lista.find(x => x.texto === 'esto sobra').id)`); await hasta(async () => !(await lee(beto)).includes('esto sobra'));
+  await ana.di(`__van.length = 0, __sala.red.ws.close()`); await espera(300); await volvio(); await espera(700);
+  ver('lo borrado no vuelve con el siguiente corte', !(await lee(beto)).includes('esto sobra') && await ana.di(`__sala.red.espera.size`) === 0);
+  ver('al volver repite si está en silencio: pudo cambiar mientras entraba', /^hola,estado/.test(await ana.di(`__van.filter(x => x[0] === '{').map(x => JSON.parse(x).t).join()`)));
   await beto.di(`(b => { b.closest('li').querySelector('.borra').click(); })([...document.querySelectorAll('#mensajes .dicho')].find(d => d.textContent === 'sigo aquí'))`);
   ver('se puede borrar lo propio, y desaparece para todos', await hasta(async () => (await lee(caro)).length === 2 && (await lee(ana)).length === 2) && await beto.di(`[...document.querySelectorAll('#mensajes li')].filter(l => l.textContent.includes('Hola, panas')).every(l => !l.querySelector('.borra'))`));
   await Promise.all([ana, beto, caro].map(q => q.pulsa('salir'))); await espera(500);
@@ -52,7 +60,7 @@ try {
   await beto.di(`document.querySelector('.archivo button').click()`); const t0 = Date.now();
   await hasta(async () => (await bajada(beto))?.hecho > 30 << 20);
   const a = await bajada(beto); ver('dice por dónde va y cuánto falta', /MB de 160 MB · .*\/s · faltan? \d+ (s|min)/.test(a.texto), a.texto);
-  ver('quien lo envía también lo ve', /^Beto: .* de 160 MB/m.test(await ana.di(`document.querySelector('.archivo .como').textContent`)));
+  ver('quien lo envía también lo ve', /^Beto: .* de 160 MB/m.test(await ana.di(`[...document.querySelectorAll('.archivo .como')].map(e => e.textContent).join('\\n')`)));
   await beto.foto(join(dir, 'sala-chat.png'));
   await ana.di(`[...__sala.red.gente.values()].find(p => p.nombre === 'Beto').pc.close()`);
   ver('si se corta la conexión, se queda en pausa', await hasta(async () => (await bajada(beto)).estado === 'espera', 20000), (await bajada(beto)).texto);

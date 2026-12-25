@@ -50,7 +50,7 @@ export function arrancar(puerto) {
   const youtube = { clave: 'de mentira', pide: async u => Response.json({ items: [1, 2, 3].map(n => ({ id: { videoId: 'video' + n + 'abcde' }, snippet: { title: decodeURIComponent(/&q=([^&]*)/.exec(u)[1]) + ' &amp; n&#250;mero ' + n, channelTitle: 'Cantante - Topic' } })) }) };
   const sala = id => { let s = salas.get(id); if (!s) salas.set(id, s = { sala: new Sala(memoria()), gente: new Set() }); return s; };
   const mundo = { central, buscar: (c, q) => buscar(sql, c, q, youtube.clave, Date.now(), youtube.pide), avisar: async o => { const s = sala(o.sala); s.sala.orden(o, [...s.gente]); } };
-  let cortado = false, camino = {}, semilla = 7;
+  let cortado = false, sordo = 0, camino = {}, semilla = 7;
   const azar = () => { semilla = semilla + 0x6D2B79F5 | 0; let x = Math.imul(semilla ^ semilla >>> 15, 1 | semilla); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };      // siempre los mismos numeros, para poder repetir un fallo
   const s = createServer(async (q, r) => {
     const ruta = q.url.split('?')[0], origen = q.headers.origin;
@@ -74,7 +74,7 @@ export function arrancar(puerto) {
     if (p) {
       const u = usuarios.get(p[1]);
       if (!u) return h.destroy();
-      const c = acepta(q, h, t => {
+      const cual = p[1] + (p[2] === 'panel' ? ' panel' : ''), c = acepta(q, h, t => {
         const m = lee(t); u.dicho.push(m);
         if (m?.t === 'ajustes') u.ajustes = JSON.stringify(m.ajustes);
         if (m?.t === 'listas') u.listas = m.listas;
@@ -84,9 +84,9 @@ export function arrancar(puerto) {
           clearInterval(u.tono); let n = 0; const t0 = performance.now();
           if (m.pid) u.tono = setInterval(() => { while (n * 10 < performance.now() - t0) { const d = Buffer.alloc(1920); for (let k = 0; k < 480; k++) { const v = Math.round(9000 * Math.sin(2 * Math.PI * 880 * (n * 480 + k) / 48000)); d.writeInt16LE(v, k * 4); d.writeInt16LE(v, k * 4 + 2); } c.bytes(d); n++; } }, 10);
         }
-      }, () => { if (programas.get(p[1]) === c) programas.delete(p[1]); });
-      if (p[2] !== 'panel') programas.set(p[1], c);
-      c.envia(JSON.stringify({ t: 'hola', usuario: u.usuario, codigo: u.codigo, admin: u.admin, sesion: u.sesion, sala: u.sala, servidor: `ws://127.0.0.1:${puerto}`, juego: false, ajustes: u.ajustes }));
+      }, () => { if (programas.get(cual) === c) programas.delete(cual); });
+      programas.set(cual, c);
+      c.envia(JSON.stringify({ t: 'hola', usuario: u.usuario, codigo: u.codigo, admin: u.admin, sesion: u.sesion, sala: u.sala, servidor: `ws://127.0.0.1:${puerto}`, juego: false, ajustes: u.ajustes, color: u.color }));
       return c.envia(JSON.stringify({ t: 'listas', listas: u.listas ?? [] }));
     }
     const m = q.url.match(/^\/sala\/([0-9a-f]{24})$/);
@@ -95,7 +95,7 @@ export function arrancar(puerto) {
     const c = acepta(q, h, t => {
       if (t === 'ping') return c.envia('pong');
       if (!S.gente.has(yo)) return;
-      const o = lee(t); if (!yo.datos?.id && o?.t !== 'hola') return;
+      const o = lee(t); if (!yo.datos?.id && (o?.t !== 'hola' || sordo-- > 0)) return;
       if (o?.t === 'a' && camino.pierde && azar() < camino.pierde) return;
       if (o?.t === 'a' && camino.tarda) return setTimeout(() => S.sala.mensaje(yo, t, [...S.gente], null), camino.tarda);
       S.sala.mensaje(yo, t, [...S.gente], yo.datos?.id ? null : { id: randomUUID(), pase: central.pase({ sesion: o.sesion, sala: m[1] }), ice: [] });
@@ -118,11 +118,13 @@ export function arrancar(puerto) {
     },
     /** La ventana del administrador. */
     async comoJefe(ruta, cual) { const p = await mandos.admin('panel'), s = p.salas.find(x => x.nombre === cual); const u = { usuario: 'Jefe', codigo: jefe.codigo, sesion: jefe.sesion, admin: true, ajustes: '', dicho: [], sala: s ? { id: s.id, nombre: s.nombre } : null }; usuarios.set(ruta, u); return u; },
-    /** Lo que el programa le cuenta a su ventana: la tecla, o que ha empezado una partida. */
+    /** Lo que el programa le cuenta a su ventana: la tecla, o que ha empezado una partida. La del administrador es «ruta panel». */
     programa(ruta, o) { programas.get(ruta)?.envia(JSON.stringify(o)); },
     cerrarPrograma(ruta) { programas.get(ruta)?.adios(); },
     /** Se cae el servidor de la sala: corta a todos y no deja volver hasta levantar(). */
     caer() { cortado = true; for (const c of abiertos) c.adios(); }, levantar() { cortado = false; },
+    /** Las siguientes n veces que alguien se presente, no se le contesta. */
+    ensordecer(n) { sordo = n; },
     /** Avisos entre personas que se pierden (parte de uno) o que tardan (ms). Sin nada, todo normal. */
     camino(c = {}) { camino = c; },
     cerrar() { for (const c of [...abiertos, ...programas.values()]) c.adios(); for (const u of usuarios.values()) clearInterval(u.tono); s.close(); s.closeAllConnections(); }

@@ -48,7 +48,7 @@ export class Red extends EventTarget {
       w.onopen = () => {
         w.send(JSON.stringify({ t: 'hola', sesion: this.yo.sesion, estado: this.estado }));
         latido = setInterval(() => {
-          if (performance.now() - visto > 45_000) return w.close();                  // hay cortes que no avisan
+          if (performance.now() - visto > 45_000 || !this.unida) return w.close();   // hay cortes que no avisan, y servidores que abren y no contestan
           w.send('ping');
         }, 15_000);
       };
@@ -68,6 +68,7 @@ export class Red extends EventTarget {
   #recibe(m) {
     if (m.t === 'dentro') {
       this.id = m.id; this.ice = m.ice?.length ? m.ice : this.ice; this.unida = true; this.mudo = m.mudo; this.sinchat = m.sinchat; this.nombre = m.sala;
+      this.#manda({ t: 'estado', estado: this.estado });                                    // pudo cambiar mientras se entraba
       for (const o of this.espera.values()) this.#manda(o);                                 // lo que se escribio durante un corte
       this.#avisa('permisos');
       const hay = new Set();

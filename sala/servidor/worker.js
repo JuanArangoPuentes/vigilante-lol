@@ -2,18 +2,20 @@
 import { Central } from './central.js';
 import { Sala, lee } from './logica.js';
 import { buscar } from './buscador.js';
-import { atender, deCasa, pagina, LARGO } from './puertas.js';
+import { atender, deCasa, pagina, redDe, LARGO } from './puertas.js';
 
 const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const oficina = env => env.OFICINA.get(env.OFICINA.idFromName('oficina'));
-const manda = (a, ruta, d, mas = {}) => a.fetch('https://dentro' + ruta, { method: 'POST', body: typeof d === 'string' ? d : JSON.stringify(d), headers: mas });
+/** Lo que se dicen la oficina y las salas va a «dentro». Lo que pide alguien por internet, a «fuera»: asi no puede hacerse pasar. */
+const manda = (a, ruta, d) => a.fetch('https://dentro' + ruta, { method: 'POST', body: JSON.stringify(d) });
+const pregunta = (env, ruta, d) => manda(oficina(env), ruta, d).then(r => r.json());
 
 /** Direcciones para conectarse, y las de paso (TURN) para las redes que no dejan ir de un equipo a otro. */
 async function direcciones(env) {
   if (!env.TURN_ID || !env.TURN_CLAVE) return STUN;
   try {
     const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_ID}/credentials/generate-ice-servers`, {
-      method: 'POST', headers: { Authorization: `Bearer ${env.TURN_CLAVE}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 86400 })
+      method: 'POST', headers: { Authorization: `Bearer ${env.TURN_CLAVE}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }), signal: AbortSignal.timeout(4000)          // si no contesta, se entra igual, sin ellas
     });
     return r.ok ? (await r.json()).iceServers : STUN;
   } catch { return STUN; }
@@ -22,9 +24,9 @@ async function direcciones(env) {
 export class Oficina {
   constructor(ctx, env) { this.sql = ctx.storage.sql; this.env = env; this.central = new Central(this.sql, { alta: env.ADMIN_ALTA, jefe: env.ADMIN_NOMBRE }); }
   async fetch(p) {
-    const ruta = new URL(p.url).pathname, d = lee(await p.text());
-    if (ruta === '/pase') return Response.json(this.central.pase(d));
-    return Response.json(await atender(ruta.slice(1), d, p.headers.get('X-Ip') ?? '', {
+    const { hostname, pathname } = new URL(p.url), d = lee(await p.text());
+    if (hostname === 'dentro') return Response.json(pathname === '/hay' ? this.central.hay(d) : this.central.pase(d));
+    return Response.json(await atender(pathname.slice(1), d, p.headers.get('X-Ip') ?? '', {
       central: this.central, buscar: (cuenta, q) => buscar(this.sql, cuenta, q, this.env.YOUTUBE_CLAVE),
       avisar: o => manda(this.env.SALAS.get(this.env.SALAS.idFromName(o.sala)), '/orden', o)
     }));
@@ -59,8 +61,10 @@ export class SalaViva {
     if (d?.sala && !d.id) {
       const m = lee(texto);
       if (m?.t !== 'hola') return;
-      const [pase, ice] = await Promise.all([manda(oficina(this.env), '/pase', { sesion: m.sesion, sala: d.sala }).then(r => r.json()), direcciones(this.env)]);
-      alta = { id: crypto.randomUUID(), pase, ice };
+      try {
+        const [pase, ice] = await Promise.all([pregunta(this.env, '/pase', { sesion: m.sesion, sala: d.sala }), direcciones(this.env)]);
+        alta = { id: crypto.randomUUID(), pase, ice };
+      } catch (e) { console.error('pase', e); return ws.close(1011); }          // abierta y callada, la ventana esperaria siempre; cerrada, lo intenta otra vez
     }
     const todas = this.todas(), yo = todas.find(c => c.ws === ws);              // despues de esperar: puede haber cambiado
     if (yo) this.sala.mensaje(yo, texto, todas, alta);
@@ -75,19 +79,28 @@ export class SalaViva {
   }
 }
 
+/** A una sala que no existe se le contesta desde aqui: probando numeros al azar no se despierta ni se crea nada. */
+function sinSala() {
+  const [cliente, servidor] = Object.values(new WebSocketPair());
+  servidor.accept(); servidor.send('{"t":"fuera","por":"sala"}'); servidor.close(1000);
+  return new Response(null, { status: 101, webSocket: cliente });
+}
+
 export default {
   async fetch(p, env) {
     const u = new URL(p.url), origen = p.headers.get('Origin');
     if (u.pathname.startsWith('/api/') && p.method === 'POST') {
       if (!deCasa(origen, u.origin)) return new Response('Origen no permitido', { status: 403 });
-      const t = await p.text(); if (t.length > LARGO(u.pathname.slice(5))) return new Response('Demasiado largo', { status: 413 });
-      const r = await manda(oficina(env), u.pathname.slice(4), t, { 'X-Ip': p.headers.get('CF-Connecting-IP') ?? '' });
+      const largo = LARGO(u.pathname.slice(5)), t = +p.headers.get('Content-Length') > largo * 3 ? null : await p.text();          // una letra son tres bytes como mucho
+      if (t === null || t.length > largo) return new Response('Demasiado largo', { status: 413 });
+      const r = await oficina(env).fetch('https://fuera' + u.pathname.slice(4), { method: 'POST', body: t, headers: { 'X-Ip': redDe(p.headers.get('CF-Connecting-IP') ?? '') } });
       return new Response(r.body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(origen && { 'Access-Control-Allow-Origin': origen }) } });
     }
     const s = u.pathname.match(/^\/sala\/([0-9a-f]{24})$/);
     if (s) {
       if (p.headers.get('Upgrade') !== 'websocket') return new Response('Se esperaba una conexión de sala', { status: 426 });
       if (!origen || !deCasa(origen, '')) return new Response('Origen no permitido', { status: 403 });          // que ninguna web meta a nadie en una sala
+      if (!(await pregunta(env, '/hay', { sala: s[1] })).hay) return sinSala();
       return env.SALAS.get(env.SALAS.idFromName(s[1])).fetch(p);
     }
     const h = pagina(u.pathname);

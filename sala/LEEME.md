@@ -21,6 +21,12 @@ salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a 
   su propia sal. Las sesiones y los enlaces también se guardan resumidos. En el equipo, Windows cifra la sesión.
 - Quien olvida la contraseña avisa desde el programa, y el administrador le da un enlace que vale un día y una sola vez.
 - El servidor guarda el chat y las fotos. Los archivos no: se bajan del equipo de quien los envió, mientras siga en la sala.
+- Hay topes para que nadie llene el servidor, que es uno para todos: cada cuenta puede poner 100 MB al día en el chat, y una sala
+  guarda 350 MB; al llegar ahí se van las fotos más antiguas y los mensajes se quedan. Caben doce salas y mil cuentas.
+- Las listas de canciones van con la cuenta. Si se cambian en dos equipos a la vez, el servidor las junta: puede volver alguna
+  canción que se había quitado, pero no se pierde ninguna.
+- Los intentos de entrar se cuentan por nombre, y aparte en las redes desde las que ya se ha entrado: quien falle a propósito desde
+  otro sitio no deja a nadie sin poder entrar en su casa.
 
 La música suena aquí si es del catálogo libre de Audius o un archivo propio. De YouTube y de Spotify no se saca nada: sus
 canciones se abren en su sitio, y `src/Sonido.cs` capta el sonido de ese programa para compartirlo con la sala.
@@ -38,19 +44,30 @@ que gasta la ventana y no entra en el conjunto.
 
 ## Publicar
 
-Desde `sala/`, con una cuenta gratuita de Cloudflare:
+Con una cuenta gratuita de Cloudflare y [wrangler](https://developers.cloudflare.com/workers/wrangler/), su herramienta, instalada en
+una carpeta de fuera del repositorio (`npm install wrangler --prefix <carpeta>`). Se entra pidiendo solo los permisos que hacen
+falta y, al acabar, se sale: el servidor sigue funcionando sin eso.
 
 ```
-npx wrangler login
-npx wrangler deploy --secrets-file <archivo.json>
+<carpeta>/node_modules/.bin/wrangler login --device --scopes account:read user:read workers_scripts:write
+PANAS_WR=<carpeta> node sala/publicar.mjs primera <nombre del administrador>
+<carpeta>/node_modules/.bin/wrangler logout
 ```
 
-Las claves van en el servidor y nunca en el repositorio, que es público: ese archivo se escribe fuera de aquí y se borra
-después. Las que no estén en él se quedan como estaban. Son `{"NOMBRE": "valor"}`:
+`publicar.mjs` pone las claves, da la dirección y el enlace con el que el administrador pone su contraseña, y mira que todo
+conteste sin crear nada. Con `actualizar` se sube el código y lo demás se queda como estaba; con `enlace` sale otro enlace para esa
+contraseña. Después de la primera vez hay que poner la dirección en `PUBLICADO`, en `src/Sala.cs`: mientras esté vacía, el
+programa no pide cuenta ni enseña la sala. Ese día hay que cambiar también lo que dice el `README.md` sobre los datos que se envían.
+
+Una cuenta nueva de Cloudflare no tiene todavía dirección pública (`<nombre>.workers.dev`). Se elige una sola vez, en el panel, en
+Workers, antes de publicar. Queda a la vista en el programa y en este repositorio, así que no debe llevar el nombre ni el correo de
+nadie. Si se cambia después, las copias ya instaladas se quedan sin servidor hasta que se actualicen.
+
+Las claves van en el servidor y nunca en el repositorio, que es público. Las dos primeras las pone `publicar.mjs`; las demás son
+opcionales y se escriben con `wrangler secret put <NOMBRE> --name panas-crew`:
 
 - `ADMIN_ALTA`: 64 cifras hexadecimales al azar. Con ellas nace la cuenta de administrador, y en
-  `https://<servidor>/cambiar#<ADMIN_ALTA>` se le pone la contraseña. Vale 30 días y una sola vez; si se pierde la contraseña,
-  con un valor nuevo sale otro enlace para la misma cuenta.
+  `https://<servidor>/cambiar#<ADMIN_ALTA>` se le pone la contraseña. Vale 30 días y una sola vez.
 - `ADMIN_NOMBRE`: cómo se llama esa cuenta. Hacen falta las dos: con una sola, no nace.
 - `TURN_ID` y `TURN_CLAVE` (Cloudflare > Realtime > TURN): para las redes que no dejan conectar de equipo a equipo.
 - `YOUTUBE_CLAVE` (Google Cloud > YouTube Data API v3): para buscar canciones por su nombre. Sin ella se busca en su página.
@@ -58,10 +75,9 @@ después. Las que no estén en él se quedan como estaban. Son `{"NOMBRE": "valo
 Antes de publicar se puede probar con el motor de Cloudflare en este equipo, sin cuenta:
 
 ```
-npx wrangler dev --port 8787 --persist-to <carpeta nueva> --var ADMIN_ALTA:<64 cifras> --var ADMIN_NOMBRE:Prueba
+wrangler dev --port 8787 --persist-to <carpeta nueva> --var ADMIN_ALTA:<64 cifras> --var ADMIN_NOMBRE:Prueba
 node pruebas/nube.mjs http://127.0.0.1:8787 <las mismas 64 cifras>
 ```
 
-Y ya publicado, `node pruebas/nube.mjs https://<servidor> <ADMIN_ALTA>` mira que todo conteste, sin crear nada ni gastar el enlace.
-
-Después, poner la dirección en `PUBLICADO`, en `src/Sala.cs`. Mientras esté vacía, el programa no pide cuenta ni enseña la sala.
+Los errores del servidor se ven en el panel de Cloudflare, en Workers > panas-crew > Logs. Solo se guardan los que apunta él, sin
+las peticiones ni las direcciones de nadie.

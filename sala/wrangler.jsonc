@@ -3,6 +3,10 @@
   "main": "servidor/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Solo los errores que apunta el servidor: ni las peticiones ni de donde vienen.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "durable_objects": { "bindings": [{ "name": "OFICINA", "class_name": "Oficina" }, { "name": "SALAS", "class_name": "SalaViva" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Oficina", "SalaViva"] }]
 }

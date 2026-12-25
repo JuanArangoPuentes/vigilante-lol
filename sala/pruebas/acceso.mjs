@@ -30,7 +30,7 @@ try {
 
   await pc.manda('salir'); ver('al cerrar sesión se pide entrar, con el nombre ya puesto', await sale('Entrar | ', 'Ana | ', '¿Has olvidado tu contraseña? | ', '!Ajustes | ')); await foto('entrar');
   await w('escribe', 'Contraseña', 'no me acuerdo'); await w('pulsa', 'Entrar'); ver('con otra contraseña no se entra', await sale('no son correctos'));
-  await w('pulsa', '¿Has olvidado tu contraseña?'); await sale('Contraseña olvidada | '); await w('pulsa', 'Avisar al administrador'); ver('avisa al administrador', await sale('Aviso enviado.') && (await s.admin('panel')).avisos[0]?.cuenta === ana.id); await foto('olvido');
+  await w('pulsa', '¿Has olvidado tu contraseña?'); await sale('Contraseña olvidada | '); await w('pulsa', 'Avisar al administrador'); ver('avisa al administrador', await sale('el administrador recibirá el aviso') && (await s.admin('panel')).avisos[0]?.cuenta === ana.id); await foto('olvido');
   const e = await s.admin('enlace', { cuenta: ana.id }); await fetch(`http://127.0.0.1:${P}/api/cambiar`, { method: 'POST', body: JSON.stringify({ enlace: e.enlace, clave: estira('Ana', 'la nueva') }) });
   await w('pulsa', 'Volver'); await sale('Entrar | '); await w('escribe', 'Contraseña', 'la nueva'); await w('pulsa', 'Entrar'); ver('y con la nueva entra, con su sala', await sale('Ajustes | ', '!Entrar con') && (await pc.manda('latir')).salas === 1);
 

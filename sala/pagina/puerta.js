@@ -8,6 +8,7 @@
 const HZ = 8000, VENTANA = 256, SALTO = 128, LARGO = Math.round(HZ / 50), CORTO = Math.round(HZ / 400);
 const LEJOS = 18, AGUANTA = 22, IDEAL = -22, INICIAL = -34;
 const SEGUIDAS = 4;                     // 64 ms de tono: medido con teclados, con 3 se cuela casi la mitad de los golpes y con 5 se pierden principios de palabra
+const FLOJAS = 62;                      // 1 s de tono en total, que son unos pocos hablando
 const db = x => 10 * Math.log10(x + 1e-12);
 
 class Puerta extends AudioWorkletProcessor {
@@ -17,7 +18,7 @@ class Puerta extends AudioWorkletProcessor {
     this.paso = Math.round(sampleRate / HZ); this.suma = 0; this.cuenta = 0;
     this.x = new Float32Array(VENTANA + LARGO); this.nuevas = 0;         // lo ultimo, a 8000 muestras por segundo
     this.g = 0; this.sube = 1 - Math.exp(-1 / (sampleRate * 0.004)); this.baja = 1 - Math.exp(-1 / (sampleRate * 0.06));
-    this.activa = o?.processorOptions?.activa ?? true;
+    this.activa = o?.processorOptions?.activa ?? true; this.bajo = false;
     this.olvidar();
     this.tecla = null;                                                    // null: habla sin tecla; si no, si esta pulsada
     this.port.onmessage = ({ data: m }) => {
@@ -32,6 +33,7 @@ class Puerta extends AudioWorkletProcessor {
   olvidar() {
     this.piso = -60; this.voz = INICIAL; this.volumen = 1;               // ruido de fondo, volumen de esta persona y cuanto se le sube
     this.seguidas = 0; this.queda = 0; this.abierta = false; this.antes = -99; this.retardo = 0;
+    this.flojas = 0;                                                      // tramos con voz demasiado baja; -1 en cuanto pasa algo
   }
 
   /** Cada 16 ms: ¿hay voz ahora? */
@@ -61,13 +63,17 @@ class Puerta extends AudioWorkletProcessor {
       // Aprende deprisa que alguien habla mas alto y despacio que habla mas bajo. De lo que suena lejos casi no aprende:
       // harian falta unos minutos seguidos, por si de verdad es la misma persona con el microfono mas bajo.
       this.voz += cerca ? (nivel - this.voz) * (nivel > this.voz ? 0.06 : 0.003) : -0.001;
-      if (cerca) this.queda = AGUANTA;                                    // 350 ms: las eses y las tes no tienen tono
+      if (cerca) { this.queda = AGUANTA; this.flojas = -1; }              // 350 ms: las eses y las tes no tienen tono
+      else if (this.flojas >= 0) this.flojas++;
     }
     if (this.queda > 0) this.queda--;
     const ideal = Math.min(8, Math.max(0.12, 10 ** ((IDEAL - this.voz) / 20)));
     this.volumen += (ideal - this.volumen) * 0.02;
     const abierta = this.tecla ?? (!this.activa || this.queda > 0);         // con la tecla manda la persona
     if (abierta !== this.abierta) { this.abierta = abierta; this.port.postMessage({ abierta }); }
+    // Se oye hablar y nunca lo bastante alto: con un microfono casi mudo los demas no oyen nada, y si no se dice nadie sabe por que.
+    const bajo = this.flojas > FLOJAS && this.activa && this.tecla === null;
+    if (bajo !== this.bajo) { this.bajo = bajo; this.port.postMessage({ bajo }); }
     if (this.medir && ++this.medir > 5) { this.medir = 1; this.port.postMessage({ nivel: nivel + 20 * Math.log10(this.volumen), abierta }); }
   }
 

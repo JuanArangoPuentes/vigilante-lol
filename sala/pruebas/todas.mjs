@@ -4,14 +4,14 @@ import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const [dir, exe, veces = '1'] = process.argv.slice(2), aqui = dirname(fileURLToPath(import.meta.url));
-const cola = [['charla', dir, 'archivos'], ['tres', dir, 'voz'], ['tres', dir, 'cortes'], ['charla', dir, 'mensajes'], ['musica', dir], ['admin', dir], ['entero', dir, exe], ['acceso', dir, exe], ['prisa', dir], ['servidor-solo'], ['central'], ['nube'], ['buscador'], ['ritmo'], ['aparatos']];
+const cola = [['charla', dir, 'archivos'], ['tres', dir, 'voz'], ['tres', dir, 'cortes'], ['charla', dir, 'mensajes'], ['musica', dir], ['admin', dir], ['percances', dir], ['entero', dir, exe], ['acceso', dir, exe], ['prisa', dir], ['servidor-solo'], ['central'], ['nube'], ['buscador'], ['ritmo'], ['aparatos'], ['aspecto', join(dir, 'asp', '1'), '-', 'sala,clave'], ['aspecto', join(dir, 'asp', '2'), '-', 'musica,admin,color']];
 const solas = [['tres', dir, 'fluida'], ['puerta', join(dir, 'limpia.wav')]];             // miden velocidad y gasto: con otras al lado saldrian mal
 let bien = 0; const malas = [], empieza = Date.now(), segundos = t => ((Date.now() - t) / 1000).toFixed(0) + ' s';
 const fila = async cola => {
   for (let p; (p = cola.shift());) {
-    const t = Date.now(), [cual, ...con] = p, nombre = [cual, con[1] !== exe && con[1]].filter(Boolean).join(' ');
+    const t = Date.now(), [cual, ...con] = p, nombre = [cual, con.length > 1 && con.at(-1) !== exe && con.at(-1)].filter(Boolean).join(' ');
     const { codigo, texto } = await new Promise(r => {
-      let texto = ''; const h = spawn(process.execPath, ['--no-warnings', join(aqui, cual + '.mjs'), ...con], { stdio: ['ignore', 'pipe', 'pipe'] }), reloj = setTimeout(() => { texto += '\n  FALLO  no termina'; h.kill(); }, 240_000);
+      let texto = ''; const h = spawn(process.execPath, ['--no-warnings', join(aqui, cual + '.mjs'), ...con], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] }), reloj = setTimeout(() => { texto += '\n  FALLO  no termina'; h.disconnect(); setTimeout(() => h.kill(), 10_000).unref(); }, 240_000);
       for (const s of [h.stdout, h.stderr]) s.setEncoding('utf8').on('data', x => texto += x);
       h.on('close', codigo => { clearTimeout(reloj); r({ codigo, texto }); });
     });

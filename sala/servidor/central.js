@@ -4,7 +4,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 const DIA = 86_400_000, MIN = 60_000, LETRAS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';            // sin I, L, O ni U, que se confunden
-export const LISTAS = 512 * 1024, ACTIVA = 7 * MIN;                                  // el programa da señales cada cinco minutos
+const USADO = 'Este enlace ya se ha usado o ha caducado. Si se acaba de cambiar la contraseña, ya se puede entrar con la nueva; si no, pide otro al administrador.';
+export const CUENTAS = 1000, SALAS = 12, LISTAS = 512 * 1024, ACTIVA = 7 * MIN;                                  // el programa da señales cada cinco minutos
 const hash = t => createHash('sha256').update(t).digest('hex');
 const azar = n => randomBytes(n).toString('hex');
 const letras = n => Array.from(randomBytes(n), b => LETRAS[b & 31]).join('');
@@ -12,6 +13,13 @@ const letras = n => Array.from(randomBytes(n), b => LETRAS[b & 31]).join('');
 const limpio = (v, n) => String(typeof v === 'string' ? v : '').normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff0-\uffff<>]/g, '').replace(/[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+/g, ' ').replace(/^ | $/g, '').slice(0, n).replace(/[\ud800-\udbff]$/, '');
 /** Para comparar nombres: «Jose», «JOSE» y «josé» son el mismo. */
 const igual = n => Array.from(n.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''), c => c.toLowerCase()).join('');
+/** Las listas de canciones de dos equipos que las cambiaron sin saber uno del otro: quedan las de los dos. Puede volver alguna
+ *  cancion que se habia quitado, pero no se pierde ninguna. */
+const juntar = (unas, otras) => {
+  const lee = t => { try { return JSON.parse(t).filter(q => q && Array.isArray(q.canciones)); } catch { return []; } }, r = lee(otras), por = new Map(r.map(q => [q.id, q]));
+  for (const q of lee(unas)) { const x = por.get(q.id); if (!x) { r.push(q); continue; } const hay = new Set(x.canciones.map(c => c?.ref)); for (const c of q.canciones) if (!hay.has(c?.ref)) x.canciones.push(c); }
+  return JSON.stringify(r);
+};
 const CLAVE = /^[0-9a-f]{64}$/, T = v => typeof v === 'string' ? v : '', esClave = v => CLAVE.test(T(v));
 const DE_ADMIN = new Map([['panel', '_panel'], ['crearsala', '_crearSala'], ['borrarsala', '_borrarSala'], ['codigosala', '_codigoSala'], ['miembro', '_miembro'], ['bloquear', '_bloquear'], ['eliminar', '_eliminar'], ['enlace', '_enlace'], ['descartar', '_descartar']]);
 
@@ -28,8 +36,8 @@ export class Central {
       'sesiones (h TEXT PRIMARY KEY, cuenta TEXT, creada INTEGER)', 'salas (id TEXT PRIMARY KEY, nombre TEXT, codigo TEXT UNIQUE, creada INTEGER)',
       'miembros (sala TEXT, cuenta TEXT, desde INTEGER, mudo INTEGER DEFAULT 0, sinchat INTEGER DEFAULT 0, fuera INTEGER DEFAULT 0, PRIMARY KEY (sala, cuenta))',
       'enlaces (h TEXT PRIMARY KEY, cuenta TEXT, hasta INTEGER)', 'avisos (cuenta TEXT PRIMARY KEY, cuando INTEGER)', 'intentos (quien TEXT, cuando INTEGER)',
-      'altas (h TEXT PRIMARY KEY)', 'listas (cuenta TEXT PRIMARY KEY, datos TEXT, cuando INTEGER)']) sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
-    sql.exec('CREATE INDEX IF NOT EXISTS porNombre ON cuentas (igual)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuenta ON sesiones (cuenta)'); sql.exec('CREATE INDEX IF NOT EXISTS porQuien ON intentos (quien, cuando)');
+      'altas (h TEXT PRIMARY KEY)', 'casas (cuenta TEXT, red TEXT, PRIMARY KEY (cuenta, red))', 'listas (cuenta TEXT PRIMARY KEY, datos TEXT, cuando INTEGER)']) sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
+    sql.exec('CREATE INDEX IF NOT EXISTS porNombre ON cuentas (igual)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuenta ON sesiones (cuenta)'); sql.exec('CREATE INDEX IF NOT EXISTS porQuien ON intentos (quien, cuando)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuando ON intentos (cuando)');
     const nombre = limpio(jefe, 24);
     if (!nombre || !esClave(alta) || this.una('SELECT 1 FROM altas WHERE h = ?', hash(alta))) return;
     const c = this.una('SELECT id FROM cuentas WHERE admin = 1') ?? this.#nueva(nombre, azar(32), 1, ahora);           // con una contraseña que nadie sabe
@@ -45,13 +53,20 @@ export class Central {
   una(o, ...v) { return this.todas(o, ...v)[0] ?? null; }
 
   // ---------------------------------------------------------------- entrar
-  /** Deja pasar unos cuantos intentos en un rato, por persona y por conexion: que no se puedan probar contraseñas. */
-  #frena(quien, tope, ahora, rato = 15 * MIN) {
+  /** Deja pasar unos cuantos intentos en un cuarto de hora y unos cuantos en un dia, por persona y por conexion: que no se puedan
+   *  probar contraseñas ni gastar lo que da el plan. @returns 'rato' o 'dia' si ya no, o nada */
+  #frena(quien, rato, dia, ahora) {
     this.sql.exec('DELETE FROM intentos WHERE cuando <= ?', ahora - DIA);
-    if (this.una('SELECT COUNT(*) AS n FROM intentos WHERE quien = ? AND cuando > ?', quien, ahora - rato).n >= tope) return true;
-    this.sql.exec('INSERT INTO intentos VALUES (?, ?)', quien, ahora); return false;
+    const van = desde => this.una('SELECT COUNT(*) AS n FROM intentos WHERE quien = ? AND cuando > ?', quien, desde).n;
+    if (van(ahora - 15 * MIN) >= rato) return 'rato';
+    if (van(ahora - DIA) >= dia) return 'dia';
+    this.sql.exec('INSERT INTO intentos VALUES (?, ?)', quien, ahora); return '';
   }
-  #perdona(i) { this.sql.exec('DELETE FROM intentos WHERE quien IN (?, ?)', 'nombre ' + i, 'hoy ' + i); }
+  /** Desde que redes se ha entrado ya con cada cuenta, resumidas. Ahi los intentos se cuentan aparte: quien falle a proposito
+   *  desde otro sitio no deja a nadie sin poder entrar en su casa. */
+  #conocida(c, ip) { return !!this.una('SELECT 1 FROM casas WHERE cuenta = ? AND red = ?', c.id, hash(c.id + ip)); }
+  #conoce(c, ip) { this.sql.exec('INSERT OR IGNORE INTO casas VALUES (?, ?)', c.id, hash(c.id + ip)); }
+  #perdona(i) { this.sql.exec('DELETE FROM intentos WHERE quien = ?', 'nombre ' + i); }
   #sesion(c, ahora) { const s = azar(32); this.sql.exec('INSERT INTO sesiones VALUES (?, ?, ?)', hash(s), c.id, ahora); return s; }
   #ficha(c) { return { nombre: c.nombre, codigo: c.codigo, admin: !!c.admin }; }
   /** La clave llega ya estirada por el programa (600.000 vueltas): aqui no se ve nunca la contraseña. */
@@ -61,22 +76,24 @@ export class Central {
     const n = limpio(nombre, 24), i = igual(n);
     if (n.length < 2) return { mal: 'El nombre tiene que tener al menos 2 letras.' };
     if (!esClave(clave)) return { mal: 'Falta la contraseña.' };
-    if (this.#frena('alta ' + ip, 8, ahora)) return { mal: 'Demasiadas cuentas seguidas desde esta conexión. Prueba en un rato.' };
-    if (this.una('SELECT 1 FROM cuentas WHERE admin = 1 AND igual = ?', i)) return { mal: 'Ese nombre es del administrador. Elige otro.' };
+    if (this.#frena('alta ' + ip, 8, 24, ahora)) return { mal: 'Demasiadas cuentas seguidas desde esta conexión. Prueba más tarde.' };
+    if (this.una('SELECT 1 FROM cuentas WHERE admin = 1 AND igual = ?', i)) return { mal: 'Ese nombre es del administrador. Si es tu cuenta, pulsa «Entrar con una cuenta que ya existe»; si no, elige otro.' };
     // Dos personas pueden llamarse igual, y las distingue el codigo; lo que no pueden es tener tambien la misma contraseña.
     if (this.todas('SELECT * FROM cuentas WHERE igual = ?', i).some(c => this.#cuadra(c, clave))) return { mal: 'Ya hay una cuenta con ese nombre. Para usarla, pulsa «Entrar con una cuenta que ya existe»; si es de otra persona, cambia el nombre o la contraseña.' };
-    const c = this.#nueva(n, clave, 0, ahora);
+    if (this.una('SELECT COUNT(*) AS n FROM cuentas').n >= CUENTAS) return { mal: 'No caben más cuentas. Hay que hablar con el administrador.' };
+    const c = this.#nueva(n, clave, 0, ahora); this.#conoce(c, ip);
     return { sesion: this.#sesion(c, ahora), ...this.#ficha(c) };
   }
 
   entrar({ nombre, clave, ip }, ahora = Date.now()) {
-    const i = igual(limpio(nombre, 24));
-    if (this.#frena('entra ' + ip, 40, ahora) || this.#frena('nombre ' + i, 12, ahora)) return { mal: 'Demasiados intentos seguidos. Espera un cuarto de hora.' };
-    if (this.#frena('hoy ' + i, 40, ahora, DIA)) return { mal: 'Demasiados intentos con ese nombre en un día. Prueba mañana, o pide al administrador un enlace para cambiar la contraseña.' };
-    const c = esClave(clave) && this.todas('SELECT * FROM cuentas WHERE igual = ?', i).find(x => this.#cuadra(x, clave));
+    const i = igual(limpio(nombre, 24)), l = this.todas('SELECT * FROM cuentas WHERE igual = ?', i);
+    const quien = l.length && l.every(c => this.#conocida(c, ip)) ? i + '<' + ip : i;                 // un nombre no puede llevar «<»: no se confunden
+    const no = this.#frena('entra ' + ip, 40, 200, ahora) || this.#frena('nombre ' + quien, 12, 40, ahora);
+    if (no) return { mal: no === 'rato' ? 'Demasiados intentos seguidos. Espera un cuarto de hora.' : 'Demasiados intentos en un día. Prueba mañana, o pide al administrador un enlace para cambiar la contraseña.' };
+    const c = esClave(clave) && l.find(x => this.#cuadra(x, clave));
     if (!c) return { mal: 'El nombre o la contraseña no son correctos.' };
     if (c.bloqueada) return { mal: 'El administrador ha bloqueado esta cuenta.', bloqueada: true };
-    this.#perdona(i);
+    this.#perdona(quien); this.#conoce(c, ip);
     return { sesion: this.#sesion(c, ahora), ...this.#ficha(c) };
   }
 
@@ -96,32 +113,35 @@ export class Central {
     return { ...this.#ficha(c), salas: this.salasDe(c), listas: this.una('SELECT cuando FROM listas WHERE cuenta = ?', c.id)?.cuando ?? 0, ...(c.admin && { avisos: this.una('SELECT COUNT(*) AS n FROM avisos').n }) };
   }
 
-  /** Sus listas de canciones, para tenerlas en cualquier equipo. */
-  guardar({ sesion, listas }, ahora = Date.now()) {
+  /** Sus listas de canciones, para tenerlas en cualquier equipo.
+   *  @param desde las que tenia ese equipo antes de cambiarlas. Si aqui ya hay otras, es que se cambiaron tambien en otro. */
+  guardar({ sesion, listas, desde }, ahora = Date.now()) {
     const c = this.de(sesion);
     if (!c) return { mal: 'Hay que volver a entrar.', fuera: true };
     if (!/^\[[^]*\]$/.test(T(listas)) || listas.length > LISTAS) return { mal: 'Las listas no caben.' };
-    this.sql.exec('INSERT OR REPLACE INTO listas VALUES (?, ?, ?)', c.id, listas, ahora); return { cuando: ahora };
+    const va = this.una('SELECT datos, cuando FROM listas WHERE cuenta = ?', c.id), choca = !!va && va.cuando !== desde, l = choca ? juntar(va.datos, listas) : listas, cuando = Math.max(ahora, (va?.cuando ?? 0) + 1);
+    if (l.length > LISTAS) return { mal: 'Las listas no caben.' };
+    this.sql.exec('INSERT OR REPLACE INTO listas VALUES (?, ?, ?)', c.id, l, cuando); return { cuando, ...(choca && { listas: l }) };
   }
   traer({ sesion }) { const c = this.de(sesion), l = c && this.una('SELECT datos, cuando FROM listas WHERE cuenta = ?', c.id); return c ? { listas: l?.datos ?? '[]', cuando: l?.cuando ?? 0 } : { mal: 'Hay que volver a entrar.', fuera: true }; }
 
   // ---------------------------------------------------------------- contraseña olvidada
   olvido({ nombre, ip }, ahora = Date.now()) {
-    if (this.#frena('olvido ' + ip, 5, ahora)) return { mal: 'Ya se ha pedido varias veces. Espera un cuarto de hora.' };
+    if (this.#frena('olvido ' + ip, 5, 20, ahora)) return { mal: 'Ya se ha pedido varias veces. Prueba más tarde.' };
     for (const c of this.todas('SELECT id FROM cuentas WHERE igual = ? AND bloqueada = 0 AND admin = 0', igual(limpio(nombre, 24)))) this.sql.exec('INSERT OR REPLACE INTO avisos VALUES (?, ?)', c.id, ahora);
     return {};                                                  // no se dice si la cuenta existe
   }
   #deEnlace(token, ahora) { return esClave(token) ? this.una('SELECT c.* FROM enlaces e JOIN cuentas c ON c.id = e.cuenta WHERE e.h = ? AND e.hasta > ?', hash(token), ahora) : null; }
-  quien({ enlace }, ahora = Date.now()) { const c = this.#deEnlace(enlace, ahora); return c ? { nombre: c.nombre, codigo: c.codigo } : { mal: 'Este enlace ya se ha usado o ha caducado. Pide otro al administrador.' }; }
-  cambiar({ enlace, clave }, ahora = Date.now()) {
+  quien({ enlace }, ahora = Date.now()) { const c = this.#deEnlace(enlace, ahora); return c ? { nombre: c.nombre, codigo: c.codigo } : { mal: USADO }; }
+  cambiar({ enlace, clave, ip }, ahora = Date.now()) {
     const c = this.#deEnlace(enlace, ahora);
-    if (!c) return { mal: 'Este enlace ya se ha usado o ha caducado. Pide otro al administrador.' };
+    if (!c) return { mal: USADO };
     if (!esClave(clave)) return { mal: 'Falta la contraseña.' };
     if (this.todas('SELECT * FROM cuentas WHERE igual = ? AND id <> ?', c.igual, c.id).some(x => this.#cuadra(x, clave))) return { mal: 'Elige otra contraseña.' };
     const sal = azar(16);
     this.sql.exec('UPDATE cuentas SET sal = ?, clave = ? WHERE id = ?', sal, hash(sal + clave), c.id);
     for (const t of ['enlaces', 'sesiones', 'avisos']) this.sql.exec(`DELETE FROM ${t} WHERE cuenta = ?`, c.id);        // donde estuviera abierta, hay que volver a entrar
-    this.#perdona(c.igual);
+    this.#perdona(c.igual); this.#perdona(c.igual + '<' + ip); this.#conoce(c, ip);
     return { nombre: c.nombre };
   }
 
@@ -130,7 +150,7 @@ export class Central {
   unirse({ sesion, codigo, ip }, ahora = Date.now()) {
     const c = this.de(sesion);
     if (!c) return { mal: 'Hay que volver a entrar.', fuera: true };
-    if (this.#frena('sala ' + c.id, 15, ahora)) return { mal: 'Demasiados intentos seguidos. Espera un cuarto de hora.' };
+    if (this.#frena('sala ' + c.id, 15, 60, ahora)) return { mal: 'Demasiados intentos seguidos. Prueba más tarde.' };
     const s = this.una('SELECT * FROM salas WHERE codigo = ?', limpio(codigo, 20).toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'));
     if (!s) return { mal: 'Ese código no es de ninguna sala.' };
     const m = this.una('SELECT * FROM miembros WHERE sala = ? AND cuenta = ?', s.id, c.id);
@@ -138,6 +158,7 @@ export class Central {
     if (!m) this.sql.exec('INSERT INTO miembros (sala, cuenta, desde) VALUES (?, ?, ?)', s.id, c.id, ahora);
     return { sala: { id: s.id, nombre: s.nombre }, salas: this.salasDe(c) };
   }
+  hay({ sala }) { return { hay: !!this.una('SELECT 1 FROM salas WHERE id = ?', T(sala)) }; }
   /** ¿Puede entrar esta sesion en la sala? Lo pregunta la propia sala. */
   pase({ sesion, sala }) {
     const c = this.de(sesion), s = c && this.una('SELECT * FROM salas WHERE id = ?', T(sala));
@@ -166,7 +187,7 @@ export class Central {
   }
   _crearSala({ nombre }, ahora) {
     const s = { id: azar(12), nombre: limpio(nombre, 40) || 'Sala', codigo: '' };
-    if (this.una('SELECT COUNT(*) AS n FROM salas').n >= 50) return { mal: 'Ya hay 50 salas: borra alguna.' };
+    if (this.una('SELECT COUNT(*) AS n FROM salas').n >= SALAS) return { mal: `Ya hay ${SALAS} salas, que es el máximo. Borra alguna antes de crear otra.` };
     do { s.codigo = letras(8); } while (this.una('SELECT 1 FROM salas WHERE codigo = ?', s.codigo));
     this.sql.exec('INSERT INTO salas VALUES (?, ?, ?, ?)', s.id, s.nombre, s.codigo, ahora); return s;
   }
@@ -189,7 +210,7 @@ export class Central {
   _eliminar({ cuenta }) {
     const c = this.una('SELECT * FROM cuentas WHERE id = ? AND admin = 0', T(cuenta)); if (!c) return { mal: 'Esa cuenta no existe.' };
     const avisa = this.#susSalas(c.id);
-    for (const t of ['miembros', 'sesiones', 'enlaces', 'avisos', 'listas']) this.sql.exec(`DELETE FROM ${t} WHERE cuenta = ?`, c.id);
+    for (const t of ['miembros', 'sesiones', 'enlaces', 'avisos', 'listas', 'casas']) this.sql.exec(`DELETE FROM ${t} WHERE cuenta = ?`, c.id);
     this.sql.exec('DELETE FROM cuentas WHERE id = ?', c.id); return { avisa };
   }
   /** Para que alguien ponga una contraseña nueva. Vale un dia y una sola vez. */

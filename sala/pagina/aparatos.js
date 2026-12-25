@@ -25,9 +25,13 @@ export function puntos(nombre, entrada) {
 /** Los de verdad: el navegador repite el predeterminado con otro nombre. */
 export const reales = (lista, tipo) => lista.filter(d => d.kind === tipo && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
 
+/** El navegador lo pone en el nombre. Con su microfono abierto, unos audifonos Bluetooth pasan a sonar como un telefono. */
+export const bluetooth = d => /\(bluetooth\)/i.test(d?.label ?? '');
+
 /**
  * Elige micro y sonido. Si la persona fijo uno a mano y sigue enchufado, ese manda.
- * Unos auriculares con micro son un solo aparato (mismo grupo): se usan las dos partes del mismo.
+ * Unos auriculares con micro son un solo aparato (mismo grupo): se usan las dos partes del mismo. Si son Bluetooth y hay
+ * otro micro bueno, se usa el otro, para que sigan sonando bien; el del portatil no lo es, y entonces ganan ellos.
  */
 export function elegir(lista, fijos = {}) {
   const micros = reales(lista, 'audioinput'), sonidos = reales(lista, 'audiooutput');
@@ -44,7 +48,8 @@ export function elegir(lista, fijos = {}) {
   };
   const sonido = sonidos.find(d => d.label === fijos.sonido) ?? mejor(sonidos, false);
   const grupo = sonido && puntos(sonido.label, false) >= 60 ? sonido.groupId : '';
-  const micro = micros.find(d => d.label === fijos.micro) ?? mejor(micros, true, grupo);
+  const conCable = micros.filter(d => !bluetooth(d)), otro = conCable.some(d => puntos(d.label, true) >= 80);
+  const micro = micros.find(d => d.label === fijos.micro) ?? mejor(otro ? conCable : micros, true, grupo);
   return { micro, sonido, puesto: !!micro && puntos(micro.label, true) >= 80 };
 }
 

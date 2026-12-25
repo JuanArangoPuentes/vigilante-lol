@@ -1,5 +1,5 @@
 // Participantes de mentira: ventanas de Edge invisibles y mudas, cada una con su "microfono" sacado de un archivo.
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
@@ -10,6 +10,8 @@ export async function hasta(que, ms = 15000) {
 }
 const abiertos = new Set();
 export const cerrarTodos = () => Promise.all([...abiertos].map(p => p.cerrar()));
+// Si quien lanza las pruebas se corta o se cansa de esperar, no se quedan navegadores abiertos.
+if (process.channel) { process.once('disconnect', async () => { await Promise.race([cerrarTodos(), espera(8000)]); process.exit(1); }); process.channel.unref(); }
 export class Participante {
   static async abrir(nombre, carpeta, sonido, url, extra = [], antes = null) {
     const p = new Participante(), d = join(carpeta, 'edge-' + nombre + '-' + process.pid);
@@ -62,7 +64,8 @@ export class Participante {
     abiertos.delete(this);
     if (this.ws?.readyState === 1) await Promise.race([this.orden('Browser.close'), espera(1500)]);
     await espera(400);
-    if (this.proceso.exitCode === null) try { execFileSync('taskkill', ['/pid', String(this.proceso.pid), '/t', '/f'], { stdio: 'ignore' }); } catch { /* ya se habia cerrado */ }
+    // Solo su proceso; los demas de ese Edge se van con el. Con «taskkill /t» caeria cualquier programa que tuviera por padre a uno ya cerrado con el mismo numero.
+    if (this.proceso.exitCode === null) { const fuera = new Promise(r => this.proceso.once('exit', r)); this.proceso.kill(); await Promise.race([fuera, espera(3000)]); }
     await espera(300);
     try { rmSync(this.carpeta, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* se queda en la carpeta temporal */ }
   }

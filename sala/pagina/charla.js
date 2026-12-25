@@ -45,11 +45,11 @@ export class Charla extends EventTarget {
   #llega(m) {
     if (m.t === 'historia') {
       const primera = !this.lista.some(x => !x.pendiente), antes = this.lista.find(x => !x.pendiente)?.n ?? Infinity;
-      for (const x of m.l) this.#mete(x);
+      for (const x of m.l) { this.red.espera.delete(x.id); this.#mete(x); }                  // si esta en la historia, llego: que no se envie otra vez
       if (primera || (m.l[0]?.n ?? 0) < antes) this.mas = m.mas;
       this.#avisa('historia', { primera });
     } else if (m.t === 'm') { this.red.espera.delete(m.m.id); const x = m.m, otro = this.#mete(x); this.#avisa('mensaje', { m: this.lista.find(y => y.id === x.id), mueve: otro }); }
-    else if (m.t === 'nochat') { this.red.espera.delete(m.id); this.lista = this.lista.filter(x => x.id !== m.id); this.#avisa('historia', {}); this.#avisa('nochat'); }
+    else if (m.t === 'nochat') { this.red.espera.delete(m.id); this.lista = this.lista.filter(x => x.id !== m.id); this.#avisa('historia', {}); this.#avisa('nochat', m.por); }
     else if (m.t === 'borrado') { this.lista = this.lista.filter(x => x.id !== m.id); this.#avisa('historia', {}); }
     else if (m.t === 'foto') { if (/^data:image\/(webp|jpeg|png);base64,/.test(m.datos)) { this.fotos.set(m.id, m.datos); this.#avisa('foto', { id: m.id }); } }
   }
@@ -96,7 +96,7 @@ export class Charla extends EventTarget {
     if (p?.charla?.readyState !== 'open') { b.estado = 'espera'; b.ritmo = 0; return this.#avisa('avance', b); }
     b.estado = 'baja';
     const c = b.canal = p.pc.createDataChannel('archivo', { protocol: JSON.stringify({ id: b.id, desde: b.hecho }) });
-    let cola = [], junto = 0, luego = 0;
+    let cola = [], junto = 0, luego = 0, llega = b.hecho;
     const escribe = () => {
       clearTimeout(luego); luego = 0;
       if (!junto) return;
@@ -111,7 +111,8 @@ export class Charla extends EventTarget {
     };
     c.binaryType = 'arraybuffer';
     c.onmessage = e => {
-      if (typeof e.data !== 'string') { p.recibido = (p.recibido ?? 0) + e.data.byteLength; cola.push(e.data); if ((junto += e.data.byteLength) >= MB) escribe(); else luego ||= setTimeout(escribe, 500); return; }          // si va despacio, tambien se ve avanzar
+      if (b.estado === 'error') return;
+      if (typeof e.data !== 'string') { if ((llega += e.data.byteLength) > b.tam) return this.#falla(b, new Error('ha llegado más de lo que se anunció')); p.recibido = (p.recibido ?? 0) + e.data.byteLength; cola.push(e.data); if ((junto += e.data.byteLength) >= MB) escribe(); else luego ||= setTimeout(escribe, 500); return; }          // si va despacio, tambien se ve avanzar
       if (e.data === 'no') { b.estado = 'nohay'; c.close(); this.#avisa('avance', b); }
       else if (e.data === 'fin') { escribe(); b.escrito = b.escrito.then(() => this.#acaba(b)); }
     };
