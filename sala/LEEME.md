@@ -1,16 +1,26 @@
-# Sala de voz
+# Cuentas y sala de voz
 
-Una ventana de Edge que sirve el propio programa desde el equipo (`src/Sala.cs`) y un servidor mínimo que presenta a la
-gente. La voz, la pantalla, el chat y los archivos van cifrados de un equipo a otro (WebRTC); por el servidor no pasan. La
-clave tampoco: solo llega su resumen, que da nombre a la sala.
+Una ventana de Edge que sirve el propio programa desde el equipo (`src/Sala.cs`) y un servidor pequeño con las cuentas, las
+salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a otro (WebRTC) y no pasan por el servidor.
 
+- `servidor/`: `central.js` son las cuentas y los permisos, `logica.js` una sala con su chat, `buscador.js` busca en YouTube,
+  `puertas.js` lo que se puede pedir y la página para cambiar la contraseña, y `worker.js` su envoltorio para Cloudflare.
 - `pagina/`: la ventana. `aparatos.js` elige los audífonos, `puerta.js` deja pasar solo la voz, `red.js` son las llamadas,
   `charla.js` el chat y los archivos, `ritmo.js` a qué velocidad se envían para no subir el ping, `musica.js` lo que suena
-  a la vez para todos y `listas.js` las listas.
-- `servidor/`: `logica.js` es la sala, `buscador.js` busca en YouTube y `worker.js` es su envoltorio para Cloudflare.
+  a la vez para todos, `listas.js` las listas y `admin.js` la administración.
 - `pruebas/`: sin micrófono y sin que suene nada.
+- En el programa: `src/Cuenta.cs` es la sesión, y `src/Acceso.cs`, la pantalla para entrar.
 
-El código de cada usuario sale de un secreto que solo tiene su programa; el servidor lo comprueba y nadie puede usar el de otro.
+## Quién puede qué
+
+- Hay una sola cuenta de administrador y nace en el servidor: por el programa no se puede crear otra. Solo ella crea salas,
+  da sus códigos, silencia, prohíbe escribir, saca de una sala, bloquea y elimina cuentas.
+- El resto crea su cuenta con un nombre y una contraseña, y entra en las salas con el código que le den. Dos personas pueden
+  llamarse igual: las distingue el código de su cuenta.
+- La contraseña no sale del equipo. Al servidor llega el resultado de 600.000 vueltas (PBKDF2 con SHA-256) y guarda un resumen de eso con
+  su propia sal. Las sesiones y los enlaces también se guardan resumidos. En el equipo, Windows cifra la sesión.
+- Quien olvida la contraseña avisa desde el programa, y el administrador le da un enlace que vale un día y una sola vez.
+- El servidor guarda el chat y las fotos. Los archivos no: se bajan del equipo de quien los envió, mientras siga en la sala.
 
 La música suena aquí si es del catálogo libre de Audius o un archivo propio. De YouTube y de Spotify no se saca nada: sus
 canciones se abren en su sitio, y `src/Sonido.cs` capta el sonido de ese programa para compartirlo con la sala.
@@ -18,20 +28,24 @@ canciones se abren en su sitio, y `src/Sonido.cs` capta el sonido de ese program
 ## Probar
 
 ```
+powershell -File pruebas/compilar-pruebas.ps1
 powershell -File sala/pruebas/voces.ps1 -Carpeta <carpeta corta>
-node sala/pruebas/<aparatos | servidor-solo | ritmo | buscador>.mjs
-node sala/pruebas/puerta.mjs <carpeta>/limpia.wav
-node sala/pruebas/tres.mjs <carpeta> <voz | cortes>
-node sala/pruebas/<charla | musica | consumo>.mjs <carpeta>
-node sala/pruebas/entero.mjs <carpeta> <ruta de prueba.exe>
+node sala/pruebas/todas.mjs <carpeta corta> tmp/prueba.exe 3
 ```
+
+El último número es cuántas van a la vez. Cada una se puede lanzar suelta: arriba del archivo pone cómo. `consumo.mjs` mide lo
+que gasta la ventana y no entra en el conjunto.
 
 ## Publicar
 
 Desde `sala/`, con una cuenta gratuita de Cloudflare: `npx wrangler deploy`. Las claves van en el servidor y nunca en el
-repositorio, que es público:
+repositorio, que es público. Se guardan con `npx wrangler secret put <nombre>`:
 
+- `ADMIN_ALTA`: 64 cifras hexadecimales al azar. Con ellas nace la cuenta de administrador, y en
+  `https://<servidor>/cambiar#<ADMIN_ALTA>` se le pone la contraseña. Vale 30 días y una sola vez; si se pierde la contraseña,
+  con un valor nuevo sale otro enlace para la misma cuenta.
+- `ADMIN_NOMBRE`: cómo se llama esa cuenta.
 - `TURN_ID` y `TURN_CLAVE` (Cloudflare > Realtime > TURN): para las redes que no dejan conectar de equipo a equipo.
 - `YOUTUBE_CLAVE` (Google Cloud > YouTube Data API v3): para buscar canciones por su nombre. Sin ella se busca en su página.
 
-Se guardan con `npx wrangler secret put <nombre>`. Después, poner la dirección en `PUBLICADO`, en `src/Sala.cs`.
+Después, poner la dirección en `PUBLICADO`, en `src/Sala.cs`. Mientras esté vacía, el programa no pide cuenta ni enseña la sala.

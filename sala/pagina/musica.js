@@ -33,8 +33,9 @@ export class Musica extends EventTarget {
     this.audio.onerror = () => { if (this.puesta && this.audio.src) { this.malas.add(this.puesta); this.#avisa(); } };
     this.audio.onplaying = () => { if (this.pedido) { this.atasco = Math.min(2, (performance.now() - this.pedido) / 1000); this.pedido = 0; } };      // lo que tarda en arrancar, para adelantarse la proxima vez
     this.reloj = setInterval(() => this.#toca(), 1000);
-    red?.addEventListener('charla', e => { if (this.sala.v) this.#manda([e.dato]); });
-    red?.addEventListener('dicho', e => { if (e.dato.m?.t === 'musica') this.#recibe(e.dato.p, e.dato.m.e); });
+    red?.addEventListener('charla', e => { const p = e.dato; p.desfase = undefined; p.ida = Infinity; this.#pideHora(p, 4); if (this.sala.v) this.#manda([p]); });
+    red?.addEventListener('dicho', e => { const { p, m } = e.dato; if (m?.t === 'musica') this.#recibe(p, m.e); else if (m?.t === 'hora') this.#hora(p, m); });
+    if (red) this.enHora = setInterval(() => { if (this.sala.suena) for (const p of red.gente.values()) this.#pideHora(p, 2); }, 30_000);      // dos relojes nunca van exactamente igual de deprisa
   }
   #avisa() { this.dispatchEvent(new Event('cambio')); }
   /** Lo que suena para esta persona: lo de la sala o, si asi lo quiere, lo suyo. */
@@ -42,21 +43,38 @@ export class Musica extends EventTarget {
   get ahora() { return this.e.cola[this.e.i]; }
   donde(e = this.e) { return e.suena ? e.t + (performance.now() - e.en) / 1000 : e.t; }
 
+  // ---------------------------------------------------------------- los relojes de los demas
+  // Se pregunta que hora es alli y se mira cuanto tarda en volver la respuesta. De varias veces vale la mas rapida: si un
+  // equipo esta ocupado y contesta tarde, esa no cuenta. Asi se dice a que hora empezo una cancion, y no importa cuando llegue.
+  #pideHora(p, veces) {
+    if (p.charla?.readyState === 'open') p.charla.send(JSON.stringify({ t: 'hora', x: performance.now() }));
+    if (veces > 1) setTimeout(() => this.#pideHora(p, veces - 1), 300);
+  }
+  #hora(p, { x, y }) {
+    const ya = performance.now();
+    if (y === undefined) { if (p.charla?.readyState === 'open' && typeof x === 'number') p.charla.send(JSON.stringify({ t: 'hora', x, y: ya })); return; }
+    const ida = ya - x, suyo = y - (ya + x) / 2;
+    if (!(ida >= 0) || !Number.isFinite(suyo) || ida > (p.ida ?? Infinity) + (ya - (p.cuando ?? 0)) / 2000) return;               // la de antes era mejor, y no es muy vieja
+    if (this.sala.fuente === p && p.desfase !== undefined) { this.sala.en -= suyo - p.desfase; this.#toca(); }
+    Object.assign(p, { desfase: suyo, ida, cuando: ya });
+  }
+
   // ---------------------------------------------------------------- compartir por donde va
   #manda(a) {
-    const { v, por, cola, i, suena } = this.sala, m = JSON.stringify({ t: 'musica', e: { v, por, cola, i, suena, t: this.donde(this.sala) } });
+    const { v, por, cola, i, suena } = this.sala, m = JSON.stringify({ t: 'musica', e: { v, por, cola, i, suena, t: this.donde(this.sala), en: performance.now() } });
     for (const p of a) if (p.charla?.readyState === 'open') p.charla.send(m);
   }
   #recibe(p, x) {
     if (!x || typeof x !== 'object' || !Array.isArray(x.cola)) return;
     const s = this.sala, v = Math.floor(+x.v) || 0, por = T(x.por, 9);
     if (v < s.v || (v === s.v && por <= s.por) || v > s.v + 1e6) return;      // manda lo ultimo que se haya tocado; si coincide, todos eligen igual
-    const cola = x.cola.slice(0, CANCIONES).map(valida).filter(Boolean);
-    this.sala = { v, por, cola, i: Math.min(Math.max(0, Math.floor(+x.i) || 0), cola.length), suena: !!x.suena, t: Math.max(0, +x.t || 0) + (x.suena ? Math.min(0.5, (p.tarda ?? 40) / 2000) : 0), en: performance.now() };
+    const cola = x.cola.slice(0, CANCIONES).map(valida).filter(Boolean), ya = performance.now(), alli = Number.isFinite(x.en) ? x.en : 0;
+    p.desfase ??= alli - (ya - 20);                                          // aun no se sabe que hora es alli: se corrige en cuanto conteste
+    this.sala = { v, por, cola, i: Math.min(Math.max(0, Math.floor(+x.i) || 0), cola.length), suena: !!x.suena, t: Math.max(0, +x.t || 0), en: Math.min(ya, alli - p.desfase), fuente: p };
     this.#toca(); this.#avisa();
   }
   #cambia(f) {
-    const e = this.e; e.t = this.donde(); e.en = performance.now();
+    const e = this.e; e.t = this.donde(); e.en = performance.now(); e.fuente = null;
     f(e); e.v++; e.por = this.yo.codigo;
     if (!this.solo && this.red) this.#manda(this.red.gente.values());
     this.#toca(); this.#avisa();
@@ -119,8 +137,10 @@ export class Musica extends EventTarget {
     if (e.cola[e.i + 1]?.tipo === 'archivo' && c.dura - this.donde(e) < 60) this.#direccion(e.cola[e.i + 1]);            // la siguiente, que ya este aqui
     if (this.puesta !== c.id) { const u = this.#direccion(c); if (!u) { if (!a.paused) a.pause(); return; } this.puesta = c.id; a.src = u; this.pedido = performance.now(); a.currentTime = this.donde(e) + this.atasco; }
     else if (!a.seeking && a.readyState >= 2 && Math.abs(a.currentTime - this.donde(e)) > 0.35) { this.pedido = performance.now(); a.currentTime = this.donde(e) + (a.paused ? 0.05 : this.atasco); }
+    // Lo que queda se iguala sin que se note: una pizca mas deprisa o mas despacio.
+    const va = a.currentTime - this.donde(e); a.playbackRate = !a.seeking && Math.abs(va) > 0.03 && Math.abs(va) <= 0.35 ? 1 - Math.max(-0.04, Math.min(0.04, va / 4)) : 1;
     if (a.paused) a.play().catch(() => {});
   }
-  cerrar() { clearInterval(this.reloj); this.audio.pause(); this.audio.removeAttribute('src'); }
+  cerrar() { clearInterval(this.reloj); clearInterval(this.enHora); this.audio.pause(); this.audio.removeAttribute('src'); }
 }
 export const reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

@@ -27,7 +27,7 @@ const fondo = ventilador(n, -48), teclas = teclado(n, -14), t = d => d.parte.toF
 // La misma voz mas grave y mas aguda, y hablando mas despacio y mas deprisa.
 const otra = k => { const x = new Float32Array(Math.floor(n / k)); for (let i = 0; i < x.length; i++) { const p = i * k, a = Math.floor(p); x[i] = voz[a] + (voz[a + 1] - voz[a]) * (p - a || 0); } return x; };
 let r = pasan(voz, pasar(voz), habla); ver('voz sola: pasa entera', r.parte > 95, t(r));
-for (const [k, que, minimo] of [[0.55, 'muy grave', 90], [0.75, 'grave', 95], [1.2, 'aguda y rápida', 95]]) { const x = otra(k), q = pasan(x, pasar(x), i => nivel(x, i, i + T) > -45); ver('voz ' + que + ': también', q.parte > minimo, t(q)); }
+for (const [k, que, minimo] of [[0.55, 'muy grave, de unos 60 Hz si la de partida es de hombre', 85], [0.75, 'grave', 95], [1.2, 'aguda y rápida', 95]]) { const x = otra(k), q = pasan(x, pasar(x), i => nivel(x, i, i + T) > -45); ver('voz ' + que + ': también', q.parte > minimo, t(q)); }
 r = pasan(fondo, pasar(fondo), () => true); ver('ventilador solo: silencio', r.parte < 1, 'se escapa el ' + t(r));
 const ruido = suma(fondo, teclas);
 r = pasan(ruido, pasar(ruido), () => true); ver('ventilador y teclado fuerte: silencio', r.parte < 3, 'se escapa el ' + t(r));

@@ -89,6 +89,14 @@ namespace VigilanteLoL
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr v, int atributo, ref int valor, int largo);
 
+        // --- la contraseña ---
+        [DllImport("bcrypt.dll", CharSet = CharSet.Unicode)]
+        public static extern int BCryptOpenAlgorithmProvider(out IntPtr con, string cual, string quien, int marcas);
+        [DllImport("bcrypt.dll")]
+        public static extern int BCryptDeriveKeyPBKDF2(IntPtr con, byte[] clave, int largo, byte[] sal, int largoSal, long vueltas, byte[] sale, int largoSale, int marcas);
+        [DllImport("bcrypt.dll")]
+        public static extern int BCryptCloseAlgorithmProvider(IntPtr con, int marcas);
+
         // --- energia ---
         [DllImport("powrprof.dll")]
         public static extern uint PowerGetActiveScheme(IntPtr raiz, out IntPtr plan);

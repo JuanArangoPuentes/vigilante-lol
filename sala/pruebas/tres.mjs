@@ -3,8 +3,9 @@ import { arrancar } from './servidor.mjs';
 import { Participante, cerrarTodos, espera, hasta } from './navegador.mjs';
 import { leer, escribir, nivel, por, suma, ventilador, teclado } from './sonidos.mjs';
 import { join } from 'node:path';
-// node tres.mjs <carpeta> voz | cortes : dos mitades que no dependen una de otra y pueden ir a la vez.
-const dir = process.argv[2], parte = process.argv[3], P = parte === 'cortes' ? 8776 : 8772;
+// node tres.mjs <carpeta> voz | cortes | fluida : partes que no dependen unas de otras. Las dos primeras pueden ir a la vez; la
+// ultima mide a que velocidad se ve la pantalla de otro, y para eso no puede haber nada mas en marcha.
+const dir = process.argv[2], parte = process.argv[3], P = { voz: 8772, cortes: 8776, fluida: 8787 }[parte];
 let mal = 0;
 const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que + (dato != null ? '  (' + dato + ')' : '')); if (!ok) mal++; };
 const limpia = leer(join(dir, 'limpia.wav')), voz = por(limpia, -22 - nivel(limpia)), n = voz.length, ruido = suma(ventilador(n, -48), teclado(n, -14));
@@ -22,12 +23,12 @@ const juntos = async (l, cuantos = l.length - 1) => { for (const q of l) if (!aw
 const t = x => x.suena.toFixed(0) + '% del tiempo, ' + x.nivel.toFixed(0) + ' dB';
 try {
   const CLAVE = 'panas de prueba';
-  await s.usuario('ana', 'Ana', CLAVE); await s.usuario('beto', 'Beto', '  PANAS  de prueba '); const suyo = await s.usuario('caro', 'Caro', CLAVE);
-  const [ana, beto, caro] = await Promise.all(['ana', 'beto', 'caro'].map(q => Participante.abrir(q, dir, join(dir, q + parte + '.wav'), `http://127.0.0.1:${P}/${q}/`)));
-  gente.push(ana, beto, caro);
-  ver('se conectan los tres solo con abrir, y la clave no distingue mayúsculas ni espacios', await juntos(gente));
+  await s.usuario('ana', 'Ana', CLAVE); await s.usuario('beto', 'Beto', CLAVE); const suyo = await s.usuario('caro', 'Caro', CLAVE);
+  const [ana, beto, caro] = await Promise.all((parte === 'fluida' ? ['ana', 'beto'] : ['ana', 'beto', 'caro']).map(q => Participante.abrir(q, dir, join(dir, q + parte + '.wav'), `http://127.0.0.1:${P}/${q}/`)));
+  gente.push(...[ana, beto, caro].filter(Boolean));
+  ver('se conectan solo con abrir', await juntos(gente));
   let o;
-  if (parte !== 'cortes') {
+  if (parte === 'voz') {
   o = await oye(caro, 9);
   ver('la voz se oye', o.Ana.suena > 25 && o.Ana.nivel > -45, 'con teclado y ventilador de fondo: ' + t(o.Ana));
   ver('quien solo hace ruido no se oye', o.Beto.suena < 3, t(o.Beto));
@@ -46,7 +47,7 @@ try {
   ver('el volumen de la propia voz se nota al otro lado', alta - baja > 9, alta.toFixed(0) + ' dB al 200 % y ' + baja.toFixed(0) + ' al 40 %');
 
   }
-  if (parte !== 'voz') {
+  if (parte !== 'voz') {                                         // la pantalla
   const enviado = q => q.di(`(async () => { let b = 0; for (const p of __sala.red.gente.values()) for (const s of (await p.pc.getStats()).values()) if (s.type === 'outbound-rtp' && s.kind === 'video') b += s.bytesSent; return b; })()`);
   await ana.pulsa('compartir');
   ver('compartir pantalla avisa a los demás', await hasta(() => beto.di(`[...document.querySelectorAll('.ver')].some(b => !b.hidden)`)));
@@ -55,17 +56,25 @@ try {
   const cuadros = () => beto.di(`(v => v.videoWidth && v.getVideoPlaybackQuality().totalVideoFrames)(document.getElementById('pantalla'))`);
   ver('quien pulsa «Ver su pantalla» la ve', await hasta(async () => await cuadros() > 5, 12000));
   const a = await cuadros(); await espera(2000); const f = (await cuadros() - a) / 2;
-  ver('y va fluida', f > 15, f.toFixed(0) + ' imágenes por segundo, ' + await beto.di(`(v => v.videoWidth + 'x' + v.videoHeight)(document.getElementById('pantalla'))`));
+  if (parte === 'fluida') ver('y va fluida', f > 15, f.toFixed(0) + ' imágenes por segundo, ' + await beto.di(`(v => v.videoWidth + 'x' + v.videoHeight)(document.getElementById('pantalla'))`));
+  }
+  if (parte === 'cortes') {
   ver('solo a quien la mira', await ana.di(`(async () => { const r = []; for (const p of __sala.red.gente.values()) { let b = 0; for (const s of (await p.pc.getStats()).values()) if (s.type === 'outbound-rtp' && s.kind === 'video') b += s.bytesSent; r.push(p.nombre + (b > 0)); } return r.sort().join(); })()`) === 'Betotrue,Carofalse');
   await beto.foto(join(dir, 'sala-ver.png'));
   await ana.pulsa('compartir');
   ver('al dejar de compartir se quita sola', await hasta(() => beto.di(`document.getElementById('visor').hidden`)));
 
   for (const q of gente) await q.di(`(() => { for (const p of __sala.red.gente.values()) p.pc.marca = 1; })()`);
+  // A Beto le cuesta volver: los demas ya estan dentro y el sigue llamando a una puerta que no es.
+  await beto.di(`(W => { globalThis.WebSocket = class extends W { constructor(u) { super(globalThis.__lejos ? u.replace('/sala/', '/nada/') : u); } }; })(WebSocket); __lejos = true`);
   s.caer(); await espera(1500);
   o = await oye(caro, 5); ver('si se cae el servidor, la voz sigue', o.Ana.suena > 15, t(o.Ana));
   s.levantar();
-  ver('al volver, entran solos y sin cortar las llamadas', await juntos(gente) && (await Promise.all(gente.map(q => q.di(`[...__sala.red.gente.values()].every(p => p.pc.marca === 1)`)))).every(Boolean));
+  const pronto = q => q.di(`dispatchEvent(new Event('online'))`), t2 = Date.now(); await pronto(ana); await pronto(caro);
+  ver('al volver internet, entran enseguida sin esperar su turno', await juntos([ana, caro], 2) && Date.now() - t2 < 3000, ((Date.now() - t2) / 1000).toFixed(1) + ' s');
+  await espera(14_000); o = await oye(ana, 3); ver('a quien tarda en volver se le sigue oyendo', o.Caro.suena > 10 && await ana.di(`__sala.red.gente.size === 2 && [...__sala.red.gente.values()].every(p => p.pc?.connectionState === 'connected')`), t(o.Caro));
+  await beto.di(`__lejos = false`); await pronto(beto);
+  ver('y cuando llega no se ha cortado ninguna llamada', await juntos(gente) && (await Promise.all(gente.map(q => q.di(`[...__sala.red.gente.values()].every(p => p.pc.marca === 1)`)))).every(Boolean));
   await caro.di(`[...__sala.red.gente.values()].find(p => p.nombre === 'Ana').pc.close()`);
   const t0 = Date.now(), vuelve = await hasta(() => ana.di(`[...__sala.red.gente.values()].find(p => p.nombre === 'Caro').pc.connectionState !== 'connected'`), 12000) && await juntos([ana, caro, beto]);
   ver('si una llamada se rompe, se rehace sola', vuelve, ((Date.now() - t0) / 1000).toFixed(0) + ' s');
@@ -73,7 +82,7 @@ try {
   ver('quien sale desaparece enseguida', await hasta(async () => await ana.di(`__sala.red.gente.size`) === 1 && await ana.di(`document.querySelectorAll('#gente li').length`) === 2) && Date.now() - t1 < 3000);
   await caro.pulsa('volver'); ver('y puede volver a entrar', await juntos(gente));
   await s.usuario('caro', 'Caro', 'otra clave'); await caro.ir(`http://127.0.0.1:${P}/caro/`); await espera(800);
-  ver('con otra clave está en otra sala', await caro.di(`__sala.red.unida && __sala.red.gente.size === 0`) && await ana.di(`__sala.red.gente.size`) === 1);
+  ver('y cambiarse a otra sala', await caro.di(`__sala.red.unida && __sala.red.gente.size === 0`) && await ana.di(`__sala.red.gente.size`) === 1);
   }
   const e = gente.flatMap(q => q.fallos.filter(x => !/WebSocket connection to/.test(x)).map(x => q.nombre + ': ' + x));
   ver('sin errores en las páginas', e.length === 0, e.slice(0, 4).join(' | ') || undefined);

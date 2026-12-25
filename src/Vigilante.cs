@@ -174,6 +174,16 @@ namespace VigilanteLoL
             else if (otro != null && otro.Creado > j.Creado && otro.Memoria > 2 * j.Memoria) { Relevo(otro); j = otro; }
             bool cliente = Juegos.EsLol && ClienteAbierto(foto);
             if (!Datos.Si("aceptada " + Instalacion.Usuario, false) || !Inventario.Listo) { Publicar(Fase.Esperando); return 2000; }     // hasta que el usuario acepte la lista no se toca nada
+            // Sin una cuenta permitida no se hace nada, salvo acabar bien la partida que ya estuviera en marcha y actualizarse.
+            if (!Cuenta.Vale && juego == null)
+            {
+                limpiar = false;
+                if (ahora.Fase != Fase.Esperando || cola.Count > 0) { cola.Clear(); pedido = null; Ajustes.Restaurar(); Olvidar(); control = energiaCliente = false; }
+                Publicar(Fase.Esperando);
+                Action solo = Desocupado;
+                if (j == null && !cliente && solo != null) solo();
+                return 3000;
+            }
             if (j != null && (juego == null || j.Pid != juego.Pid || j.Creado != juego.Creado))
             {
                 if (juego != null) Fin();

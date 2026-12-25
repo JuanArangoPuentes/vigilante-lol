@@ -115,6 +115,7 @@ namespace VigilanteLoL
             dir = AppDomain.CurrentDomain.BaseDirectory;
             Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; if (s.Contains("EMPIEZA PARTIDA")) partidas++; if (s.Contains("Rainmeter no quiso cerrarse") || s.Contains("Slack pidió no cerrarse")) negadas++; };
             Console.WriteLine("parte=" + parte + "  admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
+            Prueba.Servidor("");
             if (parte == "lol") { Preparar(true); ConLol(); }
             else if (parte == "juegos") { Preparar(false); OtrosJuegos(); }
             else if (parte == "instalar") Resto();
@@ -301,6 +302,18 @@ namespace VigilanteLoL
             Ver("al terminar de jugar lo vuelve a abrir", Hasta(45, delegate { return cuantos() > 0; }));
             foreach (Process x in Process.GetProcessesByName("vivaldi")) x.Kill();
             Datos.Poner("reabrir", false); Datos.Poner("comparar", true);
+
+            Console.WriteLine("SIN CUENTA NO HACE NADA");
+            Ver("sin nada en marcha", Hasta(20, delegate { return v.Ahora.Fase == Fase.Esperando; }));
+            Prueba.Servidor("ws://127.0.0.1:9");
+            mio = Falso(carpeta, "MiJuego", "dibuja");
+            Thread.Sleep(45000);                                    // a los 30 segundos es cuando se tocaria todo
+            rara.Refresh();
+            Ver("con un juego abierto y sin cuenta no toca nada", !Cuenta.Vale && v.Ahora.Fase == Fase.Esperando && Cambios.Lista(true).Count == 0 && rara.PriorityClass == ProcessPriorityClass.Normal);
+            Prueba.Servidor("");
+            Ver("y en cuanto se puede usar, reconoce el juego", Hasta(20, delegate { return v.Ahora.Fase == Fase.Partida; }));
+            mio.Kill();
+            Ver("y termina", Hasta(20, delegate { return v.Ahora.Fase == Fase.Esperando; }));
             Juegos.Elegir(Juegos.LOL);
 
             Console.WriteLine("GRAFICOS DE TF2 Y DE UNREAL");

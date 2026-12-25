@@ -16,6 +16,9 @@ namespace VigilanteLoL
         readonly NotifyIcon bandeja = new NotifyIcon();
         readonly System.Windows.Forms.Timer reloj = new System.Windows.Forms.Timer();
         readonly Panel contenido = new Panel();
+        readonly FlowLayoutPanel lado = new FlowLayoutPanel();
+        readonly Acceso acceso;                         // lo que tapa todo hasta entrar con una cuenta
+        Button administracion;
         readonly Dictionary<string, Control> paginas = new Dictionary<string, Control>();
         readonly Dictionary<string, Button> menu = new Dictionary<string, Button>();
         bool salir, primera, cargando;
@@ -32,7 +35,6 @@ namespace VigilanteLoL
             try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { Icon = SystemIcons.Application; }
             Tema.Barra(this);
 
-            FlowLayoutPanel lado = new FlowLayoutPanel();
             lado.Dock = DockStyle.Left; lado.Width = Tema.P(190); lado.FlowDirection = FlowDirection.TopDown; lado.WrapContents = false; lado.BackColor = Tema.Panel;
             Foto1 foto = new Foto1(Tema.P(120), Tema.P(16)); foto.Margin = new Padding(Tema.P(35), Tema.P(20), 0, Tema.P(8)); lado.Controls.Add(foto);
             Label marca = Tema.Rotulo(Datos.NOMBRE, Tema.Negrita(11), Tema.Texto);
@@ -40,8 +42,16 @@ namespace VigilanteLoL
             contenido.Dock = DockStyle.Fill; contenido.Padding = new Padding(Tema.P(24), Tema.P(20), Tema.P(16), Tema.P(16));
             Controls.Add(contenido); Controls.Add(lado);
             Pagina(lado, "Panel", PaginaPanel()); Pagina(lado, "Juego", PaginaJuego()); Pagina(lado, "Aplicaciones", PaginaAplicaciones()); Pagina(lado, "Estado", PaginaEstado()); if (Sala.Hay) Pagina(lado, "Sala de voz", PaginaSala()); Pagina(lado, "Ajustes", PaginaAjustes());
+            if (Sala.Hay)
+            {
+                administracion = Opcion("Administración"); administracion.Click += delegate { Ir("Administración"); }; lado.Controls.Add(administracion);
+                Controls.Add(acceso = new Acceso());
+            }
             Label version = Tema.Rotulo("Versión " + Novedades.Version, Tema.F(8.5f), Tema.Tenue); version.Margin = new Padding(Tema.P(20), Tema.P(14), 0, 0); lado.Controls.Add(version);
             Ir(primera ? "Aplicaciones" : "Panel");
+            SegunCuenta();
+            Cuenta.Cambio += CambiaCuenta;
+            Cuenta.Empezar();
 
             // Un programa con permisos altos no se entera de que el Explorador se reinicio y perderia su icono.
             try { Nativo.ChangeWindowMessageFilter(Nativo.RegisterWindowMessage("TaskbarCreated"), 1); } catch { }
@@ -82,7 +92,6 @@ namespace VigilanteLoL
             Novedades.Mirar();
             string antes = Datos.Texto("novedades", "");
             Datos.Poner("novedades", Novedades.Version);
-            if (Registro.Toca && antes == Novedades.Version) BeginInvoke(new MethodInvoker(Registrarse));
             if (antes == Novedades.Version) return;                         // la misma versión: ya se vio
             // Sin apuntar: o es una instalación nueva (y entonces no hay nada que contar) o viene de una versión
             // anterior a esta hoja. Se distinguen en que la vieja ya tenía la lista de programas aceptada.
@@ -91,7 +100,7 @@ namespace VigilanteLoL
             BeginInvoke(new MethodInvoker(delegate
             {
                 Nuevo n = new Nuevo();
-                n.FormClosed += delegate { n.Dispose(); Registrarse(); };
+                n.FormClosed += delegate { n.Dispose(); };
                 n.Show();
                 n.Activate();
             }));
@@ -110,7 +119,8 @@ namespace VigilanteLoL
             {
                 e.Cancel = true;
                 Hide();
-                if (primera) Aviso("Aplicaciones", "Falta un paso", "Haz clic aquí, revisa la lista de aplicaciones y pulsa el botón Empezar.", ToolTipIcon.Warning);
+                if (!Cuenta.Vale) { if (!Cuenta.Bloqueada) Aviso("Panel", "Falta un paso", "Haz clic aquí y entra con una cuenta. Hasta entonces el programa no hace nada.", ToolTipIcon.Warning); }
+                else if (primera) Aviso("Aplicaciones", "Falta un paso", "Haz clic aquí, revisa la lista de aplicaciones y pulsa el botón Empezar.", ToolTipIcon.Warning);
                 else if (!Datos.Si("avisado", false))
                 {
                     Datos.Poner("avisado", true);
@@ -129,18 +139,48 @@ namespace VigilanteLoL
         // ------------------------------------------------------------------ menu
         void Pagina(FlowLayoutPanel lado, string nombre, Control c)
         {
-            Button b = new Button();
-            b.Text = nombre; b.TextAlign = ContentAlignment.MiddleLeft; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = Tema.Borde;
-            b.Size = new Size(Tema.P(190), Tema.P(42)); b.Margin = new Padding(0); b.Padding = new Padding(Tema.P(18), 0, 0, 0); b.Font = Tema.F(11); b.Cursor = Cursors.Hand;
+            Button b = Opcion(nombre);
             b.Click += delegate { Ir(nombre); };
             lado.Controls.Add(b);
             menu[nombre] = b; paginas[nombre] = c;
             c.Dock = DockStyle.Fill; c.Visible = false;
             contenido.Controls.Add(c);
         }
+        static Button Opcion(string nombre)
+        {
+            Button b = new Button();
+            b.Text = nombre; b.ForeColor = Tema.Tenue; b.TextAlign = ContentAlignment.MiddleLeft; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = Tema.Borde;
+            b.Size = new Size(Tema.P(190), Tema.P(42)); b.Margin = new Padding(0); b.Padding = new Padding(Tema.P(18), 0, 0, 0); b.Font = Tema.F(11); b.Cursor = Cursors.Hand;
+            return b;
+        }
+
+        /// <summary>Sin una cuenta permitida solo se ve la pantalla para entrar.</summary>
+        void SegunCuenta()
+        {
+            if (acceso == null) return;
+            bool vale = Cuenta.Vale;
+            if (vale) acceso.Visible = false; else acceso.Mostrar();
+            lado.Visible = contenido.Visible = vale;
+            administracion.Visible = Cuenta.Admin;
+            administracion.Text = "Administración" + (Cuenta.Avisos > 0 ? " (" + Cuenta.Avisos + ")" : "");
+            if (paginas["Sala de voz"].Visible) LlenarSala();
+            if (paginas["Ajustes"].Visible) LlenarAjustes();
+        }
+        int pedidas;
+        void CambiaCuenta()
+        {
+            EnVentana(delegate
+            {
+                SegunCuenta();
+                int n = Cuenta.Avisos;
+                if (n > pedidas) Aviso("Administración", "Contraseña olvidada", (n == 1 ? "Una persona necesita" : n + " personas necesitan") + " un enlace para cambiar su contraseña. Haz clic aquí para crearlo.", ToolTipIcon.Info);
+                pedidas = n;
+            });
+        }
 
         public void Ir(string nombre)
         {
+            if (nombre == "Administración") { if (Cuenta.Admin) try { string mal = Sala.Abrir("#admin", null); if (mal != null) MessageBox.Show(this, mal, Text); } catch (Exception e) { Datos.Anotar("No se pudo abrir la administración: " + e.Message); } return; }
             foreach (KeyValuePair<string, Control> p in paginas)
             {
                 p.Value.Visible = p.Key == nombre;
@@ -152,7 +192,7 @@ namespace VigilanteLoL
             if (nombre == "Aplicaciones") LlenarAplicaciones();
             if (nombre == "Ajustes") LlenarAjustes();
             if (nombre == "Estado") Acomodar();
-            if (nombre == "Sala de voz") LlenarSala();
+            if (nombre == "Sala de voz") { diceSala.Text = ""; LlenarSala(); Cuenta.Pronto(); }          // puede haber salas nuevas, o no estar ya en alguna
         }
 
         static TableLayoutPanel Columna()
@@ -413,7 +453,6 @@ namespace VigilanteLoL
                 primera = false; empezar.Visible = false;
                 Datos.Poner("aceptada " + Instalacion.Usuario, true);
                 Ir("Panel");
-                Registrarse();
             };
             t.Controls.Add(Fila(empezar));
             Filas(t, "---*-");
@@ -690,53 +729,60 @@ namespace VigilanteLoL
         }
 
         // ------------------------------------------------------------------ sala de voz
-        TextBox usuario, claveSala;
-        Label codigoSala, diceSala;
+        TextBox codigoSala;
+        Label cuentaSala, diceSala;
+        FlowLayoutPanel salas;
 
         Control PaginaSala()
         {
             TableLayoutPanel t = Columna();
             t.Controls.Add(Tema.Rotulo("Sala de voz", Tema.Negrita(20), Tema.Texto));
-            t.Controls.Add(Largo("Para hablar, compartir la pantalla y enviar mensajes y archivos a otras personas que tengan el programa.", Tema.F(10), 14));
+            t.Controls.Add(Largo("Para hablar, compartir la pantalla, escribir y enviar archivos a otras personas que tengan el programa.", Tema.F(10), 10));
+            t.Controls.Add(cuentaSala = Tema.Rotulo("", Tema.Negrita(11), Tema.Texto)); cuentaSala.Margin = new Padding(0, 0, 0, Tema.P(12));
 
-            t.Controls.Add(Tema.Rotulo("Nombre de usuario", Tema.F(10), Tema.Texto));
-            usuario = Campo(24); usuario.AccessibleName = "Nombre de usuario";
-            codigoSala = Tema.Rotulo("", Tema.Negrita(11), Tema.Texto); codigoSala.Margin = new Padding(Tema.P(4), Tema.P(6), Tema.P(10), 0);
-            Button copiaCodigo = Tema.Boton1("Copiar código", false);
-            t.Controls.Add(Fila(usuario, codigoSala, copiaCodigo));
+            salas = new FlowLayoutPanel(); salas.AutoSize = true; salas.MaximumSize = new Size(Tema.P(740), 0); salas.Margin = new Padding(0, 0, 0, Tema.P(12));
+            t.Controls.Add(salas);
 
-            t.Controls.Add(Tema.Rotulo("Clave de la sala", Tema.F(10), Tema.Texto));
-            claveSala = Campo(60); claveSala.AccessibleName = "Clave de la sala";
-            Button inventa = Tema.Boton1("Inventar una", false), copia = Tema.Boton1("Copiar", false);
-            t.Controls.Add(Fila(claveSala, inventa, copia));
-            t.Controls.Add(Largo("Entran juntas todas las personas que tengan la misma clave. Solo hay que ponerla la primera vez.", Tema.F(9.5f), 12));
-
-            Button entra = Tema.Boton1("Entrar a la sala", true), musica = Tema.Boton1("Solo música", false);
-            diceSala = Tema.Rotulo("", Tema.F(10), Tema.Aviso); diceSala.Margin = new Padding(Tema.P(4), Tema.P(8), 0, 0);
-            t.Controls.Add(Fila(entra, musica, diceSala));
-            t.Controls.Add(Largo("Al entrar ya se puede hablar. Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. La supresión de ruido, los volúmenes y la tecla para hablar están en Configuración, dentro de la sala.", Tema.F(9.5f), 0));
-
-            t.Controls.Add(Largo("«Solo música» abre el buscador y las listas de canciones sin entrar en la sala ni usar el micrófono.", Tema.F(9.5f), 0));
-            musica.Click += delegate { AbrirSala(true); };
-            inventa.Click += delegate { claveSala.Text = Sala.Inventar(); diceSala.Text = "Hay que enviársela a los demás."; };
-            copia.Click += delegate { Copiar(claveSala.Text.Trim()); };
-            copiaCodigo.Click += delegate { Copiar(Sala.Codigo); };
-            entra.Click += delegate
+            t.Controls.Add(Tema.Rotulo("Código de una sala", Tema.F(10), Tema.Texto));
+            codigoSala = Campo(20); codigoSala.AccessibleName = "Código de una sala"; codigoSala.CharacterCasing = CharacterCasing.Upper;
+            Button unirse = Tema.Boton1("Unirse", false), musica = Tema.Boton1("Solo música", false);
+            diceSala = Tema.Rotulo("", Tema.F(10), Tema.Aviso); diceSala.Margin = new Padding(Tema.P(4), Tema.P(6), 0, 0);
+            t.Controls.Add(Fila(codigoSala, unirse, diceSala));
+            t.Controls.Add(Largo("El código lo da el administrador. Solo hay que ponerlo una vez: la sala se queda en esta lista.", Tema.F(9.5f), 16));
+            t.Controls.Add(Largo("Al entrar ya se puede hablar. Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. La supresión de ruido, los volúmenes y la tecla para hablar están en Configuración, dentro de la sala.", Tema.F(9.5f), 16));
+            t.Controls.Add(Fila(musica));
+            t.Controls.Add(Largo("Abre el buscador y las listas de canciones sin entrar en ninguna sala ni usar el micrófono.", Tema.F(9.5f), 0));
+            musica.Click += delegate { AbrirSala("#musica", null); };
+            unirse.Click += delegate
             {
-                string n = usuario.Text.Trim(), c = claveSala.Text.Trim();
-                if (n == "") { diceSala.Text = "Falta el nombre de usuario."; usuario.Focus(); return; }
-                if (c.Length < 6) { diceSala.Text = "La clave tiene que tener al menos 6 caracteres."; claveSala.Focus(); return; }
-                Datos.Poner("sala usuario", n); Datos.Poner("sala clave", c);
-                AbrirSala(false);
+                string c = codigoSala.Text.Trim();
+                if (c == "") { diceSala.Text = "Falta el código."; codigoSala.Focus(); return; }
+                unirse.Enabled = false; diceSala.Text = "Comprobando el código…";
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    string[] s;
+                    string mal = Cuenta.Unirse(c, out s);
+                    EnVentana(delegate { unirse.Enabled = true; diceSala.Text = mal ?? ""; if (mal != null) return; codigoSala.Text = ""; LlenarSala(); AbrirSala("", s); });
+                });
             };
+            codigoSala.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; unirse.PerformClick(); } };
             return t;
         }
-        void AbrirSala(bool soloMusica) { try { diceSala.Text = Sala.Abrir(soloMusica) ?? ""; } catch (Exception e) { diceSala.Text = "No se pudo abrir: " + e.Message; } }
-        void LlenarSala() { usuario.Text = Sala.Usuario; claveSala.Text = Sala.Clave; codigoSala.Text = "Código " + Sala.Codigo; diceSala.Text = ""; }
-        void Copiar(string que)
+        void AbrirSala(string que, string[] sala) { try { diceSala.Text = Sala.Abrir(que, sala) ?? ""; } catch (Exception e) { diceSala.Text = "No se pudo abrir: " + e.Message; } }
+        void LlenarSala()
         {
-            if (que == "") return;
-            try { Clipboard.SetText(que); diceSala.Text = "Copiado."; } catch (System.Runtime.InteropServices.ExternalException) { diceSala.Text = "No se pudo copiar. Prueba otra vez."; }
+            cuentaSala.Text = Cuenta.Nombre + "   " + Cuenta.Codigo;
+            salas.SuspendLayout();
+            while (salas.Controls.Count > 0) salas.Controls[0].Dispose();
+            foreach (string[] s in Cuenta.Salas)
+            {
+                string[] esta = s;
+                Button b = Tema.Boton1("Entrar a " + s[1], true); b.UseMnemonic = false; b.Font = Tema.F(11); b.Margin = new Padding(0, 0, Tema.P(8), Tema.P(8));
+                b.Click += delegate { AbrirSala("", esta); };
+                salas.Controls.Add(b);
+            }
+            if (Cuenta.Salas.Count == 0) salas.Controls.Add(Tema.Rotulo(Cuenta.Admin ? "Todavía no hay ninguna sala. Se crean en Administración." : "Todavía no hay ninguna sala.", Tema.F(10), Tema.Tenue));
+            salas.ResumeLayout();
         }
         static Label Largo(string texto, Font f, int abajo)
         {
@@ -751,22 +797,13 @@ namespace VigilanteLoL
             return c;
         }
 
-        /// <summary>Tras instalar o actualizar, si no hay usuario, se recomienda crear uno. Nunca encima de un juego.</summary>
-        void Registrarse()
-        {
-            if (!Registro.Toca || primera || Reglas.EnPartida || Nativo.PantallaCompleta()) return;
-            Registro r = new Registro();
-            r.Creado += delegate { Mostrar(); Ir("Sala de voz"); };
-            r.FormClosed += delegate { r.Dispose(); };
-            r.Show(); r.Activate();
-        }
-
         // ------------------------------------------------------------------ ajustes
         ComboBox graficos;
         CheckBox bajar, ligero, wifi, resolucion, solo, comparar, porJuego, reabrir;
         Label deQuien;
         TextBox registro;
-        Control deLol;
+        Control deLol, deCuenta;
+        Label cuenta;
 
         Control PaginaAjustes()
         {
@@ -823,6 +860,15 @@ namespace VigilanteLoL
             solo = Tema.Casilla("Instalar la versión nueva automáticamente cuando la haya (con el juego cerrado; Windows pedirá permiso)", Datos.Si("actualizarse", true));
             solo.CheckedChanged += delegate { Datos.Poner("actualizarse", solo.Checked); };
             t.Controls.Add(solo);
+            cuenta = Tema.Rotulo("", Tema.F(10), Tema.Texto); cuenta.Margin = new Padding(0, Tema.P(6), Tema.P(10), 0);
+            Button sale = Tema.Boton1("Cerrar sesión", false);
+            sale.Click += delegate
+            {
+                if (MessageBox.Show(this, "Para volver a usar el programa en este equipo habrá que entrar otra vez con el nombre y la contraseña.", Text, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+                sale.Enabled = false;
+                ThreadPool.QueueUserWorkItem(delegate { Cuenta.Salir(); EnVentana(delegate { sale.Enabled = true; }); });
+            };
+            t.Controls.Add(deCuenta = Fila(cuenta, sale)); deCuenta.Margin = new Padding(0, Tema.P(8), 0, 0);
             Label h = Tema.Rotulo("Lo que ha hecho el programa", Tema.Negrita(11), Tema.Texto); h.Margin = new Padding(0, Tema.P(12), 0, Tema.P(6));
             t.Controls.Add(h);
             registro = new TextBox();
@@ -832,7 +878,7 @@ namespace VigilanteLoL
             Button q = Tema.Boton1("Deshacer todo y desinstalar", false);
             q.Click += delegate { Process.Start(Assembly.GetExecutingAssembly().Location, "--quitar"); };
             t.Controls.Add(Fila(q));
-            Filas(t, "-----------*-");
+            Filas(t, "------------*-");
             return t;
         }
 
@@ -841,6 +887,7 @@ namespace VigilanteLoL
             deLol.Visible = bajar.Visible = Graficos.Hay;
             resolucion.Visible = Graficos.Hay;
             ligero.Visible = Lol.Carpeta != null;
+            deCuenta.Visible = Sala.Hay; cuenta.Text = "Cuenta: " + Cuenta.Nombre + "   " + Cuenta.Codigo;
             deQuien.Text = "Gráficos de " + Juegos.Corto + ":";
             cargando = true;                                        // poner los valores no cuenta como decisión del usuario
             graficos.SelectedIndex = Math.Max(0, Math.Min(2, Graficos.Nivel));
@@ -860,7 +907,7 @@ namespace VigilanteLoL
 
         protected override void Dispose(bool d)
         {
-            if (d) { Datos.Anotado -= Anotado; Inventario.Leido -= Leido; reloj.Dispose(); bandeja.Dispose(); if (medidor != null) medidor.Dispose(); }
+            if (d) { Datos.Anotado -= Anotado; Inventario.Leido -= Leido; Cuenta.Cambio -= CambiaCuenta; reloj.Dispose(); bandeja.Dispose(); if (medidor != null) medidor.Dispose(); }
             base.Dispose(d);
         }
     }

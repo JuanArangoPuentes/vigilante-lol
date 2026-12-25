@@ -17,54 +17,19 @@ namespace VigilanteLoL
     /// <summary>
     /// La sala de voz. Es una ventana de Edge, que ya viene con Windows, sin barra ni pestañas y con su propia carpeta: no
     /// comparte nada con el navegador de la persona, y se abre sin los permisos altos del programa. La pagina va dentro del
-    /// programa y se la sirve el mismo, solo a este equipo. Por ahi se hablan: el programa le dice quien es el usuario,
+    /// programa y se la sirve el mismo, solo a este equipo. Por ahi se hablan: el programa le dice quien es, en que sala entra,
     /// cuando se pulsa la tecla para hablar y si hay una partida; la ventana le guarda sus ajustes.
     /// </summary>
     static class Sala
     {
         /// <summary>El servidor que presenta a la gente. Vacio: todavia no hay, y el apartado no se ensena.</summary>
         const string PUBLICADO = "";
-        static readonly string servidor = !Datos.EsAdmin && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PANAS_SALA")) ? Environment.GetEnvironmentVariable("PANAS_SALA") : PUBLICADO;
+        static string servidor = !Datos.EsAdmin && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PANAS_SALA")) ? Environment.GetEnvironmentVariable("PANAS_SALA") : PUBLICADO;
         public static bool Hay { get { return servidor != ""; } }
+        /// <summary>La misma direccion, para pedirle cosas.</summary>
+        public static string Web { get { return "http" + servidor.Substring(2); } }
 
-        // ---------------------------------------------------------------- usuario
-        const string LETRAS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";            // sin I, L, O ni U, que se confunden
         static readonly object candado = new object();
-
-        public static string Usuario { get { return Datos.Texto("sala usuario", ""); } }
-        public static string Clave { get { return Datos.Texto("sala clave", ""); } }
-
-        /// <summary>Se crea una vez y no sale de este equipo mas que para que el servidor compruebe el codigo.</summary>
-        static string Secreto
-        {
-            get
-            {
-                lock (candado)
-                {
-                    string s = Datos.Texto("sala secreto", "");
-                    if (Regex.IsMatch(s, "^[0-9a-f]{32}$")) return s;
-                    Datos.Poner("sala secreto", s = Azar(16));
-                    return s;
-                }
-            }
-        }
-
-        /// <summary>
-        /// El codigo unico de este usuario: dos personas pueden llamarse igual, pero no tener el mismo. Sale del secreto,
-        /// asi que nadie puede usar el de otro. Es la misma cuenta que hace el servidor (logica.js).
-        /// </summary>
-        public static string Codigo { get { return CodigoDe(Secreto); } }
-        public static string CodigoDe(string secreto)
-        {
-            byte[] b;
-            using (SHA256 h = SHA256.Create()) b = h.ComputeHash(Encoding.UTF8.GetBytes("panas-usuario:" + secreto));
-            ulong n = 0;
-            for (int i = 0; i < 5; i++) n = n << 8 | b[i];
-            char[] c = new char[8];
-            for (int i = 7; i >= 0; i--) { c[i] = LETRAS[(int)(n & 31)]; n >>= 5; }
-            return new string(c, 0, 4) + "-" + new string(c, 4, 4);
-        }
-
         static string Azar(int bytes)
         {
             byte[] b = new byte[bytes];
@@ -72,21 +37,9 @@ namespace VigilanteLoL
             return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
         }
 
-        static readonly string[] palabras = ("barco bosque cobre dado disco duende faro fuego gato globo grillo hielo hongo isla jade lago lanza leon lobo luna mago mapa mono nube oro oso pala panda pato perla piedra pino pirata plata pluma "
-            + "puma queso radio rana rayo reloj rey roca sable sapo selva sol sombra tambor tigre torre trueno tucan vapor viento volcan zorro abeja ancla arena arpa bala burro cable").Split(' ');
-
-        /// <summary>Una clave que se puede decir en voz alta y que nadie va a acertar.</summary>
-        public static string Inventar()
-        {
-            byte[] b = new byte[16];
-            using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) r.GetBytes(b);
-            string s = "";
-            for (int i = 0; i < 3; i++) s += palabras[BitConverter.ToUInt32(b, i * 4) % palabras.Length] + "-";
-            return s + (BitConverter.ToUInt32(b, 12) % 9000 + 1000);
-        }
-
         // ---------------------------------------------------------------- la ventana
-        const string TITULO = "Sala de Panas crew", MUSICA = "Música de Panas crew";          // los mismos que pone la pagina
+        const string TITULO = "Sala de Panas crew", MUSICA = "Música de Panas crew", PANEL = "Administración de Panas crew";          // los mismos que pone la pagina
+        static volatile string[] cual;                                  // la sala elegida: identificador y nombre
         public static readonly string Carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Datos.NOMBRE + @"\sala");
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr padre, IntPtr despues, string clase, string titulo);
@@ -113,7 +66,7 @@ namespace VigilanteLoL
             {
                 if (!Hay) return false;
                 if (ventana != null) return true;
-                if (unchecked((uint)(Environment.TickCount - hora)) > 2000) { hora = Environment.TickCount; vista = Ventana(TITULO) != IntPtr.Zero || Ventana(MUSICA) != IntPtr.Zero; }
+                if (unchecked((uint)(Environment.TickCount - hora)) > 2000) { hora = Environment.TickCount; vista = Ventana(TITULO) != IntPtr.Zero || Ventana(MUSICA) != IntPtr.Zero || Ventana(PANEL) != IntPtr.Zero; }
                 return vista;
             }
         }
@@ -136,24 +89,36 @@ namespace VigilanteLoL
         public const string LIGERO = " --no-first-run --no-default-browser-check --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling"
             + " --disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msEdgeShoppingAssistant,SpareRendererForSitePerProcess";
 
-        /// <summary>Abre la sala, o trae la que ya hay. Devuelve por que no, o null.</summary>
-        /// <param name="soloMusica">Sin entrar en la sala ni usar el microfono.</param>
-        public static string Abrir(bool soloMusica)
+        /// <summary>Abre una ventana, o trae la que ya hay. Devuelve por que no, o null.</summary>
+        /// <param name="que">"" la sala; "#musica", solo la musica, sin entrar ni usar el microfono; "#admin", el panel del administrador.</param>
+        /// <param name="sala">En cual se entra.</param>
+        public static string Abrir(string que, string[] sala)
         {
-            IntPtr h = Ventana(TITULO);                                  // en la sala tambien esta la musica
-            if (h == IntPtr.Zero && soloMusica) h = Ventana(MUSICA);
+            if (sala != null)
+            {
+                bool otra = cual != null && cual[0] != sala[0];
+                cual = sala;
+                if (otra && enSala) Decir(ventana, "{\"t\":\"sala\"}");          // la que esta abierta se cambia a esta
+            }
+            IntPtr h = Ventana(que == "#admin" ? PANEL : TITULO);          // en la sala tambien esta la musica
+            if (h == IntPtr.Zero && que == "#musica") h = Ventana(MUSICA);
             if (h != IntPtr.Zero) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); return null; }
             string edge = Edge;
             if (edge == null) return "La sala necesita Microsoft Edge y no aparece en este equipo.";
             Servir();
             // Por un acceso directo y a traves del Explorador: asi Edge corre como el usuario, sin permisos de administrador.
             string lnk = Path.Combine(Datos.Carpeta, "sala.lnk");
-            Instalacion.Acceso(lnk, edge, "--app=\"" + Direccion + (soloMusica ? "#musica" : "") + "\" --user-data-dir=\"" + Carpeta + "\" --window-size=1040,720" + LIGERO);
+            Instalacion.Acceso(lnk, edge, "--app=\"" + Direccion + que + "\" --user-data-dir=\"" + Carpeta + "\" --window-size=1040,720" + LIGERO);
             Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + lnk + "\"").Dispose();
             hora = -99999;
             ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(8000); try { File.Delete(lnk); } catch (Exception) { } });
             return null;
         }
+
+        /// <summary>Lo que ve el administrador: en que sala se esta, o nada.</summary>
+        public static string Donde { get { string[] c = cual; return enSala && c != null ? "la sala " + c[1] : ""; } }
+        /// <summary>Se ha salido de la cuenta, o ya no vale: sus ventanas se cierran.</summary>
+        public static void Cerrar() { foreach (NetworkStream s in new NetworkStream[] { ventana, panel }) if (s != null) Decir(s, "{\"t\":\"cierra\"}"); cual = null; }
 
         // ---------------------------------------------------------------- servir la pagina, solo a este equipo
         const int PUERTO = 47815;                                       // siempre el mismo: con otro, Edge volveria a pedir permiso para el microfono
@@ -194,10 +159,10 @@ namespace VigilanteLoL
             // El nombre del equipo tambien se mira: que ninguna web pueda llegar aqui haciendose pasar por este equipo.
             if (!m.Success || m.Groups[1].Value != ficha || Campo(cab, "Host") != "127.0.0.1:" + puerto) { Responder(s, "404 Not Found", "text/plain", new byte[0]); return; }
             string f = m.Groups[2].Value;
-            if (f == "programa")
+            if (f == "programa" || f == "musica" || f == "panel")
             {
                 if (Campo(cab, "Origin") != Origen || Campo(cab, "Sec-WebSocket-Key") == "") { Responder(s, "403 Forbidden", "text/plain", new byte[0]); return; }
-                Hablar(c, s, Campo(cab, "Sec-WebSocket-Key"));
+                Hablar(c, s, Campo(cab, "Sec-WebSocket-Key"), f);
                 return;
             }
             if (f == "") f = "index.html";
@@ -208,7 +173,7 @@ namespace VigilanteLoL
                 byte[] d = new byte[r.Length];
                 for (int n = 0, k; n < d.Length && (k = r.Read(d, n, d.Length - n)) > 0; ) n += k;
                 // La pagina solo puede hablar con el servidor de la sala, y con ningun otro sitio.
-                if (f == "index.html") d = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(d).Replace("wss://*.workers.dev", servidor));
+                if (f == "index.html") d = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(d).Replace("wss://*.workers.dev", servidor).Replace("https://*.workers.dev", Web));
                 Responder(s, "200 OK", tipo, d);
             }
         }
@@ -221,7 +186,8 @@ namespace VigilanteLoL
         }
 
         // ---------------------------------------------------------------- hablar con la ventana
-        static volatile NetworkStream ventana;
+        static volatile NetworkStream ventana, panel;                   // la de la sala o la musica, y la del administrador
+        static volatile bool enSala;
         static volatile int tecla;
         static volatile bool jugando;
         static readonly ManualResetEvent abierta = new ManualResetEvent(false);
@@ -253,49 +219,75 @@ namespace VigilanteLoL
             return true;
         }
 
-        static void Hablar(TcpClient c, NetworkStream s, string clave)
+        /// <param name="que">«programa», la sala; «musica», solo la musica; «panel», la del administrador.</param>
+        static void Hablar(TcpClient c, NetworkStream s, string clave, string que)
         {
             string acepta;
             using (SHA1 h = SHA1.Create()) acepta = Convert.ToBase64String(h.ComputeHash(Encoding.ASCII.GetBytes(clave + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
             byte[] r = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acepta + "\r\n\r\n");
             s.Write(r, 0, r.Length);
             c.ReceiveTimeout = 0;
-            NetworkStream otra = ventana;
-            jugando = Reglas.EnPartida; tecla = 0;
-            Decir(s, "{\"t\":\"hola\",\"usuario\":" + Comillas(Usuario) + ",\"codigo\":" + Comillas(Codigo) + ",\"secreto\":" + Comillas(Secreto) + ",\"clave\":" + Comillas(Clave) + ",\"servidor\":" + Comillas(servidor)
-                + ",\"juego\":" + (jugando ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto("sala ajustes", "")) + "}");
+            bool esPanel = que == "panel";
+            NetworkStream otra = esPanel ? panel : ventana;
+            string[] q = cual;
+            if (!esPanel) { jugando = Reglas.EnPartida; tecla = 0; }
+            Decir(s, "{\"t\":\"hola\",\"usuario\":" + Comillas(Cuenta.Nombre) + ",\"codigo\":" + Comillas(Cuenta.Codigo) + ",\"admin\":" + (Cuenta.Admin ? "true" : "false") + ",\"sesion\":" + Comillas(Cuenta.Sesion)
+                + ",\"sala\":" + (q == null ? "null" : "{\"id\":" + Comillas(q[0]) + ",\"nombre\":" + Comillas(q[1]) + "}") + ",\"servidor\":" + Comillas(servidor)
+                + ",\"juego\":" + (Reglas.EnPartida ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto("sala ajustes", "")) + "}");
             Decir(s, "{\"t\":\"listas\",\"listas\":" + Listas + "}");
-            ventana = s; abierta.Set();
+            if (esPanel) panel = s; else { ventana = s; enSala = que == "programa"; abierta.Set(); }
             if (otra != null) { Decir(otra, "{\"t\":\"otra\"}"); try { otra.Close(); } catch (Exception) { } }
             try
             {
                 byte[] p = new byte[8];
+                MemoryStream junto = new MemoryStream();                // Edge manda a trozos los mensajes largos, como las listas
                 while (Leer(s, p, 2))
                 {
-                    int n = p[1] & 127, que = p[0] & 15;
+                    int n = p[1] & 127, tipo = p[0] & 15;
+                    bool fin = (p[0] & 128) != 0;
                     if ((p[1] & 128) == 0) break;
                     if (n == 126) { if (!Leer(s, p, 2)) break; n = p[0] << 8 | p[1]; }
                     else if (n == 127) { if (!Leer(s, p, 8) || (p[0] | p[1] | p[2] | p[3] | p[4]) != 0) break; n = p[5] << 16 | p[6] << 8 | p[7]; if (n > MUCHO) break; }
                     byte[] k = new byte[4], d = new byte[n];
-                    if (!Leer(s, k, 4) || !Leer(s, d, n) || que == 8) break;
+                    if (!Leer(s, k, 4) || !Leer(s, d, n) || tipo == 8) break;
+                    if (tipo > 2) continue;                             // avisos del propio WebSocket
                     for (int i = 0; i < n; i++) d[i] ^= k[i & 3];
-                    if (que == 1) Oir(Encoding.UTF8.GetString(d));
+                    if (tipo != 0) junto.SetLength(0);
+                    junto.Write(d, 0, n);
+                    if (junto.Length > MUCHO) break;
+                    if (!fin) continue;
+                    if (!esPanel) Oir(Encoding.UTF8.GetString(junto.ToArray()));
+                    junto.SetLength(0);
                 }
             }
             catch (Exception) { }                                       // la ventana se ha cerrado
-            if (ventana == s) { ventana = null; tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
+            if (panel == s) { panel = null; hora = -99999; }
+            if (ventana == s) { ventana = null; enSala = false; tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
         }
 
         const int MUCHO = 1 << 20;                                       // 500 canciones por lista caben de sobra
-        static string RutaListas { get { return Path.Combine(Datos.Carpeta, "listas.txt"); } }
+        static readonly string rutaListas = Path.Combine(Datos.Carpeta, "listas " + Instalacion.Usuario + ".txt");
         /// <summary>Las listas de canciones, tal como las manda la ventana.</summary>
-        static string Listas
+        public static string Listas
         {
             get
             {
-                try { string l = File.Exists(RutaListas) ? File.ReadAllText(RutaListas, Encoding.UTF8).Trim() : ""; return l.StartsWith("[") && l.EndsWith("]") ? l : "[]"; }
+                try { string l = File.Exists(rutaListas) ? File.ReadAllText(rutaListas, Encoding.UTF8).Trim() : ""; return l.StartsWith("[") && l.EndsWith("]") ? l : "[]"; }
                 catch (IOException) { return "[]"; }
             }
+        }
+        static void GuardarListas(string l)
+        {
+            File.WriteAllText(rutaListas + ".nuevo", l, Encoding.UTF8);
+            if (File.Exists(rutaListas)) File.Replace(rutaListas + ".nuevo", rutaListas, null); else File.Move(rutaListas + ".nuevo", rutaListas);
+        }
+        /// <summary>Las que tenia la cuenta en el servidor. Con null se quitan de este equipo.</summary>
+        public static void PonerListas(string l)
+        {
+            try { if (l == null) File.Delete(rutaListas); else if (l.StartsWith("[") && l.EndsWith("]") && l.IndexOfAny(new char[] { '\r', '\n' }) < 0) GuardarListas(l); }
+            catch (Exception e) { Datos.Anotar("No se pudieron guardar las listas de canciones: " + e.Message); return; }
+            NetworkStream s = ventana;
+            if (s != null) Decir(s, "{\"t\":\"listas\",\"listas\":" + Listas + "}");
         }
 
         static void Oir(string t)
@@ -324,9 +316,8 @@ namespace VigilanteLoL
             if (t.StartsWith(AJUSTES, StringComparison.Ordinal) && t.Length < 16000) Datos.Poner("sala ajustes", t.Substring(AJUSTES.Length, t.Length - AJUSTES.Length - 1));
             else if (t.StartsWith(LISTAS + "[", StringComparison.Ordinal) && t.EndsWith("]}"))
             {
-                string f = RutaListas;
-                File.WriteAllText(f + ".nuevo", t.Substring(LISTAS.Length, t.Length - LISTAS.Length - 1), Encoding.UTF8);
-                if (File.Exists(f)) File.Replace(f + ".nuevo", f, null); else File.Move(f + ".nuevo", f);
+                GuardarListas(t.Substring(LISTAS.Length, t.Length - LISTAS.Length - 1));
+                Cuenta.ListasCambiadas();
             }
         }
 

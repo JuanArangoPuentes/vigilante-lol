@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob: https:; connect-src 'self' blob: wss://*.workers.dev https://*.workers.dev https://api.audius.co https://open.spotify.com/oembed; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob: https:; connect-src 'self' blob: data: wss://*.workers.dev https://*.workers.dev https://api.audius.co https://open.spotify.com/oembed https://api.github.com/repos/JuanArangoPuentes/vigilante-lol/releases; base-uri 'none'; form-action 'none'">
 <title>Sala de Panas crew</title>
 <link rel="icon" href="logo.jpg">
 <link rel="stylesheet" href="estilo.css">
@@ -13,7 +13,7 @@
 <main id="espera"><h1>Sala de voz</h1><p id="dice">Entrando en la sala…</p><button id="volver" type="button" hidden>Volver a entrar</button></main>
 <div id="sala">
   <aside>
-    <header><h1>Sala de voz</h1><p id="cuantos"></p></header>
+    <header><h1 id="nombre-sala">Sala de voz</h1><p id="cuantos"></p></header>
     <ul id="gente"></ul>
     <div id="mandos">
       <button id="micro" type="button">Silenciar</button><button id="sonido" type="button">Dejar de oír</button>
@@ -50,6 +50,8 @@
 </div>
 <input id="archivos" type="file" multiple hidden>
 <input id="canciones" type="file" accept="audio/*" multiple hidden>
+<div id="admin"></div>
+<dialog id="moderar" aria-labelledby="titulo-moderar"><h2 id="titulo-moderar"></h2><div id="opciones"></div><div class="linea fin"><button id="cerrar-moderar" type="button" class="suave">Cerrar</button></div></dialog>
 <dialog id="foto"><img alt=""><div class="barra"><span></span><button id="guardar-foto" type="button">Guardar</button><button id="cerrar-foto" type="button" class="suave">Cerrar</button></div></dialog>
 <dialog id="config" aria-labelledby="titulo-config">
   <h2 id="titulo-config">Configuración</h2>

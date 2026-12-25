@@ -1,0 +1,24 @@
+// Todas las pruebas de la sala. Cada una usa su puerto y su carpeta, asi que pueden ir varias a la vez si el equipo da para ello.
+//   node todas.mjs <carpeta corta, con las voces> <prueba.exe> [cuantas a la vez, 1 si no se dice]
+import { spawn } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const [dir, exe, veces = '1'] = process.argv.slice(2), aqui = dirname(fileURLToPath(import.meta.url));
+const cola = [['charla', dir, 'archivos'], ['tres', dir, 'voz'], ['tres', dir, 'cortes'], ['charla', dir, 'mensajes'], ['musica', dir], ['admin', dir], ['entero', dir, exe], ['acceso', dir, exe], ['prisa', dir], ['servidor-solo'], ['central'], ['nube'], ['buscador'], ['ritmo'], ['aparatos']];
+const solas = [['tres', dir, 'fluida'], ['puerta', join(dir, 'limpia.wav')]];             // miden velocidad y gasto: con otras al lado saldrian mal
+let bien = 0; const malas = [], empieza = Date.now(), segundos = t => ((Date.now() - t) / 1000).toFixed(0) + ' s';
+const fila = async cola => {
+  for (let p; (p = cola.shift());) {
+    const t = Date.now(), [cual, ...con] = p, nombre = [cual, con[1] !== exe && con[1]].filter(Boolean).join(' ');
+    const { codigo, texto } = await new Promise(r => {
+      let texto = ''; const h = spawn(process.execPath, ['--no-warnings', join(aqui, cual + '.mjs'), ...con], { stdio: ['ignore', 'pipe', 'pipe'] }), reloj = setTimeout(() => { texto += '\n  FALLO  no termina'; h.kill(); }, 240_000);
+      for (const s of [h.stdout, h.stderr]) s.setEncoding('utf8').on('data', x => texto += x);
+      h.on('close', codigo => { clearTimeout(reloj); r({ codigo, texto }); });
+    });
+    bien += (texto.match(/^ {2}ok /gm) ?? []).length; if (codigo !== 0) malas.push(nombre);
+    console.log(`== ${nombre} (${segundos(t)})${codigo === 0 ? '' : '  CON FALLOS'}\n${texto.trimEnd()}`);
+  }
+};
+await Promise.all(Array.from({ length: +veces }, () => fila(cola))); await fila(solas);
+console.log(`\n${bien} comprobaciones bien en ${segundos(empieza)}. ${malas.length ? 'CON FALLOS: ' + malas.join(', ') : 'TODO BIEN'}`);
+process.exit(malas.length ? 1 : 0);

@@ -14,8 +14,8 @@ const pistas = [{ id: 'larga', title: 'Canción <b>larga</b>', user: { name: 'Ar
 const catalogo = u => /\/stream/.test(u) ? { tipo: 'audio/wav', cuerpo: wav[/tracks\/(\w+)\//.exec(u)[1]] } : { tipo: 'application/json', cuerpo: Buffer.from(JSON.stringify({ data: pistas })) };
 const s = await arrancar(P), gente = [], suyo = {};
 const abre = async (q, fin = '') => { const p = await Participante.abrir(q + (fin && 'solo'), dir, join(dir, 'nada3.wav'), `http://127.0.0.1:${P}/${q}/${fin}`, [], p => p.responde('https://api.audius.co/*', catalogo)); gente.push(p); return p; };
-const suena = q => q.di(`(m => ({ titulo: m.ahora?.titulo, va: !m.audio.paused && m.audio.readyState > 2, t: m.audio.currentTime, debe: m.donde(), cola: m.e.cola.length }))(__sala.musica)`);
-const aLaVez = async l => { const r = await Promise.all(l.map(suena)); return { r, dif: Math.max(...r.map(x => Math.abs(x.t - x.debe))), entre: Math.max(...r.map(x => x.debe)) - Math.min(...r.map(x => x.debe)), va: r.every(x => x.va), titulos: new Set(r.map(x => x.titulo)).size }; };
+const suena = q => q.di(`(m => ({ titulo: m.ahora?.titulo, va: !m.audio.paused && m.audio.readyState > 2, t: m.audio.currentTime, debe: m.donde(), cola: m.e.cola.length, ya: (performance.timeOrigin + performance.now()) / 1000 }))(__sala.musica)`);
+const aLaVez = async l => { const r = await Promise.all(l.map(suena)); return { r, dif: Math.max(...r.map(x => Math.abs(x.t - x.debe))), entre: Math.max(...r.map(x => x.debe - x.ya)) - Math.min(...r.map(x => x.debe - x.ya)), va: r.every(x => x.va), titulos: new Set(r.map(x => x.titulo)).size }; };
 const boton = (q, donde, texto) => q.di(`[...document.querySelectorAll(${JSON.stringify(donde + ' button')})].find(b => b.textContent === ${JSON.stringify(texto)}).click()`);
 const busca = (q, t) => q.di(`(() => { document.getElementById('que').value = ${JSON.stringify(t)}; document.getElementById('buscar').requestSubmit(); })()`);
 try {
@@ -25,9 +25,10 @@ try {
   await ana.di(`(t => { t.value = '/m canción de prueba'; document.getElementById('escribir').requestSubmit(); })(document.getElementById('texto'))`);
   ver('se busca desde el chat con /m, y salen YouTube y el catálogo libre', await hasta(() => ana.di(`document.querySelectorAll('#halladas .cancion').length === 5 && !document.getElementById('musica').hidden`)));
   ver('sin las de pago y sin ejecutar lo que traigan', await ana.di(`(t => !t.includes('De pago') && t.includes('Canción <b>larga</b>') && t.includes('& número 1'))(document.getElementById('halladas').textContent)`));
-  await boton(ana, '#halladas', 'Poner');
+  const ocupa = (q, ms) => q.di(`void setTimeout(() => { const t = performance.now(); while (performance.now() - t < ${ms}); }, 30)`);       // como un equipo atareado con un juego
+  await ocupa(beto, 900); await espera(60); await boton(ana, '#halladas', 'Poner');
   let x; ver('lo que pone una persona lo oyen todos', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.titulos === 1, 9000));
-  await espera(3000); x = await aLaVez([ana, beto]); ver('a la vez', x.va && x.dif < 0.4 && x.entre < 0.15, `${(x.entre * 1000).toFixed(0)} ms entre los dos, y cada uno a ${(x.dif * 1000).toFixed(0)} ms de donde toca`);
+  ver('a la vez, aunque a uno le llegue tarde el aviso', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.dif < 0.08, 14000) && x.entre < 0.05, `${(x.entre * 1000).toFixed(0)} ms entre los dos, y cada uno a ${(x.dif * 1000).toFixed(0)} ms de donde toca`);
   await ana.foto(join(dir, 'sala-musica.png'));
   await beto.pulsa('pausa'); ver('cualquiera la pausa para todos', await hasta(async () => (await Promise.all([ana, beto].map(suena))).every(r => !r.va), 4000));
   await ana.pulsa('pausa'); ver('y cualquiera la sigue', await hasta(async () => (await aLaVez([ana, beto])).va, 5000));

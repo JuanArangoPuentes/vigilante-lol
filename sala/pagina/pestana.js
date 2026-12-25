@@ -44,7 +44,7 @@ export function monta(x) {
     }
     h.replaceChildren(crea('p', 'nota', 'Buscando…'));
     const [yt, libre] = await Promise.all([
-      fetch(x.yo.servidor.replace(/^ws/, 'http') + '/buscar', { method: 'POST', body: JSON.stringify({ secreto: x.yo.secreto, q }), signal: AbortSignal.timeout(12_000) }).then(r => r.json()).catch(() => ({ por: 'fallo' })),
+      fetch(x.yo.servidor.replace(/^ws/, 'http') + '/api/buscar', { method: 'POST', body: JSON.stringify({ sesion: x.yo.sesion, q }), signal: AbortSignal.timeout(12_000) }).then(r => r.json()).catch(() => ({ por: 'fallo' })),
       busca(q).catch(() => null)
     ]);
     if ($('que').value.trim() !== q) return;                    // ya se esta buscando otra cosa

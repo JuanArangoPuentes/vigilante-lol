@@ -1,6 +1,6 @@
 // La gente de la sala y las llamadas entre equipos. El servidor solo presenta; la voz va cifrada de equipo a equipo.
 //
-// En cada pareja llama siempre el mismo, el que llego despues, y la llamada nace con sus tres vias (voz, pantalla y
+// En cada pareja llama el que llego despues, y la llamada nace con sus tres vias (voz, pantalla y
 // sonido de la pantalla) y con el canal del chat. Compartir la pantalla solo es llenar una via que ya estaba: nunca hay
 // que volver a llamar.
 
@@ -10,14 +10,11 @@ export const CALIDAD = {
   nitida: { ancho: 1920, alto: 1080, maxFramerate: 30, maxBitrate: 5_000_000 },
   rapida: { ancho: 1280, alto: 720, maxFramerate: 60, maxBitrate: 4_500_000 }
 };
-const dormir = ms => new Promise(r => setTimeout(r, ms));
+/** Espera un rato, o menos si vuelve internet. */
+const dormir = ms => new Promise(r => { const ya = () => { clearTimeout(t); removeEventListener('online', ya); r(); }, t = setTimeout(ya, ms); addEventListener('online', ya); });
 
-/** El nombre de la sala sale de la clave y no se puede deshacer: ni el servidor sabe cual es la clave. */
-export async function sala(clave) {
-  const t = new TextEncoder(), k = await crypto.subtle.importKey('raw', t.encode(clave.trim().toLowerCase().replace(/\s+/g, ' ')), 'PBKDF2', false, ['deriveBits']);
-  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: t.encode('panas-sala-1'), iterations: 200_000 }, k, 256);
-  return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
-}
+/** Lo que se espera a que una llamada conecte. Cada vez mas: a un equipo lento no hay que atosigarlo. */
+const paciencia = (p, ms) => Math.min(30_000, ms * 1.5 ** p.fallos);
 
 /** La voz aguanta paquetes perdidos y no envia nada en los silencios; el sonido de un juego o de una cancion va en estereo y con mas calidad. */
 function afina(sdp) {
@@ -29,7 +26,7 @@ export class Red extends EventTarget {
   /** @param pista la voz ya limpia  @param estado lo que los demas ven de esta persona */
   constructor(direccion, yo, pista, estado) {
     super();
-    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', programa: null, gente: new Map(), id: '', ice: [], pantalla: null, vivo: true, unida: false });
+    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', programa: null, mudo: false, sinchat: false, espera: new Map(), gente: new Map(), id: '', ice: [], llamadas: 0, pantalla: null, vivo: true, unida: false });
   }
   #avisa(que, dato) { this.dispatchEvent(Object.assign(new Event(que), { dato })); }
 
@@ -49,7 +46,7 @@ export class Red extends EventTarget {
       const w = this.ws = new WebSocket(this.direccion), desde = performance.now();
       let latido, visto = performance.now();
       w.onopen = () => {
-        w.send(JSON.stringify({ t: 'hola', nombre: this.yo.nombre, secreto: this.yo.secreto, estado: this.estado }));
+        w.send(JSON.stringify({ t: 'hola', sesion: this.yo.sesion, estado: this.estado }));
         latido = setInterval(() => {
           if (performance.now() - visto > 45_000) return w.close();                  // hay cortes que no avisan
           w.send('ping');
@@ -70,39 +67,50 @@ export class Red extends EventTarget {
 
   #recibe(m) {
     if (m.t === 'dentro') {
-      this.id = m.id; this.ice = m.ice?.length ? m.ice : this.ice; this.unida = true;
+      this.id = m.id; this.ice = m.ice?.length ? m.ice : this.ice; this.unida = true; this.mudo = m.mudo; this.sinchat = m.sinchat; this.nombre = m.sala;
+      for (const o of this.espera.values()) this.#manda(o);                                 // lo que se escribio durante un corte
+      this.#avisa('permisos');
       const hay = new Set();
-      for (const f of m.gente) { const p = this.#persona(f); hay.add(p.id); if (!p.pc) this.#llamar(p); }
+      for (const f of m.gente) { const p = this.#persona(f); hay.add(p.id); if (p.pc?.connectionState !== 'connected') this.#llamar(p); }
       for (const p of [...this.gente.values()]) if (!hay.has(p.id)) this.#quiza(p);
     } else if (m.t === 'entra') this.#persona(m);                                  // llama el, que es quien llega
     else if (m.t === 'sale') { const p = this.gente.get(m.id); if (p) this.#quiza(p, m.ya); return; }
     else if (m.t === 'estado') { const p = this.gente.get(m.id); if (p) { p.estado = m.estado; if (!m.estado.pantalla) p.viendo = false; } }
-    else if (m.t === 'a') { const p = this.gente.get(m.de); if (p) p.turno = p.turno.then(() => this.#charla(p, m.d)).catch(e => console.warn('llamada con ' + p.nombre, e)); return; }
+    else if (m.t === 'permisos') {
+      if (m.id === this.id) { this.mudo = m.mudo; if ('sinchat' in m) this.sinchat = m.sinchat; this.#avisa('permisos'); } else { const p = this.gente.get(m.id); if (p) p.mudo = m.mudo; }
+    } else if (m.t === 'a') { const p = this.gente.get(m.de); if (p && m.d && typeof m.d === 'object') this.#charla(p, m.d); return; }
+    else return this.#avisa('chat', m);                                               // historia, mensajes, fotos
     this.#avisa('cambio');
   }
+  /** Algo del chat para el servidor. Con id, se guarda hasta que conteste: si se corta, se vuelve a enviar. */
+  pedir(o, id) { if (id) this.espera.set(id, o); this.#manda(o); }
 
   /** La persona de esa ficha. Si es alguien que vuelve de un corte (mismo codigo) y su llamada sigue viva, se conserva. */
   #persona(f) {
     let p = [...this.gente.values()].find(x => x.codigo === f.codigo);
-    if (p) { this.gente.delete(p.id); clearTimeout(p.adios); p.adios = 0; if (p.pc && !['connected', 'connecting', 'new'].includes(p.pc.connectionState)) this.#cuelga(p); }
-    else p = { turno: Promise.resolve(), viendo: false, ve: false };
-    Object.assign(p, { id: f.id, codigo: f.codigo, nombre: f.nombre, estado: f.estado });
+    if (p) { this.gente.delete(p.id); clearTimeout(p.adios); p.adios = 0; }
+    else p = { viendo: false, ve: false, llamo: false, fallos: 0 };
+    Object.assign(p, { id: f.id, codigo: f.codigo, nombre: f.nombre, admin: f.admin, mudo: f.mudo, estado: f.estado });
     this.gente.set(p.id, p);
     return p;
   }
-  /** Se ha ido, o se le ha cortado el servidor: unos segundos de margen antes de colgar. */
+  /** Se ha ido, o se le ha cortado el servidor. Mientras su llamada siga viva se le espera mas de lo que puede tardar en volver. */
   #quiza(p, seguro) {
     clearTimeout(p.adios); p.adios = 0;
     const ya = () => { this.#cuelga(p); this.gente.delete(p.id); this.#avisa('seva', p); this.#avisa('cambio'); };
     if (seguro || p.pc?.connectionState !== 'connected') return ya();
-    p.adios = setTimeout(ya, 12_000);
+    p.adios = setTimeout(ya, 30_000);
   }
 
   // ---------------------------------------------------------------- llamadas
-  #abre(p) {
+  // Cada llamada tiene su nombre (k) y cada oferta suya, un numero (n): lo que llegue tarde de otra anterior no estropea la de
+  // ahora. Quien insiste es el que llama. Mientras no le contesten repite la misma oferta, sin empezar de nuevo, y asi un
+  // equipo ahogado o una conexion mala acaban contestando; si ya le han contestado y no conecta, busca otro camino.
+  #abre(p, k, llamo) {
     this.#cuelga(p);
     const pc = p.pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: 'max-bundle' });
-    pc.onicecandidate = e => { if (e.candidate) this.#a(p, { c: e.candidate }); };
+    Object.assign(p, { k, llamo, n: 0, veces: 0, turno: Promise.resolve() });                  // cola nueva: al colgar, lo que estuviera a medias ya no acaba nunca
+    pc.onicecandidate = e => { if (e.candidate) this.#a(p, { k, c: e.candidate }); };
     pc.ontrack = e => {
       const via = pc.getTransceivers().indexOf(e.transceiver), s = new MediaStream([e.track]);
       if (via === 0) { p.oye = e.receiver; this.#avisa('voz', Object.assign(p, { flujo: s })); }
@@ -111,71 +119,93 @@ export class Red extends EventTarget {
     };
     pc.ondatachannel = e => { if (e.channel.label === 'charla') this.#charlar(p, e.channel); else this.#avisa('archivo', { p, canal: e.channel }); };
     pc.onconnectionstatechange = () => {
-      clearTimeout(p.plazo);
-      if (pc.connectionState === 'connected') { p.fallos = 0; if (this.programa) this.#pantallaA(p); }
-      if (pc.connectionState === 'failed') this.#repara(p);
-      else if (pc.connectionState === 'disconnected') p.plazo = setTimeout(() => this.#repara(p), 3000);      // a veces vuelve sola
-      else if (pc.connectionState === 'closed' && p.adios) return;
+      const va = pc.connectionState;
+      if (p.adios && va !== 'connected') return this.#quiza(p);                      // no esta en la sala y su llamada tambien se ha ido
+      if (va === 'connected') { clearTimeout(p.plazo); p.fallos = 0; if (this.programa || p.ve) this.#pantallaA(p); }
+      else if (va === 'failed') this.#insiste(p);
+      else if (va === 'disconnected') this.#plazo(p, 3000);                          // a veces vuelve sola
       this.#avisa('cambio');
     };
-    return pc;
+    this.#plazo(p, 15_000);
   }
   #cuelga(p) {
     clearTimeout(p.plazo); p.pc?.close();
-    p.pc = p.oye = p.flujo = p.video = p.otro = p.charla = null; p.viendo = p.ve = p.llamo = false;
+    p.pc = p.k = p.oye = p.flujo = p.video = p.otro = p.charla = null; p.viendo = p.ve = p.llamo = false;
+  }
+  /** Lo de una llamada, de una cosa en una. Si entretanto se ha colgado, ya no se hace. */
+  #cola(p, f) {
+    const pc = p.pc;
+    p.turno = p.turno.then(() => p.pc === pc && f(pc)).catch(e => { if (this.vivo && p.pc === pc) console.warn('llamada con ' + p.nombre, e); });
+  }
+  /** Si para entonces no hay conexion, otro intento. */
+  #plazo(p, ms) { clearTimeout(p.plazo); p.plazo = setTimeout(() => this.#insiste(p), ms); }
+  #insiste(p, pedido) {
+    if (!p.pc || !this.gente.has(p.id)) return;
+    if (p.pc.signalingState === 'closed') return this.#llamar(p);
+    const va = p.pc.connectionState === 'connected', sinOir = p.pc.signalingState === 'have-local-offer';
+    if (va && !pedido) return;
+    if (p.llamo && sinOir && ++p.veces < 10) { this.#plazo(p, 4000); return this.#a(p, { k: p.k, n: p.n, s: p.pc.localDescription }); }
+    p.fallos = va ? 1 : p.fallos + 1;
+    if (!p.llamo) { this.#plazo(p, paciencia(p, 15_000)); return this.#a(p, { k: p.k, repara: 1 }); }
+    if (sinOir || p.fallos % 4 === 0) return this.#llamar(p);                        // no hay manera: se cuelga y se llama de nuevo
+    this.#plazo(p, 15_000);
+    this.#cola(p, pc => this.#oferta(p, pc, true));
   }
   #charlar(p, c) {
     p.charla = c;
     c.onmessage = e => { try { this.#avisa('dicho', { p, m: JSON.parse(e.data) }); } catch (x) { console.warn('chat de ' + p.nombre, x); } };
     c.onopen = () => this.#avisa('charla', p);
   }
-  async #llamar(p) {
-    const pc = this.#abre(p); p.llamo = true;
+  #llamar(p) {
+    this.#abre(p, this.id + ' ' + ++this.llamadas, true);
+    const pc = p.pc;
     this.#charlar(p, pc.createDataChannel('charla'));
     pc.addTransceiver(this.pista, { direction: 'sendrecv', sendEncodings: [{ networkPriority: 'high', priority: 'high' }] });
     pc.addTransceiver('video', { direction: 'sendrecv' });
     pc.addTransceiver('audio', { direction: 'sendrecv' });
     this.#prefiere(pc);
-    await this.#oferta(p);
+    this.#cola(p, () => this.#oferta(p, pc));
   }
-  async #oferta(p, reinicio = false) {
-    await p.pc.setLocalDescription(await p.pc.createOffer({ iceRestart: reinicio }));
-    this.#a(p, { s: p.pc.localDescription, nueva: !reinicio });
+  async #oferta(p, pc, reinicio = false) {
+    if (reinicio) pc.setConfiguration({ iceServers: this.ice, bundlePolicy: 'max-bundle' });
+    await pc.setLocalDescription(await pc.createOffer({ iceRestart: reinicio }));
+    p.veces = 0; this.#a(p, { k: p.k, n: ++p.n, s: pc.localDescription }); this.#plazo(p, 4000);
+  }
+  async #contesta(p, pc, { n, s }) {
+    if (n > p.n) {                                                                   // si es la misma, es que no le llego la respuesta: se repite
+      await pc.setRemoteDescription({ type: 'offer', sdp: afina(s.sdp) });
+      if (!p.n) {
+        for (const t of pc.getTransceivers()) t.direction = 'sendrecv';
+        await pc.getTransceivers()[0].sender.replaceTrack(this.pista);
+        this.#prefiere(pc);
+      }
+      await pc.setLocalDescription(); p.n = n;
+      if (pc.connectionState !== 'connected') this.#plazo(p, paciencia(p, 15_000));
+    }
+    this.#a(p, { k: p.k, n: p.n, s: pc.localDescription });
   }
   /** Video por hardware si se puede: es lo que menos le quita al juego. */
   #prefiere(pc) {
     const c = RTCRtpSender.getCapabilities('video')?.codecs ?? [], peso = x => /h264/i.test(x.mimeType) ? 0 : /vp8|rtx|red|ulpfec/i.test(x.mimeType) ? 1 : 2;
     try { pc.getTransceivers()[1].setCodecPreferences([...c].sort((a, b) => peso(a) - peso(b))); } catch { /* lo que haya */ }
   }
-  async #charla(p, d) {
-    const viva = p.pc && p.pc.signalingState !== 'closed';
-    if (d.s) {
-      if (d.s.type === 'offer') {
-        if (!d.nueva && !viva) return this.#a(p, { otra: 1 });                      // quiere arreglar una llamada que aqui ya no existe
-        const nueva = d.nueva, pc = nueva ? this.#abre(p) : p.pc;
-        await pc.setRemoteDescription({ type: 'offer', sdp: afina(d.s.sdp) });
-        const v = pc.getTransceivers();
-        if (nueva) {
-          for (const t of v) t.direction = 'sendrecv';
-          await v[0].sender.replaceTrack(this.pista);
-          this.#prefiere(pc);
-        }
-        await pc.setLocalDescription();
-        this.#a(p, { s: pc.localDescription });
-      } else if (p.pc?.signalingState === 'have-local-offer') await p.pc.setRemoteDescription({ type: 'answer', sdp: afina(d.s.sdp) });
-    } else if (d.c && viva) { try { await p.pc?.addIceCandidate(d.c); } catch { /* de una llamada anterior */ } }
-    else if (d.repara) await (viva ? this.#repara(p) : this.#llamar(p));
-    else if (d.otra) await this.#llamar(p);
-    else if ('ver' in d) { p.ve = !!d.ver; await this.#pantallaA(p); }
-  }
-  /** La llamada se ha caido (cambio de red, wifi que falla): busca otro camino sin colgar. */
-  async #repara(p) {
-    if (!p.pc || p.pc.connectionState === 'connected' || !this.gente.has(p.id)) return;
-    clearTimeout(p.plazo); p.plazo = setTimeout(() => this.#repara(p), 8000);
-    p.fallos = (p.fallos ?? 0) + 1;
-    if (p.fallos > 3) { p.fallos = 0; return this.#llamar(p); }                    // no hay manera: se cuelga y se llama de nuevo
-    if (!p.llamo) return this.#a(p, { repara: 1 });
-    try { p.pc.setConfiguration({ iceServers: this.ice, bundlePolicy: 'max-bundle' }); await this.#oferta(p, true); } catch (e) { console.warn(e); await this.#llamar(p); }
+  /** Lo que dice el otro equipo sobre la llamada. */
+  #charla(p, d) {
+    if ('ver' in d) { p.ve = !!d.ver; return this.#pantallaA(p); }
+    const llama = d.s?.type === 'offer';
+    if (p.pc?.signalingState === 'closed') this.#cuelga(p);                          // una llamada muerta es como si no estuviera
+    if (d.k !== p.k) {
+      if (d.repara) { if (!p.llamo) this.#llamar(p); return; }                       // cree que llamo este, y no: pues que llame
+      if (!llama) return;                                                            // de una llamada anterior
+      if (d.n > 1) return this.#a(p, { k: d.k, otra: 1 });                           // quiere arreglar una que aqui ya no existe
+      if (p.llamo && p.pc.signalingState === 'have-local-offer' && this.id > p.id) return;      // se llaman los dos a la vez: vale la de este
+      this.#abre(p, d.k, false);
+    }
+    if (llama) this.#cola(p, pc => this.#contesta(p, pc, d));
+    else if (d.s) this.#cola(p, async pc => { if (d.n === p.n && pc.signalingState === 'have-local-offer') { await pc.setRemoteDescription({ type: 'answer', sdp: afina(d.s.sdp) }); if (pc.connectionState !== 'connected') this.#plazo(p, paciencia(p, 8000)); } });
+    else if (d.c) this.#cola(p, pc => pc.addIceCandidate(d.c).catch(() => { /* de un intento anterior */ }));
+    else if (d.repara) this.#insiste(p, true);
+    else if (d.otra && p.llamo) this.#llamar(p);
   }
 
   // ---------------------------------------------------------------- pantalla

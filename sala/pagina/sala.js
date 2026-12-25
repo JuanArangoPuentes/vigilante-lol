@@ -1,7 +1,8 @@
 // La ventana de la sala.
 import { Programa } from './programa.js';
 import { Voz } from './voz.js';
-import { Red, sala, CALIDAD } from './red.js';
+import { Red, CALIDAD } from './red.js';
+import { api, panel } from './admin.js';
 import { Charla, pesa, avance } from './charla.js';
 import { reales, corto } from './aparatos.js';
 import { Musica } from './musica.js';
@@ -31,22 +32,24 @@ async function entrar() {
   try { await voz.abrir(); } catch (e) { voz.fallo = e; }
   if (voz.fallo) avisa(porque(voz.fallo), true);
   Object.assign(estado, { micro: true, sonido: true, pantalla: false, musica: false });
-  const cual = await sala(yo.clave), quien = { nombre: yo.usuario, codigo: yo.codigo, secreto: yo.secreto };
-  red = new Red(`${yo.servidor}/sala/${cual}`, quien, voz.pista, estado);
+  const quien = { nombre: yo.usuario, codigo: yo.codigo, sesion: yo.sesion };
+  red = new Red(`${yo.servidor}/sala/${yo.sala.id}`, quien, voz.pista, estado);
   red.calidadPantalla = aj.calidad;
-  charla = new Charla(red, quien, cual); charla.jugando = estado.juego;
+  charla = new Charla(red, quien); charla.jugando = estado.juego;
   conMusica(red, quien);
   red.addEventListener('sonido', e => { const c = cara(e.dato); c.otro.srcObject = e.dato.otro; alSonido(c.otro); otros(); });
   red.addEventListener('cambio', pinta);
   red.addEventListener('voz', e => suena(e.dato));
   red.addEventListener('seva', e => { const c = caras.get(e.dato); c?.caja.remove(); c?.audio.pause(); c?.otro.pause(); caras.delete(e.dato); if (mirando === e.dato) cierraVisor(); pita(330); });
-  red.addEventListener('fuera', e => fuera({ llena: 'La sala está llena: caben 10 personas.', otra: 'La sala se ha abierto en otra ventana.', usuario: 'Falta crear un usuario en el programa, en «Sala de voz».' }[e.dato]));
-  charla.addEventListener('mensaje', e => llega(e.dato.m, e.dato.viejo)); charla.addEventListener('avance', e => progresa(e.dato));
+  red.addEventListener('fuera', e => fuera({ llena: 'La sala está llena: caben 10 personas a la vez.', otra: 'Se ha entrado en la sala con esta cuenta desde otra ventana u otro equipo.', usuario: 'Hay que volver a entrar con la cuenta en el programa.', expulsado: 'El administrador ha sacado esta cuenta de la sala.', sala: 'Esta sala ya no existe.' }[e.dato]));
+  red.addEventListener('permisos', permisos);
+  charla.addEventListener('historia', e => historial(e.dato.primera)); charla.addEventListener('nochat', () => avisa('El administrador no permite a esta cuenta escribir en el chat.', true)); charla.addEventListener('foto', e => tarjeta(e.dato.id));
+  charla.addEventListener('mensaje', e => llega(e.dato.m, e.dato.mueve, e.dato.mio)); charla.addEventListener('avance', e => progresa(e.dato));
   voz.addEventListener('cambio', aparatos); voz.addEventListener('sonido', sonidos); voz.addEventListener('nivel', nivel);
   voz.addEventListener('hablando', () => $('yo')?.classList.toggle('habla', voz.hablando && estado.micro));
   document.body.className = 'dentro';
   boton('micro', true, 'Silenciar', 'Activar micrófono'); boton('sonido', true, 'Dejar de oír', 'Volver a oír');
-  sonidos(); aparatos(); historial(); pinta(); tecla();
+  sonidos(); aparatos(); historial(true); pinta(); tecla();
   red.entrar(); reloj = setInterval(mira, 200);
 }
 function fuera(texto) {
@@ -78,14 +81,20 @@ function suena(p) {
 }
 addEventListener('click', () => { for (const c of caras.values()) if (c.audio.paused && c.audio.srcObject) c.audio.play().then(() => avisa('')).catch(() => {}); });
 function boton(id, encendido, si, no) { $(id).textContent = encendido ? si : no; $(id).classList.toggle('apagado', !encendido); }
+/** Lo que el administrador deja hacer a esta cuenta. */
+function permisos() {
+  voz.silenciar(red.mudo || !estado.micro); $('micro').disabled = red.mudo; $('texto').disabled = $('enviar').disabled = $('adjuntar').disabled = red.sinchat;
+  $('texto').placeholder = red.sinchat ? 'El administrador no permite escribir a esta cuenta' : 'Escribe un mensaje'; pinta();
+}
 $('micro').onclick = () => {
+  if (red.mudo) return;
   const si = !estado.micro; voz.silenciar(!si); red.decir({ micro: si });
   if (si && !estado.sonido) $('sonido').click();
   boton('micro', si, 'Silenciar', 'Activar micrófono'); pinta();
 };
 $('sonido').onclick = () => {
   const si = !estado.sonido; red.decir({ sonido: si });
-  for (const c of caras.values()) c.audio.muted = !si;
+  for (const [p, c] of caras) c.audio.muted = !si || p.mudo;
   otros();
   if (!si && estado.micro) $('micro').click();                  // quien no oye tampoco habla
   boton('sonido', si, 'Dejar de oír', 'Volver a oír'); pinta();
@@ -219,14 +228,15 @@ programa.addEventListener('nocapta', e => { callaPrograma(); avisa(e.dato.por, t
 function cara(p) {
   let c = caras.get(p);
   if (c) return c;
-  c = { caja: crea('li'), nombre: crea('span', 'nombre'), nota: crea('span', 'nota'), ver: crea('button', 'ver'), volumen: crea('input'), audio: new Audio(), otro: new Audio() };
+  c = { caja: crea('li'), nombre: crea('span', 'nombre'), nota: crea('span', 'nota'), ver: crea('button', 'ver'), ajusta: crea('button', 'ajusta suave', 'Moderar'), volumen: crea('input'), audio: new Audio(), otro: new Audio() };
   c.otro.muted = true;
   c.ver.type = 'button'; c.ver.onclick = () => mirar(p);
   Object.assign(c.volumen, { type: 'range', min: 0, max: 100, step: 5, value: aj.volumenes[p.codigo] ?? 100, title: 'Volumen de esta persona' });
   c.volumen.setAttribute('aria-label', 'Volumen de ' + p.nombre);
   c.volumen.oninput = () => { aj.volumenes[p.codigo] = +c.volumen.value; volumen(p); guarda(); };
   c.audio.muted = !estado.sonido;
-  c.caja.append(c.nombre, c.nota, c.volumen, c.ver); $('gente').append(c.caja);
+  c.ajusta.type = 'button'; c.ajusta.onclick = () => moderar(p);
+  c.caja.append(c.nombre, c.nota, c.volumen, c.ver, c.ajusta); $('gente').append(c.caja);
   caras.set(p, c); pita(520);
   return c;
 }
@@ -236,14 +246,14 @@ function pinta() {
   let mia = $('yo');
   if (!mia) { mia = crea('li'); mia.id = 'yo'; mia.append(crea('span', 'nombre'), crea('span', 'nota')); $('gente').prepend(mia); }
   mia.children[0].textContent = yo.usuario;
-  mia.children[1].textContent = nota(yo.codigo, red.pantalla && 'compartiendo', !estado.micro ? 'silenciado' : aj.modo === 'tecla' ? (aj.vk ? 'habla con ' + aj.tecla : 'falta elegir la tecla') : '');
-  mia.classList.toggle('mudo', !estado.micro);
+  mia.children[1].textContent = nota(yo.codigo, red.pantalla && 'compartiendo', red.mudo ? 'silenciado por el administrador' : !estado.micro ? 'silenciado' : aj.modo === 'tecla' ? (aj.vk ? 'habla con ' + aj.tecla : 'falta elegir la tecla') : '');
+  mia.classList.toggle('mudo', !estado.micro || red.mudo); mia.children[0].classList.toggle('jefe', !!yo.admin); $('nombre-sala').textContent = red.nombre ?? yo.sala.nombre;
   for (const p of red.gente.values()) {
     const c = cara(p), va = p.pc?.connectionState;
     c.nombre.textContent = p.nombre;
-    c.nota.textContent = nota(p.codigo, va !== 'connected' ? (va === 'failed' || va === 'disconnected' ? 'reconectando…' : 'conectando…') : !p.estado.sonido ? 'no oye' : !p.estado.micro ? 'silenciado' : p.lenta ?? (p.estado.musica ? 'pone música' : p.estado.juego && 'jugando'));
+    c.nota.textContent = nota(p.codigo, va !== 'connected' ? (va === 'failed' || va === 'disconnected' ? 'reconectando…' : 'conectando…') : p.mudo ? 'silenciado por el administrador' : !p.estado.sonido ? 'no oye' : !p.estado.micro ? 'silenciado' : p.lenta ?? (p.estado.musica ? 'pone música' : p.estado.juego && 'jugando'));
     c.nota.title = c.nota.textContent;
-    c.caja.classList.toggle('mudo', !p.estado.micro);
+    c.caja.classList.toggle('mudo', !p.estado.micro || p.mudo); c.nombre.classList.toggle('jefe', !!p.admin); c.ajusta.hidden = !yo.admin || p.admin; c.audio.muted = !estado.sonido || p.mudo;
     if (c.musica !== p.estado.musica) { c.musica = p.estado.musica; otros(); }
     c.ver.hidden = !p.estado.pantalla; c.ver.textContent = mirando === p ? 'Dejar de ver' : 'Ver su pantalla';
     if (mirando === p && !p.estado.pantalla) cierraVisor();
@@ -254,16 +264,27 @@ function pinta() {
 /** Quien habla y, cada 5 segundos, como va cada llamada. Con la ventana tapada no hace nada. */
 async function mira() {
   if (document.hidden || !red) return;
-  for (const p of red.gente.values()) caras.get(p)?.caja.classList.toggle('habla', p.estado.micro && (p.oye?.getSynchronizationSources()[0]?.audioLevel ?? 0) > 0.01);
+  for (const p of red.gente.values()) caras.get(p)?.caja.classList.toggle('habla', p.estado.micro && !p.mudo && (p.oye?.getSynchronizationSources()[0]?.audioLevel ?? 0) > 0.01);
   if (performance.now() - ultima < 5000) return;
   ultima = performance.now();
   for (const p of red.gente.values()) { const q = await red.calidad(p); p.lenta = q && (q.pierde > 8 || q.ms > 250) ? `conexión floja (${q.ms.toFixed(0)} ms, pierde ${q.pierde.toFixed(0)} %)` : undefined; }
   pinta();
 }
 
+// ---------------------------------------------------------------- moderar (solo el administrador)
+async function moderar(p) {
+  const d = await api(yo, 'admin/panel'), s = d.salas?.find(x => x.id === yo.sala.id), c = d.cuentas?.find(x => x.codigo === p.codigo), m = s?.miembros.find(x => x.cuenta === c?.id);
+  if (!m) return avisa(d.mal ?? 'Esa persona ya no está en la sala.', true);
+  const cambia = async (cambio) => { const r = await api(yo, 'admin/miembro', { sala: s.id, cuenta: c.id, cambio }); $('moderar').close(); if (r.mal) avisa(r.mal, true); };
+  $('titulo-moderar').textContent = p.nombre;
+  $('opciones').replaceChildren(...[[m.mudo ? 'Dejar que hable' : 'Silenciar para todos', { mudo: !m.mudo }], [m.sinchat ? 'Dejar que escriba en el chat' : 'No dejar que escriba en el chat', { sinchat: !m.sinchat }], ['Sacar de la sala', { fuera: true }]].map(([t, q]) => { const b = crea('button', '', t); b.type = 'button'; b.onclick = () => cambia(q); return b; }));
+  $('moderar').showModal();
+}
+$('cerrar-moderar').onclick = () => $('moderar').close();
+
 // ---------------------------------------------------------------- chat
 const HORA = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }), DIA = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const fotos = new Map(), tarjetas = new Map();                  // id del archivo -> direccion de la foto, o su tarjeta en pantalla
+const tarjetas = new Map();                                     // id del archivo -> su tarjeta en pantalla
 function conEnlaces(e, t) {
   let i = 0;
   for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g)) {
@@ -273,32 +294,34 @@ function conEnlaces(e, t) {
 }
 function linea(m, antes) {
   const l = crea('li'), otro = !antes || antes.de !== m.de || m.hora - antes.hora > 300_000;
-  l.dataset.id = m.id;
-  if (otro) { l.className = 'nuevo'; const q = crea('div', 'quien'); q.append(crea('b', '', m.nombre || 'Alguien'), crea('span', 'nota', (Date.now() - m.hora < 43_200_000 ? HORA : DIA).format(m.hora))); q.title = m.de; l.append(q); }
+  l.dataset.id = m.id; if (m.pendiente) l.classList.add('pendiente');
+  if (otro) { l.classList.add('nuevo'); const q = crea('div', 'quien'); q.append(crea('b', '', m.nombre || 'Alguien'), crea('span', 'nota', (Date.now() - m.hora < 43_200_000 ? HORA : DIA).format(m.hora))); q.title = m.de; l.append(q); }
   if (m.texto) { const d = crea('div', 'dicho'); conEnlaces(d, m.texto); l.append(d); }
   if (m.archivo) { const c = crea('div'); tarjetas.set(m.archivo.id, { c, m }); l.append(c); tarjeta(m.archivo.id); }
+  if (!m.pendiente && (yo.admin || m.de === yo.codigo)) { const b = crea('button', 'borra suave', 'Borrar'); b.type = 'button'; b.onclick = () => charla.borrar(m.id); l.append(b); }
   return l;
 }
-function historial() {
-  const l = charla.lista;
-  tarjetas.clear(); $('mensajes').replaceChildren(...l.map((m, i) => linea(m, l[i - 1])));
-  if (!l.length) $('mensajes').append(crea('li', 'vacio', 'Aquí se puede escribir y compartir imágenes y archivos de cualquier tamaño: también arrastrándolos o pegándolos. Va todo directo de un equipo a otro.'));
-  $('mensajes').scrollTop = 1e9;
+/** @param abajo ir al final: al entrar. Si no, se queda donde se estaba leyendo. */
+function historial(abajo) {
+  const l = charla.lista, e = $('mensajes'), resto = e.scrollHeight - e.scrollTop;
+  tarjetas.clear(); e.replaceChildren(...l.map((m, i) => linea(m, l[i - 1])));
+  if (charla.mas) { const b = crea('button', 'suave', 'Ver mensajes anteriores'), x = crea('li', 'mas'); b.type = 'button'; b.onclick = () => { b.disabled = true; charla.anteriores(); }; x.append(b); e.prepend(x); }
+  if (!l.length) e.append(crea('li', 'vacio', 'Aquí se puede escribir y compartir imágenes y archivos de cualquier tamaño, también arrastrándolos o pegándolos. Los mensajes y las imágenes se guardan; los archivos van directos de un equipo a otro.'));
+  e.scrollTop = abajo ? 1e9 : e.scrollHeight - resto;
 }
-function llega(m, viejo) {
-  const e = $('mensajes'), abajo = e.scrollHeight - e.scrollTop - e.clientHeight < 80 || m.de === yo.codigo, l = charla.lista, i = l.indexOf(m);
-  if (i === l.length - 1) { e.querySelector('.vacio')?.remove(); e.append(linea(m, l[i - 1])); while (e.children.length > 400) e.firstChild.remove(); } else historial();
-  if (m.archivo && m.de !== yo.codigo && charla.esFoto(m.archivo) && !estado.juego && charla.quien(m.de)) charla.bajar(m);
+function llega(m, mueve, mio) {
+  const e = $('mensajes'), abajo = e.scrollHeight - e.scrollTop - e.clientHeight < 80 || mio, l = charla.lista;
+  if (!mueve && l.at(-1) === m) { e.querySelector('.vacio')?.remove(); e.append(linea(m, l.at(-2))); } else historial(abajo);
   if (abajo) e.scrollTop = 1e9;
-  if (!viejo && m.de !== yo.codigo && document.hidden && !estado.juego) pita(880);
+  if (m.de !== yo.codigo && document.hidden && !estado.juego) pita(880);
 }
 function tarjeta(id) {
   const t = tarjetas.get(id); if (!t) return;
   const { c, m } = t, a = m.archivo, b = charla.bajadas.get(id), mio = charla.mios.get(id);
-  if (!fotos.has(id) && charla.esFoto(a)) { const x = mio ?? b?.blob; if (x) fotos.set(id, URL.createObjectURL(x)); }
-  if (fotos.has(id)) {
+  const foto = a.foto && charla.foto(a);
+  if (foto) {
     if (c.className === 'con-foto') return;
-    const f = crea('img', 'foto'); f.src = fotos.get(id); f.alt = a.nombre; f.onclick = () => ampliar(m);
+    const f = crea('img', 'foto'); f.src = foto; f.alt = a.nombre; f.onclick = () => ampliar(m);
     f.onload = () => { const e = $('mensajes'); if (e.scrollHeight - e.scrollTop - e.clientHeight < 320) e.scrollTop = 1e9; };
     c.className = 'con-foto'; return c.replaceChildren(f);
   }
@@ -330,9 +353,11 @@ async function descargar(m) {
   } catch (e) { if (e.name !== 'AbortError') avisa('No se pudo guardar el archivo: ' + e.message, true); }
 }
 function ampliar(m) {
-  const d = $('foto'); d.querySelector('img').src = fotos.get(m.archivo.id); d.querySelector('span').textContent = m.archivo.nombre;
+  const d = $('foto'), a = m.archivo; d.querySelector('img').src = charla.foto(a); d.querySelector('span').textContent = `${a.nombre} (la original, ${pesa(a.tam)})`;
+  $('guardar-foto').textContent = charla.quien(m.de) ? 'Guardar la original' : 'Guardar';
   $('guardar-foto').onclick = async () => {
-    try { const h = await window.showSaveFilePicker({ suggestedName: m.archivo.nombre }), w = await h.createWritable(); await w.write(await (await fetch(fotos.get(m.archivo.id))).blob()); await w.close(); d.close(); } catch (e) { if (e.name !== 'AbortError') avisa('No se pudo guardar: ' + e.message, true); }
+    if (charla.quien(m.de)) { d.close(); return descargar(m); }                    // esta en la sala: la original, directa de su equipo
+    try { const h = await window.showSaveFilePicker({ suggestedName: a.nombre.replace(/\.\w+$/, '') + '.webp' }), w = await h.createWritable(); await w.write(await (await fetch(charla.foto(a))).blob()); await w.close(); d.close(); } catch (e) { if (e.name !== 'AbortError') avisa('No se pudo guardar: ' + e.message, true); }
   };
   d.showModal();
 }
@@ -354,11 +379,16 @@ addEventListener('drop', e => { e.preventDefault(); encima = 0; document.body.cl
 
 // ---------------------------------------------------------------- empezar
 (async () => {
-  try { yo = await programa.conectar(); } catch { $('dice').textContent = 'Esta ventana se abre desde Panas crew game boost, en el apartado «Sala de voz».'; return; }
+  try { yo = await programa.conectar({ '#musica': 'musica', '#admin': 'panel' }[location.hash] ?? 'programa'); } catch { $('dice').textContent = 'Esta ventana se abre desde Panas crew game boost, en el apartado «Sala de voz».'; return; }
+  programa.addEventListener('listas', e => listas?.poner(e.dato.listas));
+  programa.addEventListener('sala', () => location.reload());                      // en el programa se ha elegido otra sala
+  programa.addEventListener('cierra', () => { fuera('Se ha salido de la cuenta en el programa.'); window.close(); });
   try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; } catch { /* los de fabrica */ }
   estado.juego = yo.juego;
   await new Promise(r => { programa.addEventListener('listas', e => { yo.listas = e.dato.listas; r(); }, { once: true }); setTimeout(r, 1500); });
+  if (location.hash === '#admin' && yo.admin) { document.body.className = 'admin'; document.title = 'Administración de Panas crew'; return panel(yo, $('admin'), avisa); }
   if (location.hash === '#musica') { document.body.className = 'solo'; conMusica(null, { nombre: yo.usuario, codigo: yo.codigo }); $('musica').hidden = false; document.title = 'Música de Panas crew'; return; }         // solo para escuchar, sin sala ni micrófono
+  if (!yo.sala) { $('dice').textContent = 'La sala se elige en Panas crew game boost, en el apartado «Sala de voz».'; return; }
   await entrar();
 })();
 

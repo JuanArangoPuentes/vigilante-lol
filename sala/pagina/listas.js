@@ -1,10 +1,13 @@
-// Las listas de canciones. Las guarda el programa en su carpeta, asi que siguen ahi al cerrar, al actualizar y sin sala.
+// Las listas de canciones. Las guarda el programa en su carpeta y en la cuenta: siguen ahi al cerrar, al actualizar, sin
+// sala y en cualquier equipo donde se entre.
 // Las canciones propias se copian a la carpeta privada de esta ventana: si se mueve el archivo original, la lista no se rompe.
 const carpeta = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('canciones', { create: true });
 export const TOPE_LISTA = 500;
 
 export class Listas extends EventTarget {
-  constructor(programa, l) { super(); this.programa = programa; this.l = Array.isArray(l) ? l.filter(x => x?.id && Array.isArray(x.canciones)) : []; }
+  constructor(programa, l) { super(); this.programa = programa; this.poner(l); }
+  /** Las que tiene el programa: al abrir, y si se cambian en otro equipo con la misma cuenta. */
+  poner(l) { this.l = Array.isArray(l) ? l.filter(x => x?.id && Array.isArray(x.canciones)) : []; this.dispatchEvent(new Event('cambio')); }
   #guarda() { this.programa.decir({ t: 'listas', listas: this.l }); this.dispatchEvent(new Event('cambio')); }
   una(id) { return this.l.find(x => x.id === id); }
   crear() { let n = 1; while (this.l.some(x => x.nombre === 'Lista ' + n)) n++; const x = { id: crypto.randomUUID(), nombre: 'Lista ' + n, canciones: [] }; this.l.push(x); this.#guarda(); return x; }

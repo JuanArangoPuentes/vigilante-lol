@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace VigilanteLoL
+{
+    /// <summary>
+    /// La cuenta con la que se usa el programa. Se entra una vez en cada equipo y no se vuelve a pedir. La contraseña no se
+    /// guarda ni sale de aqui: al servidor le llega un resumen suyo, y lo que queda en el equipo es una sesion que Windows
+    /// cifra para este usuario. Sin conexion vale lo ultimo que se supo.
+    /// </summary>
+    static class Cuenta
+    {
+        static readonly object candado = new object();
+        static readonly string de = " " + Instalacion.Usuario;                  // cada usuario de Windows, la suya
+        static string sesion = "", nombre = "", codigo = "";
+        static bool admin, bloqueada;
+        static volatile List<string[]> salas = new List<string[]>();
+        static volatile int avisos;
+
+        /// <summary>Ha cambiado algo de la cuenta. Llega desde cualquier hilo.</summary>
+        public static event Action Cambio;
+
+        public static string Sesion { get { lock (candado) return sesion; } }
+        public static string Nombre { get { lock (candado) return nombre; } }
+        /// <summary>Distingue a dos personas que se llamen igual. Lo da el servidor.</summary>
+        public static string Codigo { get { lock (candado) return codigo; } }
+        public static bool Admin { get { lock (candado) return admin; } }
+        public static bool Bloqueada { get { lock (candado) return bloqueada; } }
+        /// <summary>Las salas en las que esta: identificador y nombre.</summary>
+        public static List<string[]> Salas { get { return salas; } }
+        /// <summary>Solo para el administrador: cuantas personas esperan un enlace para cambiar su contraseña.</summary>
+        public static int Avisos { get { return avisos; } }
+        /// <summary>El nombre con el que se entro la ultima vez en este equipo.</summary>
+        public static string Anterior { get { return Datos.Texto("cuenta anterior" + de, ""); } }
+        /// <summary>Se puede usar el programa. Mientras no haya servidor publicado no hace falta cuenta.</summary>
+        public static bool Vale { get { if (!Sala.Hay) return true; lock (candado) return sesion != "" && !bloqueada; } }
+
+        static Cuenta()
+        {
+            string[] f = Datos.Texto("cuenta" + de, "").Split('\t');
+            if (f.Length != 5) return;
+            try { sesion = Encoding.ASCII.GetString(ProtectedData.Unprotect(Convert.FromBase64String(f[0]), null, DataProtectionScope.CurrentUser)); }
+            catch (CryptographicException) { return; }                          // de otro equipo o de otro usuario: hay que volver a entrar
+            catch (FormatException) { return; }
+            nombre = f[1]; codigo = f[2]; admin = f[3] == "1"; bloqueada = f[4] == "1";
+        }
+        static void Guardar()
+        {
+            Datos.Poner("cuenta" + de, sesion == "" ? "" : string.Join("\t", new string[] { Convert.ToBase64String(ProtectedData.Protect(Encoding.ASCII.GetBytes(sesion), null, DataProtectionScope.CurrentUser)), nombre, codigo, admin ? "1" : "0", bloqueada ? "1" : "0" }));
+        }
+        static void Avisar() { Action a = Cambio; if (a != null) a(); }
+
+        // ---------------------------------------------------------------- hablar con el servidor
+        static string T(Dictionary<string, object> r, string k) { object v; return r.TryGetValue(k, out v) ? v as string : null; }
+        static bool Si(Dictionary<string, object> r, string k) { object v; return r.TryGetValue(k, out v) && v is bool && (bool)v; }
+        static long N(Dictionary<string, object> r, string k) { object v; return r.TryGetValue(k, out v) && (v is int || v is long || v is decimal) ? Convert.ToInt64(v, CultureInfo.InvariantCulture) : 0; }
+
+        /// <summary>Pide algo y espera la respuesta, asi que nunca desde el hilo de la ventana. Si no contesta, trae «mal» y «sinred».</summary>
+        /// <param name="d">Nombre y valor, nombre y valor...</param>
+        static Dictionary<string, object> Pedir(string que, params object[] d)
+        {
+            Dictionary<string, object> m = new Dictionary<string, object>();
+            for (int i = 0; i + 1 < d.Length; i += 2) m[(string)d[i]] = d[i + 1];
+            try
+            {
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
+                JavaScriptSerializer j = new JavaScriptSerializer();
+                byte[] b = Encoding.UTF8.GetBytes(j.Serialize(m));
+                HttpWebRequest r = (HttpWebRequest)WebRequest.Create(Sala.Web + "/api/" + que);
+                r.Method = "POST"; r.ContentType = "application/json"; r.UserAgent = Instalacion.ID; r.Timeout = r.ReadWriteTimeout = 15000; r.ServicePoint.Expect100Continue = false;
+                using (Stream s = r.GetRequestStream()) s.Write(b, 0, b.Length);
+                using (WebResponse x = r.GetResponse()) using (StreamReader l = new StreamReader(x.GetResponseStream(), Encoding.UTF8))
+                {
+                    Dictionary<string, object> o = j.DeserializeObject(l.ReadToEnd()) as Dictionary<string, object>;
+                    if (o != null) return o;
+                }
+            }
+            catch (Exception) { }                                               // sin internet, o el servidor no esta: se dice abajo
+            m.Clear(); m["mal"] = "No hay conexión con el servidor. Hay que revisar internet y probar otra vez."; m["sinred"] = true;
+            return m;
+        }
+
+        /// <summary>El nombre como lo va a guardar el servidor (central.js).</summary>
+        static string Limpio(string n)
+        {
+            n = Regex.Replace(n.Normalize(NormalizationForm.FormC), "[\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff0-\\uffff<>]", "");
+            n = Regex.Replace(n, "[ \\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000]+", " ").Trim(' ');
+            if (n.Length > 24) n = n.Substring(0, 24);
+            return n.Length > 0 && char.IsHighSurrogate(n[n.Length - 1]) ? n.Substring(0, n.Length - 1) : n;
+        }
+
+        /// <summary>
+        /// Lo que se envia en lugar de la contraseña. Son 600.000 vueltas para que nadie pueda deshacerlo probando, y hace la
+        /// misma cuenta la pagina para cambiarla (puertas.js). Mayusculas y tildes del nombre dan igual; solo se pasan a
+        /// minusculas de la A a la Z, porque con las letras raras cada sistema tiene su tabla y no saldria lo mismo.
+        /// </summary>
+        public static string Estirar(string nombre, string clave)
+        {
+            StringBuilder s = new StringBuilder("panas-cuenta:");
+            foreach (char c in nombre.Normalize(NormalizationForm.FormKD)) if (c < 0x300 || c > 0x36F) s.Append(c >= 'A' && c <= 'Z' ? (char)(c + 32) : c);
+            byte[] c8 = Encoding.UTF8.GetBytes(clave), sal = Encoding.UTF8.GetBytes(s.ToString()), sale = new byte[32];
+            IntPtr con; int mal = Nativo.BCryptOpenAlgorithmProvider(out con, "SHA256", null, 8);          // lo hace Windows: unas ocho veces mas rapido que .NET
+            if (mal == 0) try { mal = Nativo.BCryptDeriveKeyPBKDF2(con, c8, c8.Length, sal, sal.Length, 600000, sale, sale.Length, 0); } finally { Nativo.BCryptCloseAlgorithmProvider(con, 0); }
+            if (mal != 0) throw new CryptographicException("Windows no ha podido preparar la contraseña (" + mal.ToString("X8") + ").");
+            return BitConverter.ToString(sale).Replace("-", "").ToLowerInvariant();
+        }
+
+        // ---------------------------------------------------------------- entrar y salir
+        /// <summary>Entra con la cuenta, o la crea. Devuelve por que no, o null.</summary>
+        public static string Entrar(string quien, string clave, bool nueva)
+        {
+            string n;
+            try { n = Limpio(quien); } catch (ArgumentException) { return "Ese nombre no se puede usar."; }
+            if (n.Length < 2) return "El nombre tiene que tener al menos 2 letras.";
+            if (clave.Length < 4) return "La contraseña tiene que tener al menos 4 caracteres.";
+            Dictionary<string, object> r = Pedir(nueva ? "registrar" : "entrar", "nombre", n, "clave", Estirar(n, clave));
+            if (T(r, "sesion") == null) return T(r, "mal") ?? "El servidor no ha contestado bien. Hay que probar otra vez.";
+            Sala.PonerListas(null);                                             // las de quien estuviera antes; las suyas llegan enseguida
+            lock (candado)
+            {
+                sesion = T(r, "sesion"); nombre = T(r, "nombre") ?? n; codigo = T(r, "codigo") ?? ""; admin = Si(r, "admin"); bloqueada = false;
+                Guardar(); Datos.Poner("cuenta anterior" + de, nombre); Datos.Poner("listas de" + de, 0); Datos.Poner("listas por subir" + de, false);
+            }
+            Datos.Anotar(nueva ? "Cuenta creada: " + nombre + "." : "Se ha entrado con la cuenta " + nombre + ".");
+            Latir();
+            Avisar();
+            return null;
+        }
+
+        /// <summary>Avisa al administrador de que hace falta un enlace para cambiar la contraseña.</summary>
+        public static string Olvido(string quien) { return T(Pedir("olvido", "nombre", quien), "mal"); }
+
+        public static void Salir()
+        {
+            string s = Sesion;
+            Subir();
+            Pedir("salir", "sesion", s);
+            Olvidar();
+            Datos.Anotar("Se ha salido de la cuenta.");
+            Avisar();
+        }
+        static void Olvidar()
+        {
+            lock (candado) { sesion = nombre = codigo = ""; admin = bloqueada = false; salas = new List<string[]>(); avisos = 0; Guardar(); }
+            Sala.PonerListas(null); Sala.Cerrar();
+        }
+
+        // ---------------------------------------------------------------- señales de vida
+        static Timer reloj;
+        static int latiendo;
+        /// <summary>Cada cinco minutos, y al abrir: asi el administrador ve quien esta, y el programa se entera de lo que haya cambiado.</summary>
+        public static void Empezar() { if (Sala.Hay && reloj == null) reloj = new Timer(delegate { Latir(); }, null, 1000, 300000); }
+        public static void Pronto() { if (Sala.Hay) ThreadPool.QueueUserWorkItem(delegate { Latir(); }); }
+
+        public static void Latir()
+        {
+            string s = Sesion;
+            if (s == "" || Interlocked.Exchange(ref latiendo, 1) == 1) return;
+            try
+            {
+                Dictionary<string, object> r = Pedir("latido", "sesion", s, "version", Novedades.Version, "en", Sala.Donde);
+                if (s != Sesion || Si(r, "sinred")) return;
+                bool antes = Bloqueada;
+                if (Si(r, "fuera"))
+                {
+                    if (!Si(r, "bloqueada")) { Olvidar(); Datos.Anotar("La cuenta ya no está abierta en este equipo: hay que volver a entrar."); Avisar(); return; }
+                    if (antes) return;
+                    lock (candado) { bloqueada = true; Guardar(); }
+                    Sala.Cerrar(); Datos.Anotar("El administrador ha bloqueado esta cuenta."); Avisar();
+                    return;
+                }
+                if (T(r, "nombre") == null) return;
+                List<string[]> l = new List<string[]>();
+                object x; object[] todas = r.TryGetValue("salas", out x) ? x as object[] : null;
+                foreach (object o in todas ?? new object[0]) { Dictionary<string, object> q = o as Dictionary<string, object>; if (q != null && T(q, "id") != null) l.Add(new string[] { T(q, "id"), T(q, "nombre") ?? "Sala" }); }
+                string era;
+                lock (candado)
+                {
+                    era = nombre + codigo + admin + bloqueada + avisos + Junta(salas);
+                    nombre = T(r, "nombre"); codigo = T(r, "codigo") ?? codigo; admin = Si(r, "admin"); bloqueada = false; avisos = (int)N(r, "avisos"); salas = l;
+                    if (era == nombre + codigo + admin + bloqueada + avisos + Junta(l)) era = null; else Guardar();
+                }
+                if (antes) Datos.Anotar("La cuenta vuelve a estar permitida.");
+                if (era != null) Avisar();
+                if (Datos.Si("listas por subir" + de, false)) Subir(); else if (N(r, "listas") > Marca) Bajar();
+            }
+            finally { latiendo = 0; }
+        }
+        static string Junta(List<string[]> l) { return string.Join("|", l.ConvertAll(delegate(string[] s) { return s[0] + s[1]; }).ToArray()); }
+
+        // ---------------------------------------------------------------- salas
+        /// <summary>Con el codigo que da el administrador. Devuelve por que no, o null.</summary>
+        public static string Unirse(string cual, out string[] sala)
+        {
+            Dictionary<string, object> r = Pedir("unirse", "sesion", Sesion, "codigo", cual);
+            object x; Dictionary<string, object> s = r.TryGetValue("sala", out x) ? x as Dictionary<string, object> : null;
+            sala = s == null ? null : new string[] { T(s, "id"), T(s, "nombre") ?? "Sala" };
+            if (sala == null || sala[0] == null) { sala = null; return T(r, "mal") ?? "El servidor no ha contestado bien. Hay que probar otra vez."; }
+            Latir();
+            return null;
+        }
+
+        // ---------------------------------------------------------------- las listas de canciones van con la cuenta
+        static long Marca { get { long n; return long.TryParse(Datos.Texto("listas de" + de, "0"), NumberStyles.None, CultureInfo.InvariantCulture, out n) ? n : 0; } }
+        static Timer subir;
+        /// <summary>La ventana ha cambiado las listas. Se suben un poco despues, por si vienen mas cambios seguidos.</summary>
+        public static void ListasCambiadas()
+        {
+            Datos.Poner("listas por subir" + de, true);
+            lock (candado) { if (subir == null) subir = new Timer(delegate { Subir(); }, null, 3000, Timeout.Infinite); else subir.Change(3000, Timeout.Infinite); }
+        }
+        static void Subir()
+        {
+            string s = Sesion, l = Sala.Listas;
+            if (s == "" || !Datos.Si("listas por subir" + de, false)) return;
+            long n = N(Pedir("guardar", "sesion", s, "listas", l), "cuando");
+            if (n == 0 || s != Sesion) return;                                  // se vuelve a intentar en la siguiente señal
+            Datos.Poner("listas de" + de, n);
+            if (Sala.Listas == l) Datos.Poner("listas por subir" + de, false);
+        }
+        static void Bajar()
+        {
+            string s = Sesion;
+            Dictionary<string, object> r = Pedir("traer", "sesion", s);
+            string l = T(r, "listas");
+            if (l == null || s != Sesion || Datos.Si("listas por subir" + de, false)) return;
+            Sala.PonerListas(l); Datos.Poner("listas de" + de, N(r, "cuando"));
+        }
+    }
+}

@@ -55,7 +55,7 @@ export class Participante {
     return r.result?.result?.value;
   }
   async foto(f) { const r = await this.orden('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(f, Buffer.from(r.result.data, 'base64')); }
-  async ir(url) { await this.orden('Page.navigate', { url }); return hasta(() => this.di(`location.hash === '#musica' ? !!globalThis.__sala?.musica : !!globalThis.__sala?.red?.unida`)); }
+  async ir(url) { await this.orden('Page.navigate', { url }); return hasta(() => this.di(`location.hash === '#admin' ? !!document.querySelector('#admin h1') : location.hash === '#musica' ? !!globalThis.__sala?.musica : !!globalThis.__sala?.red?.unida`)); }
   pulsa(id) { return this.di(`document.getElementById(${JSON.stringify(id)}).click()`); }
   /** Cierra solo lo que abrio esta prueba. */
   async cerrar() {

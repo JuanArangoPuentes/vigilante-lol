@@ -227,13 +227,25 @@ namespace VigilanteLoL
             return mal;
         }
 
+        /// <summary>Cambia el servidor de las cuentas y devuelve el que habia. Con servidor hace falta una cuenta para todo; con el vacio, no.</summary>
+        public static string Servidor(string cual)
+        {
+            System.Reflection.FieldInfo f = typeof(Sala).GetField("servidor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            string era = (string)f.GetValue(null); f.SetValue(null, cual); return era;
+        }
+
         /// <summary>Lo que el programa sirve a la ventana de la sala: a quien contesta, a quien no, y lo que le cuenta.</summary>
         public static int SalaLocal(bool conTecla)
         {
             int mal = 0;
             Action<string, bool> ver = delegate(string q, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + q); if (!ok) mal++; };
-            Datos.Poner("sala secreto", "276b6c4692e78d4799c12ada515bc3e4"); Datos.Poner("sala usuario", "Ana \"la\" Ñata"); Datos.Poner("sala clave", "pino-tigre-1234"); Datos.Poner("sala ajustes", "");
-            ver("el codigo es el mismo que calcula el servidor", Sala.CodigoDe("276b6c4692e78d4799c12ada515bc3e4") == "4B9A-Y287" && Sala.Codigo == "4B9A-Y287");
+            Directory.CreateDirectory(Datos.Carpeta);
+            string de = " " + Instalacion.Usuario, donde = Path.Combine(Datos.Carpeta, "listas" + de + ".txt"), suya = Datos.Texto("cuenta" + de, "");
+            Datos.Poner("sala ajustes", ""); File.Delete(donde);
+            string era = Servidor("ws://127.0.0.1:9");              // uno que no contesta
+            Action<string, object> pon = delegate(string q, object v) { typeof(Cuenta).GetField(q, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, v); };
+            ver("la contraseña se estira igual que en la pagina para cambiarla", Cuenta.Estirar("José Ñandú", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42" && Cuenta.Estirar("JOSE nandu", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42");
+            pon("sesion", new string('a', 64)); pon("nombre", "Ana \"la\" Ñata"); pon("codigo", "4B9A-Y287");
             Sala.Servir();
             Uri u = new Uri(Sala.Direccion);
             string casa = u.Host + ":" + u.Port, ficha = u.AbsolutePath;
@@ -249,7 +261,7 @@ namespace VigilanteLoL
             };
             string r = pide("GET " + ficha + " HTTP/1.1\nHost: " + casa + "\n\n");
             ver("sirve la ventana", r.StartsWith("HTTP/1.1 200") && r.Contains("<title>Sala de Panas crew") && r.TrimEnd().EndsWith("</html>"));
-            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "listas.js", "pestana.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
+            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "listas.js", "pestana.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "admin.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
             ver("sin la ficha no contesta", pide("GET /" + new string('0', 32) + "/ HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET / HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a una web que se haga pasar por este equipo", pide("GET " + ficha + " HTTP/1.1\nHost: malo.example\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a rutas raras", pide("GET " + ficha + "../ajustes.txt HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET " + ficha + "nada.js HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
@@ -267,7 +279,7 @@ namespace VigilanteLoL
                 };
                 Action<string> di = delegate(string t) { w.SendAsync(new ArraySegment<byte>(System.Text.Encoding.UTF8.GetBytes(t)), System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None).Wait(3000); };
                 string h = oye(3000);
-                ver("le dice a la ventana quien es, con las comillas bien puestas", h.Contains("\"usuario\":\"Ana \\\"la\\\" Ñata\"") && h.Contains("\"codigo\":\"4B9A-Y287\"") && h.Contains("\"clave\":\"pino-tigre-1234\""));
+                ver("le dice a la ventana quien es, con las comillas bien puestas", h.Contains("\"usuario\":\"Ana \\\"la\\\" Ñata\"") && h.Contains("\"codigo\":\"4B9A-Y287\"") && h.Contains("\"sesion\":\"aaaa") && h.Contains("\"admin\":false,") && h.Contains("\"sala\":null"));
                 ver("y le da sus listas de canciones", oye(3000) == "{\"t\":\"listas\",\"listas\":[]}");
                 ver("con la sala abierta lo sabe", Sala.Abierta || !Sala.Hay);
                 di("{\"t\":\"ajustes\",\"ajustes\":{\"modo\":\"tecla\",\"vk\":124}}"); di("basura"); di("{\"t\":\"tecla\",\"vk\":99999}"); di("{\"t\":\"tecla\",\"vk\":124}");
@@ -281,7 +293,8 @@ namespace VigilanteLoL
                     keybd_event(125, 0, 0, UIntPtr.Zero); Thread.Sleep(60); keybd_event(125, 0, 2, UIntPtr.Zero);
                 }
                 string larga = "{\"t\":\"listas\",\"listas\":[{\"id\":\"1\",\"nombre\":\"Lista 1\",\"canciones\":[" + new string(' ', 90000) + "]}]}";
-                di(larga); string donde = Path.Combine(Datos.Carpeta, "listas.txt");
+                byte[] largo = System.Text.Encoding.UTF8.GetBytes(larga);          // a trozos, como lo manda Edge
+                for (int i = 0; i < largo.Length; i += 30000) w.SendAsync(new ArraySegment<byte>(largo, i, Math.Min(30000, largo.Length - i)), System.Net.WebSockets.WebSocketMessageType.Text, i + 30000 >= largo.Length, CancellationToken.None).Wait(3000);
                 for (int i = 0; i < 20 && !File.Exists(donde); i++) Thread.Sleep(100);
                 Thread.Sleep(200); ver("guarda las listas de canciones, aunque sean largas", File.Exists(donde) && new FileInfo(donde).Length > 90000 && File.ReadAllText(donde).StartsWith("[{\"id\":\"1\""));
                 foreach (string x in new string[] { "file:///C:/Windows/notepad.exe", "https://malo.example/", "https://www.youtube.com.malo.example/", "https://www.youtube.com/\\\" & calc", "ms-settings:" }) di("{\"t\":\"abrir\",\"url\":\"" + x + "\"}");
@@ -294,8 +307,84 @@ namespace VigilanteLoL
                 ver("de otras teclas no dice nada, y avisa de que empieza una partida", j == "{\"t\":\"juego\",\"si\":true}");
                 w.Abort();
             }
-            foreach (string k in new string[] { "sala secreto", "sala usuario", "sala clave", "sala ajustes" }) Datos.Poner(k, "");
+            pon("sesion", ""); pon("nombre", ""); pon("codigo", ""); Datos.Poner("sala ajustes", ""); Datos.Poner("cuenta" + de, suya); Datos.Poner("listas por subir" + de, false);
+            Servidor(era);
             return mal;
+        }
+        /// <summary>
+        /// Los datos de este equipo de mentira. Con permisos altos el programa no deja elegir la carpeta, y en GitHub las pruebas
+        /// van asi: sin esto, todos los equipos serian el mismo.
+        /// </summary>
+        static void EnCarpeta(string cual)
+        {
+            const System.Reflection.BindingFlags S = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            Directory.CreateDirectory(cual);
+            typeof(Datos).GetField("Carpeta", S).SetValue(null, cual);
+            ((Dictionary<string, string>)typeof(Datos).GetField("ajustes", S).GetValue(null)).Clear();
+            typeof(Datos).GetMethod("Leer", S).Invoke(null, null);
+        }
+        /// <summary>El programa sin su ventana: hace lo que le mandan por la entrada, una orden por linea, y contesta con una linea.</summary>
+        static int SalaViva(string servidor, string carpeta)
+        {
+            EnCarpeta(carpeta);
+            // Con permisos altos el programa no acepta otro servidor por el entorno: aqui se le pone a mano.
+            Servidor(servidor);
+            Sala.Servir();
+            Console.WriteLine(Sala.Direccion); Console.WriteLine(Sala.LIGERO); Console.WriteLine(Datos.Carpeta);
+            Console.InputEncoding = System.Text.Encoding.UTF8;
+            for (string l; (l = Console.In.ReadLine()) != null; )
+            {
+                string[] o = l.Trim('\uFEFF').Split('\t'), s = null;
+                string r = "";
+                if (o[0] == "crear" || o[0] == "entrar") r = Cuenta.Entrar(o[1], o[2], o[0] == "crear");
+                else if (o[0] == "unirse") { r = Cuenta.Unirse(o[1], out s); if (s != null) typeof(Sala).GetField("cual", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, s); }
+                else if (o[0] == "latir") Cuenta.Latir();
+                else if (o[0] == "olvido") r = Cuenta.Olvido(o[1]);
+                else if (o[0] == "salir") Cuenta.Salir();
+                else if (o[0] == "ventana") AbrirVentana();
+                else if (" textos pulsa escribe foto ".Contains(" " + o[0] + " ")) { try { r = (string)laVentana.Invoke(new Func<string>(delegate { return EnLaVentana(o); })); } catch (Exception e) { r = "ERROR " + e.Message; } Console.WriteLine(r.Replace("\t", " ").Replace("\r", "").Replace("\n", " ")); continue; }
+                Console.WriteLine((r ?? "") + "\t" + Cuenta.Vale + "\t" + Cuenta.Nombre + "\t" + Cuenta.Codigo + "\t" + Cuenta.Bloqueada + "\t" + Cuenta.Salas.Count + "\t" + Sala.Listas + "\t" + Datos.Texto("cuenta " + Instalacion.Usuario, ""));
+            }
+            return 0;
+        }
+        static Ventana laVentana;
+        /// <summary>La ventana del programa, fuera de la pantalla: se maneja y se fotografia sin molestar.</summary>
+        static void AbrirVentana()
+        {
+            using (ManualResetEvent lista = new ManualResetEvent(false))
+            {
+                Thread h = new Thread(delegate()
+                {
+                    System.Windows.Forms.Application.EnableVisualStyles();
+                    laVentana = new Ventana(new Vigilante());
+                    laVentana.StartPosition = System.Windows.Forms.FormStartPosition.Manual; laVentana.Location = new System.Drawing.Point(-4000, 0); laVentana.ShowInTaskbar = false;
+                    laVentana.Shown += delegate { lista.Set(); };
+                    System.Windows.Forms.Application.Run(laVentana);
+                });
+                h.SetApartmentState(ApartmentState.STA); h.IsBackground = true; h.Start();
+                lista.WaitOne(20000);
+            }
+        }
+        static void Recorrer(System.Windows.Forms.Control c, Action<System.Windows.Forms.Control> a) { foreach (System.Windows.Forms.Control x in c.Controls) if (x.Visible) { a(x); Recorrer(x, a); } }
+        static string EnLaVentana(string[] o)
+        {
+            string r = "";
+            if (o[0] == "textos") Recorrer(laVentana, delegate(System.Windows.Forms.Control c) { if (c.Text != "") r += c.Text + (c.Enabled ? "" : " [apagado]") + " | "; });
+            else if (o[0] == "foto")
+            {
+                using (System.Drawing.Bitmap b = new System.Drawing.Bitmap(laVentana.Width, laVentana.Height)) { laVentana.DrawToBitmap(b, new System.Drawing.Rectangle(System.Drawing.Point.Empty, b.Size)); b.Save(o[1]); }
+            }
+            else
+            {
+                System.Windows.Forms.Control q = null;
+                Recorrer(laVentana, delegate(System.Windows.Forms.Control c) { if (q == null && (o[0] == "escribe" ? c.AccessibleName == o[1] && c is System.Windows.Forms.TextBox : c.Text == o[1] && !(c is System.Windows.Forms.Label && !(c is System.Windows.Forms.LinkLabel)))) q = c; });
+                if (q == null) return "NO ESTA";
+                if (!q.Enabled) return "APAGADO";
+                if (o[0] == "escribe") q.Text = o.Length > 2 ? o[2] : "";
+                else if (q is System.Windows.Forms.LinkLabel) typeof(System.Windows.Forms.LinkLabel).GetMethod("OnLinkClicked", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(q, new object[] { new System.Windows.Forms.LinkLabelLinkClickedEventArgs(((System.Windows.Forms.LinkLabel)q).Links[0]) });
+                else ((System.Windows.Forms.Button)q).PerformClick();
+            }
+            return r;
         }
         static HashSet<string> LosQueSuenan { get { return (HashSet<string>)typeof(Sala).GetField("suenan", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null); } }
         static int Suenan() { return LosQueSuenan.Count; }
@@ -332,16 +421,8 @@ namespace VigilanteLoL
                 Thread.Sleep(2500); Sonido.Callar(); Thread.Sleep(300);
                 Console.WriteLine("llegan " + trozos + " trozos, " + (n / 48000.0).ToString("0.00") + " s; volumen " + (10 * Math.Log10(e / Math.Max(1, n) + 1e-12)).ToString("0") + " dB, de ellos en 1000 Hz " + (20 * Math.Log10(2 * Math.Sqrt(x * x + y * y) / Math.Max(1, n) / Math.Sqrt(2) + 1e-9)).ToString("0") + " dB");
             }
-            else if (modo == "sala-viva")                               // para sala/pruebas/entero.mjs: hasta que se cierre la entrada
-            {
-                // Con permisos altos el programa no acepta otro servidor por el entorno: aqui se le pone a mano.
-                typeof(Sala).GetField("servidor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, a[3]);
-                Directory.CreateDirectory(Datos.Carpeta);
-                Datos.Poner("sala usuario", a[1]); Datos.Poner("sala clave", a[2]);
-                Sala.Servir();
-                Console.WriteLine(Sala.Direccion); Console.WriteLine(Sala.Codigo); Console.WriteLine(Sala.LIGERO); Console.WriteLine(Datos.Carpeta);
-                Console.In.ReadToEnd();
-            }
+            else if (modo == "estira") Console.WriteLine(Cuenta.Estirar(a[1], a[2]));
+            else if (modo == "sala-viva") return SalaViva(a[1], a[2]);         // para sala/pruebas/entero.mjs
             else if (modo == "cuentas") return Cuentas(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
             else if (modo == "red")
             {

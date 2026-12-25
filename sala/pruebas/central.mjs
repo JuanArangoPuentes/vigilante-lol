@@ -1,0 +1,58 @@
+// Cuentas, salas y permisos: lo que se puede, lo que no, y quien.
+import { createHash } from 'node:crypto';
+import { Central, ACTIVA } from '../servidor/central.js';
+import { memoria } from './servidor.mjs';
+let mal = 0, t = Date.UTC(2026, 11, 24, 20);
+const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que + (ok ? '' : '  (' + JSON.stringify(dato) + ')')); if (!ok) mal++; };
+const k = q => createHash('sha256').update(q).digest('hex'); const sql = memoria(), ENLACE = k('enlace del administrador'), c = new Central(sql, { alta: ENLACE, jefe: 'Mando' }, t);
+const alta = (nombre, clave, x = {}) => c.registrar({ nombre, clave: k(clave), ip: '1.' + nombre, ...x }, t), entra = (nombre, clave, ip = '9') => c.entrar({ nombre, clave: k(clave), ip }, t), jefe = (que, d = {}) => c.admin(que, { sesion: mando.sesion, ...d }, t);
+ver('por el programa nadie se hace administrador', alta('Ana', 'uno', { alta: ENLACE, admin: 1 }).admin === false);
+ver('la cuenta del administrador ya está, y sin su enlace no se entra', !!entra('Mando', '').mal && c.quien({ enlace: ENLACE }, t).nombre === 'Mando' && !!c.quien({ enlace: k('otro') }, t).mal);
+c.cambiar({ enlace: ENLACE, clave: k('larga y secreta') }, t); const mando = entra('mando', 'larga y secreta');
+ver('con el enlace pone su contraseña, y ya es el administrador', mando.admin === true && /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(mando.codigo));
+new Central(sql, { alta: ENLACE, jefe: 'Mando' }, t); ver('el enlace no vale dos veces, aunque se reinicie el servidor', !!c.quien({ enlace: ENLACE }, t).mal && c.todas('SELECT * FROM cuentas WHERE admin = 1').length === 1);
+new Central(sql, { alta: k('otro enlace'), jefe: 'Otro' }, t); ver('si la pierde, con un valor nuevo sale otro enlace para la misma cuenta', c.quien({ enlace: k('otro enlace') }, t).codigo === mando.codigo && !!entra('Mando', 'larga y secreta').sesion && !!c.quien({ enlace: k('otro enlace') }, t + 31 * 86_400_000).mal);
+ver('nadie puede llamarse como el administrador', !!alta('mándo', 'z').mal && !!alta('ＭＡＮＤＯ', 'z').mal);
+const beto = alta('Beto', 'dos'), beto2 = alta('BETO', 'tres');
+ver('dos personas pueden llamarse igual, con códigos distintos', beto2.sesion && beto.codigo !== beto2.codigo && !!alta('beto', 'dos').mal);
+ver('cada una entra en la suya', entra('beto', 'dos').codigo === beto.codigo && entra('Beto', 'tres').codigo === beto2.codigo);
+ver('con otra contraseña no', !!entra('Beto', 'cuatro').mal && !!c.entrar({ nombre: 'Beto', ip: '9' }, t).mal);
+ver('la contraseña no se guarda', !JSON.stringify(c.todas('SELECT * FROM cuentas')).includes(k('dos')) && !JSON.stringify(c.todas('SELECT * FROM sesiones')).includes(beto.sesion));
+for (let i = 0; i < 14; i++) entra('Ana', 'prueba ' + i, 'malo'); ver('no se pueden probar contraseñas sin parar', /intentos/.test(entra('Ana', 'uno', 'otra').mal)); t += 16 * 60_000; ver('y pasado un rato se puede entrar', !!entra('Ana', 'uno').sesion);
+let colados = 0; for (let r = 0; r < 20; r++) { for (let i = 0; i < 12; i++) colados += /no son correctos/.test(entra('Ana', `poco a poco ${r} ${i}`, 'malo' + r).mal); t += 16 * 60_000; }
+ver('ni poco a poco: 40 al día como mucho', colados === 40 && /en un día/.test(entra('Ana', 'uno', 'casa').mal), colados);
+c.cambiar({ enlace: jefe('enlace', { cuenta: jefe('panel').cuentas.find(x => x.nombre === 'Ana').id }).enlace, clave: k('uno') }, t); ver('y con un enlace del administrador se entra sin esperar', !!entra('Ana', 'uno', 'casa').sesion);
+
+const sala = jefe('crearsala', { nombre: 'Los <panas>' });
+ver('el administrador crea una sala y le da un código', sala.nombre === 'Los panas' && /^[0-9A-Z]{8}$/.test(sala.codigo));
+ver('los demás no pueden', !!c.admin('crearsala', { sesion: beto.sesion, nombre: 'x' }, t).mal && !!c.admin('panel', { sesion: beto.sesion }, t).mal && !!c.admin('panel', {}, t).mal && !!c.admin('constructor', { sesion: mando.sesion }, t).mal);
+ver('sin código no se entra', c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'expulsado' && !!c.unirse({ sesion: beto.sesion, codigo: 'XXXXXXXX' }, t).mal);
+ver('con él sí, y la sala se queda en su lista', c.unirse({ sesion: beto.sesion, codigo: sala.codigo.slice(0, 4).toLowerCase() + ' - ' + sala.codigo.slice(4) }, t).sala?.id === sala.id && c.latido({ sesion: beto.sesion, version: '2.8', en: 'sala' }, t).salas.length === 1 && c.pase({ sesion: beto.sesion, sala: sala.id }).nombre === 'Beto');
+ver('desde otro equipo, con su cuenta, también', c.latido({ sesion: entra('Beto', 'dos').sesion }, t).salas[0]?.nombre === 'Los panas');
+const p = jefe('panel'), B = p.cuentas.find(x => x.codigo === beto.codigo);
+ver('ve todas las cuentas y cuáles están activas', p.cuentas.length === 4 && B.activa && !jefeEn(ACTIVA + 1, 'panel').cuentas.find(x => x.id === B.id).activa && !('clave' in B) && !('sal' in B));
+function jefeEn(mas, que, d = {}) { return c.admin(que, { sesion: mando.sesion, ...d }, t + mas); }
+let r = jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { mudo: true, sinchat: true } }); ver('puede silenciar y prohibir escribir', r.avisa[0].mudo && r.avisa[0].sinchat && c.pase({ sesion: beto.sesion, sala: sala.id }).mudo);
+jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { fuera: true } }); ver('y sacar de la sala: con el código tampoco vuelve', c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'expulsado' && /sacado/.test(c.unirse({ sesion: beto.sesion, codigo: sala.codigo }, t).mal) && c.latido({ sesion: beto.sesion }, t).salas.length === 0);
+jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { fuera: false, mudo: false } }); ver('o readmitir', !c.pase({ sesion: beto.sesion, sala: sala.id }).mal && !c.pase({ sesion: beto.sesion, sala: sala.id }).mudo);
+const nuevo = jefe('codigosala', { sala: sala.id }).codigo; ver('puede cambiar el código', nuevo !== sala.codigo && !!c.unirse({ sesion: beto2.sesion, codigo: sala.codigo }, t).mal && !!c.unirse({ sesion: beto2.sesion, codigo: nuevo }, t).sala && !c.pase({ sesion: beto.sesion, sala: sala.id }).mal);
+
+const L = '[{"id":"1","nombre":"Mía","canciones":[]}]'; ver('sus listas de canciones van con la cuenta', c.traer({ sesion: beto.sesion }).listas === '[]' && c.guardar({ sesion: beto.sesion, listas: L }, t).cuando === t && c.traer({ sesion: entra('Beto', 'dos').sesion }).listas === L && c.latido({ sesion: beto.sesion }, t).listas === t && c.traer({ sesion: beto2.sesion }).cuando === 0);
+ver('y no se puede guardar otra cosa, ni sin cuenta', [null, '{}', 'x', '[' + ' '.repeat(600_000) + ']', { toString: 1 }].every(x => !!c.guardar({ sesion: beto.sesion, listas: x }, t).mal) && !!c.guardar({ listas: L }, t).mal && !!c.traer({}).mal && c.traer({ sesion: beto.sesion }).listas === L);
+c.olvido({ nombre: 'ANA', ip: '5' }, t); const A = p.cuentas.find(x => x.nombre === 'Ana');
+ver('quien olvida la contraseña avisa al administrador', c.latido({ sesion: mando.sesion }, t).avisos === 1 && jefe('panel').avisos[0].cuenta === A.id && !('avisos' in c.latido({ sesion: beto.sesion }, t)));
+ver('y a quien pregunta no se le dice si la cuenta existe', JSON.stringify(c.olvido({ nombre: 'Nadie', ip: '5' }, t)) === '{}');
+const vieja = entra('Ana', 'uno').sesion, e = jefe('enlace', { cuenta: A.id });
+ver('el enlace enseña de quién es', c.quien({ enlace: e.enlace }, t).nombre === 'Ana' && !!c.quien({ enlace: k('inventado') }, t).mal);
+ver('con él se pone otra contraseña y se entra con ella', c.cambiar({ enlace: e.enlace, clave: k('nueva') }, t).nombre === 'Ana' && !!entra('Ana', 'nueva').sesion && !!entra('Ana', 'uno').mal);
+ver('vale una sola vez, y donde estaba abierta se cierra', !!c.cambiar({ enlace: e.enlace, clave: k('otra') }, t).mal && c.de(vieja) === null && jefe('panel').avisos.length === 0);
+const e2 = jefe('enlace', { cuenta: A.id }); ver('y solo un día', !!c.quien({ enlace: e2.enlace }, t + 86_400_001).mal);
+
+r = jefe('bloquear', { cuenta: B.id, si: true }); ver('una cuenta bloqueada no puede usar el programa', r.avisa.length === 1 && c.latido({ sesion: beto.sesion }, t).bloqueada === true && entra('Beto', 'dos').bloqueada === true && c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'usuario');
+jefe('bloquear', { cuenta: B.id, si: false }); ver('y al desbloquearla sigue como estaba', c.latido({ sesion: beto.sesion }, t).salas.length === 1);
+jefe('eliminar', { cuenta: B.id }); ver('eliminada, desaparece', c.latido({ sesion: beto.sesion }, t).fuera === true && !!entra('Beto', 'dos').mal && !!entra('Beto', 'tres').sesion);
+const yo = jefe('panel').cuentas.find(x => x.admin); ver('el administrador no se puede borrar ni bloquear a sí mismo', !!jefe('eliminar', { cuenta: yo.id }).mal && !!jefe('bloquear', { cuenta: yo.id, si: true }).mal);
+for (const x of [null, 5, [], {}, { toString: 1 }]) { c.registrar({ nombre: x, clave: x, alta: undefined, ip: 'raro' }, t); c.entrar({ nombre: x, clave: x, ip: 'raro' }, t); c.latido({ sesion: x }, t); c.unirse({ sesion: mando.sesion, codigo: x }, t); jefe('miembro', { sala: x, cuenta: x, cambio: x }); jefe('enlace', { cuenta: x }); c.quien({ enlace: x }, t); }
+ver('aguanta datos raros', jefe('panel').cuentas.length === 3);
+jefe('borrarsala', { sala: sala.id }); ver('y puede borrar la sala', jefe('panel').salas.length === 0 && c.latido({ sesion: beto2.sesion }, t).salas.length === 0);
+process.exit(mal ? 1 : 0);

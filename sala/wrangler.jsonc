@@ -1,7 +1,8 @@
 {
-  "name": "panas-sala",
+  "name": "panas-crew",
   "main": "servidor/worker.js",
   "compatibility_date": "2026-12-01",
-  "durable_objects": { "bindings": [{ "name": "SALA", "class_name": "Sala" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sala"] }]
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "OFICINA", "class_name": "Oficina" }, { "name": "SALAS", "class_name": "SalaViva" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Oficina", "SalaViva"] }]
 }
