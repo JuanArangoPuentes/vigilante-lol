@@ -34,8 +34,8 @@ try {
   await ana.pulsa('pausa'); ver('y cualquiera la sigue', await hasta(async () => (await aLaVez([ana, beto])).va, 5000));
   const caro = await abre('caro'); ver('quien llega a mitad la oye por donde va', await hasta(async () => (x = await aLaVez([ana, caro])).va && x.dif < 0.5 && x.titulos === 1, 12000), `${(x.entre * 1000).toFixed(0)} ms de diferencia`);
   await ana.di(`(() => { const m = __sala.musica; m.poner({ tipo: 'audius', ref: 'corta', titulo: 'Canción corta', artista: 'A', dura: 6 }); m.poner({ tipo: 'audius', ref: 'larga', titulo: 'La última', artista: 'A', dura: 40 }); })()`);
-  await beto.pulsa('otra'); await hasta(async () => (await suena(caro)).titulo === 'Canción corta', 4000); await espera(7500); x = await aLaVez([ana, beto, caro]);
-  ver('al acabar una, todos pasan a la siguiente a la vez', x.va && x.titulos === 1 && x.r[0].titulo === 'La última' && x.dif < 0.5, `${(x.entre * 1000).toFixed(0)} ms entre los tres`);
+  await beto.pulsa('otra'); await hasta(async () => (await suena(caro)).titulo === 'Canción corta', 4000); await espera(6000);
+  ver('al acabar una, todos pasan a la siguiente a la vez', await hasta(async () => (x = await aLaVez([ana, beto, caro])).va && x.titulos === 1 && x.r[0].titulo === 'La última' && x.dif < 0.5, 5000) && x.entre < 0.08, `${(x.entre * 1000).toFixed(0)} ms entre los tres`);
   await beto.di(`document.querySelector('[name=para][value=mi]').click()`); await beto.di(`__sala.musica.poner({ tipo: 'audius', ref: 'corta', titulo: 'Solo mía', artista: 'A', dura: 6 })`); await espera(1500);
   ver('se puede escuchar otra cosa a solas sin cambiársela a nadie', (await suena(beto)).titulo === 'Solo mía' && (await suena(ana)).titulo === 'La última'); await beto.di(`document.querySelector('[name=para][value=sala]').click()`);
 

@@ -33,7 +33,7 @@ namespace VigilanteLoL
         /// </summary>
         public static readonly string[] Cambios = {
             "El programa se abre solo al encender el PC, sin ventana, y se queda junto al reloj: los juegos van optimizados aunque nadie se acuerde de abrirlo. Se puede quitar en Ajustes.",
-            "Aspecto nuevo en todo el programa. El panel enseña los FPS en una rueda, la curva de la partida y cuánta memoria ocupaba lo que se quitó de segundo plano. En Ajustes se elige entre cinco colores.",
+            "Aspecto nuevo en todo el programa: en el panel, el dedo del mago señala los FPS, con la curva de la partida y cuánta memoria ocupaba lo que se quitó de segundo plano. En Ajustes se elige entre cinco colores.",
             "Apartado nuevo, «Partidas»: la media, el mínimo, los tirones y lo que más frenó cada una de las últimas.",
             "La revisión del apartado Estado acierta más: distingue un apagado a medias de un corte de luz, cuenta los datos que se pierden en internet y no culpa a Vanguard de un fallo que ya se resolvió.",
             "La comparación entre jugar con el programa y sin él tiene en cuenta el mapa, para no dar por mejora lo que es casualidad.",

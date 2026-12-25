@@ -3,7 +3,7 @@ Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque 
 **Novedades de la 2.8**
 
 - **Siempre encendido:** el programa se abre solo al encender el PC, sin ventana y sin preguntar nada, y se queda junto al reloj. Así los juegos van optimizados aunque nadie se acuerde de abrirlo. Se puede quitar en Ajustes.
-- **Aspecto nuevo** en todo el programa y en el instalador: el panel enseña los FPS en una rueda, la curva de la partida y lo que ocupaba cada cosa que se quitó de segundo plano. En Ajustes se elige entre cinco colores.
+- **Aspecto nuevo** en todo el programa y en el instalador: en el panel, el dedo del mago va señalando los FPS como la aguja de un velocímetro, con la curva de la partida y lo que ocupaba cada cosa que se quitó de segundo plano. En Ajustes se elige entre cinco colores.
 - **Partidas:** un apartado con la media, el mínimo, los tirones y lo que más frenó cada una de las últimas, y su curva de FPS.
 - **La revisión acierta más:** distingue un apagado a medias (casi siempre, el inicio rápido de Windows) de un corte de luz, cuenta los datos que se pierden en internet, no culpa a Vanguard de un fallo que ya se resolvió y habla del juego que se haya elegido.
 - **La comparación** entre jugar con el programa y sin él tiene en cuenta el mapa y pide más diferencia, para no dar por mejora lo que es casualidad.
