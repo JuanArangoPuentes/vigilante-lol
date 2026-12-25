@@ -59,9 +59,11 @@ try {
   await ana.di(`__x.falla = { prueba3: 'NotReadableError' }`); let n = await ana.di(`__x.veces`); await cambian(ana, `l => [...${SIN}, ${YETI}, ${CASCOS}]`); await hasta(() => ana.di(`__x.veces > ${n}`)); await espera(400);
   ver('si el mejor no se deja abrir, se sigue con el que iba, y se ve cuál es', await vivo(ana) && await con(ana, 'Yeti') && await texto(ana, 'aviso') === '', [await texto(ana, 'usando'), await texto(ana, 'aviso')].join(' | '));
   await ana.di(`__x.falla = {}`); ver('y en cuanto se deja, se cambia solo', await con(ana, 'HyperX'));
+  await cambian(ana, `l => [...${SIN}, ${YETI}, ${CASCOS}]`); await espera(1200);                // otro aviso de Windows: la cuenta de los intentos empieza de nuevo. Si no, el que toca mas abajo llega a los 12 segundos, justo lo que alli se espera
   await ana.di(`__x.falla = { todos: 'NotReadableError' }`); await corta(ana); ver('si deja de ir a mitad de la llamada, se avisa', await dice(ana, 'aviso', 'Otro programa tiene ocupado el micrófono.'));
   s.programa('ana', { t: 'nocapta', por: 'Ese programa ya no suena.' }); await dice(ana, 'aviso', 'ya no suena'); const juntos = await texto(ana, 'aviso'); await ana.di(`__x.falla = {}`);
-  ver('al volver se quita ese aviso, y solo ese', juntos.includes('tiene ocupado') && await hasta(async () => await texto(ana, 'aviso') === 'Ese programa ya no suena.', 12_000) && await vivo(ana), await texto(ana, 'aviso'));
+  ver('dos avisos a la vez, y se leen los dos', juntos.includes('tiene ocupado'), juntos);
+  ver('al volver se quita ese aviso, y solo ese', await hasta(async () => await texto(ana, 'aviso') === 'Ese programa ya no suena.', 12_000) && await vivo(ana), await texto(ana, 'aviso'));
   await cambian(ana, `l => ${SIN}`); await corta(ana); ver('sin ningún micrófono, se dice', await dice(ana, 'aviso', 'No hay ningún micrófono conectado: se puede escuchar, pero no hablar.') && await texto(ana, 'usando') === '');
   await cambian(ana, 'l => l'); ver('y al enchufar uno se habla otra vez', await hasta(async () => await vivo(ana) && !(await texto(ana, 'aviso')).includes('micrófono')));
   await ana.di(`(s => { globalThis.setTimeout = (f, ms, ...a) => s(f, ms >= 3000 ? ms / 30 : ms, ...a); __x.falla = { todos: 'NotReadableError' }; __x.veces = 0; })(setTimeout)`); await corta(ana); await espera(5000); n = await ana.di(`__x.veces`); await espera(3000);

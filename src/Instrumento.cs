@@ -8,16 +8,17 @@ using System.Windows.Forms;
 
 namespace VigilanteLoL
 {
-    /// <summary>La foto del logo hace de aguja: el dedo senala y es la escala la que gira. Solo se recorta, se aclara, se oscurece y se funde.</summary>
+    /// <summary>
+    /// La foto del logo. La mano es la suya, recortada, y gira en su sitio para senalar; detras va la misma foto sin la mano, que si no se
+    /// verian dos. Lo demas solo se recorta, se aclara, se oscurece y se funde.
+    /// </summary>
     static class Mago
     {
-        public const float X = 127, Y = 364, R = 178, LADO = 480;                   // centro y radio de la rueda en puntos de la foto (480 x 480): con ellos el dedo queda a 60 grados
-        static readonly int[] MANO =
-        {
-            81,268, 84,263, 92,261, 101,263, 108,269, 114,277, 118,287, 119,297, 125,291, 129,283, 131,274, 136,268, 144,265, 152,264, 160,266, 165,271, 168,264, 176,254, 183,243, 188,234, 196,224,
-            203,217, 211,214, 219,216, 224,223, 223,232, 217,241, 209,253, 202,263, 197,274, 191,287, 190,291, 196,291, 202,296, 206,303, 213,312, 217,324, 218,340, 216,352, 210,360, 202,364, 196,362,
-            190,360, 180,363, 168,362, 158,359, 146,356, 140,350, 135,344, 129,348, 121,341, 114,332, 111,322, 109,333, 104,335, 98,330, 97,320, 98,308, 92,296, 92,289, 84,280, 80,273
-        };
+        /// <summary>En puntos de la foto (480 x 480): el centro del puno, donde gira la mano, y lo que hay desde ahi hasta la escala.</summary>
+        public const float X = 165, Y = 315, R = 120, LADO = 480;
+        /// <summary>Hacia donde senala el dedo en la foto, en grados: 0 es la derecha y 90, arriba.</summary>
+        public const double DEDO = 62.5;
+        const float MX = 78, MY = 211;                                              // la esquina del recorte de la mano, que va guardado al doble
         static readonly Dictionary<int, Bitmap> sellos = new Dictionary<int, Bitmap>();       // uno por tamano, y son dos o tres: se quedan
 
         /// <summary>El logo con la esquina cortada.</summary>
@@ -25,17 +26,18 @@ namespace VigilanteLoL
         {
             Bitmap b; int l = Math.Min(r.Width, r.Height);
             if (l < 1) return;
-            if (!sellos.TryGetValue(l, out b)) sellos[l] = b = Foto(l, l, l * -.06f, l * -.036f, l * 1.12f);
+            if (!sellos.TryGetValue(l, out b)) sellos[l] = b = Foto("logo.jpg", l, l, l * -.06f, l * -.036f, l * 1.12f);
             using (TextureBrush t = new TextureBrush(b)) { t.TranslateTransform(r.X, r.Y); g.FillPolygon(t, Trazo.Corte(new RectangleF(r.X, r.Y, l, l), l * .344f)); }
         }
         /// <summary>La foto tal cual, con ese lado y desde ese punto, en un mapa nuevo.</summary>
-        static Bitmap Foto(int w, int h, float x, float y, float lado)
+        static Bitmap Foto(string cual, int w, int h, float x, float y, float lado)
         {
+            Image foto = Tema.Imagen(cual);
             Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppRgb);
             using (Graphics g = Graphics.FromImage(b))
             {
                 g.Clear(Tema.Hondo); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.DrawImage(Tema.Logo, new RectangleF(x, y, lado, lado), new RectangleF(0, 0, Tema.Logo.Width, Tema.Logo.Height), GraphicsUnit.Pixel);
+                g.DrawImage(foto, new RectangleF(x, y, lado, lado), new RectangleF(0, 0, foto.Width, foto.Height), GraphicsUnit.Pixel);
             }
             return b;
         }
@@ -60,23 +62,52 @@ namespace VigilanteLoL
             }
             using (SolidBrush b = new SolidBrush(c)) g.FillRectangle(b, hasta - .5f, 0, Math.Max(0, w - hasta + 1), h);
         }
-        /// <summary>El fondo del instrumento, que no cambia al jugar: la foto en penumbra, el bisel oscuro donde va la escala y la mano a plena luz.</summary>
-        public static Bitmap Esfera(int w, int h, float cx, float cy, float s, float bisel)
+        /// <summary>El fondo del instrumento: la foto en penumbra, sin la mano, y el bisel oscuro donde va la escala, que va de un angulo a otro. «cx, cy» es el centro del puno.</summary>
+        public static Bitmap Esfera(int w, int h, float cx, float cy, float s, float bisel, double desde, double hasta)
         {
             Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppRgb);
-            using (Bitmap foto = Foto(w, h, cx - X * s, cy - Y * s, LADO * s))
+            using (Bitmap foto = Foto("fondo.jpg", w, h, cx - X * s, cy - Y * s, LADO * s))
             using (Graphics g = Graphics.FromImage(b))
             {
                 float r = R * s + bisel / 2;
                 Penumbra(g, foto, .8f, 1.4f);
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.Half;
+                float borde = cx - X * s, funde = 46 * s;                                // si la foto no llega a la izquierda, ahi tambien se funde
+                if (borde > .5f)
+                    using (LinearGradientBrush b1 = new LinearGradientBrush(new RectangleF(borde - 1, 0, funde + 2, h), Tema.Hondo, Color.FromArgb(0, Tema.Hondo), 0f)) { g.FillRectangle(b1, borde - .5f, 0, funde, h); using (SolidBrush b2 = new SolidBrush(Tema.Hondo)) g.FillRectangle(b2, 0, 0, borde, h); }
+                Noche(g, cx - X * s, cy - Y * s, s);
                 Fundir(g, Tema.Hondo, w * .68f, w, w, h);
-                using (Pen p = new Pen(Color.FromArgb(120, Tema.Hondo), bisel)) g.DrawEllipse(p, cx - r, cy - r, 2 * r, 2 * r);
-                PointF[] q = new PointF[MANO.Length / 2];
-                for (int i = 0; i < q.Length; i++) q[i] = new PointF(cx + (MANO[2 * i] - X) * s, cy + (MANO[2 * i + 1] - Y) * s);
-                using (TextureBrush t = new TextureBrush(foto)) using (GraphicsPath p = new GraphicsPath()) { p.AddClosedCurve(q, .6f); g.FillPath(t, p); }
+                using (Pen p = new Pen(Color.FromArgb(120, Tema.Hondo), bisel)) g.DrawArc(p, cx - r, cy - r, 2 * r, 2 * r, (float)-hasta, (float)(hasta - desde));
             }
             return b;
+        }
+        /// <summary>La mano a ese tamano, sin girar. Reducirla bien es lo caro: se hace una vez, y al moverse solo se gira.</summary>
+        public static Bitmap Mano(float s)
+        {
+            Image m = Tema.Imagen("mano.png"); int w = Math.Max(1, (int)Math.Round(m.Width / 2f * s)), h = Math.Max(1, (int)Math.Round(m.Height / 2f * s));
+            Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(m, new Rectangle(0, 0, w, h), 0, 0, m.Width, m.Height, GraphicsUnit.Pixel); }
+            return b;
+        }
+        public static void Girar(Graphics g, Bitmap mano, float cx, float cy, float s, double grados)
+        {
+            GraphicsState antes = g.Save();
+            g.TranslateTransform(cx, cy); g.RotateTransform((float)(DEDO - grados));
+            g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(mano, new RectangleF((MX - X) * s, (MY - Y) * s, mano.Width, mano.Height), new RectangleF(0, 0, mano.Width, mano.Height), GraphicsUnit.Pixel);
+            g.Restore(antes);
+        }
+        /// <summary>La noche del mago: una luna y unas pocas estrellas en la parte negra de la foto. En puntos de la foto, para que vayan con ella.</summary>
+        static readonly float[] ASTROS = { 22,34,.9f, 48,122,1.1f, 118,52,.9f, 96,132,.8f, 12,88,.7f, 108,96,.7f, 66,150,.6f, 60,16,.7f, 104,18,3.6f, 26,140,3.2f, 246,26,.9f, 292,60,.8f, 318,22,3.8f, 352,48,.8f, 276,98,.7f, 338,104,.7f, 408,30,.9f, 442,14,.7f, 384,14,.6f };
+        public static void Noche(Graphics g, float x, float y, float s)
+        {
+            for (int i = 0; i < ASTROS.Length; i += 3)
+            {
+                float r = ASTROS[i + 2], px = x + ASTROS[i] * s, py = y + ASTROS[i + 1] * s;
+                if (r > 3) Trazo.Estrella(g, px, py, Math.Max(2.5f * Tema.Escala, r * s), Color.FromArgb(150, Tema.Texto));
+                else { r = Math.Max(.55f * Tema.Escala, r * s); using (SolidBrush b = new SolidBrush(Color.FromArgb(130, Tema.Texto))) g.FillEllipse(b, px - r, py - r, 2 * r, 2 * r); }
+            }
+            Trazo.Luna(g, x + 72 * s, y + 74 * s, 17 * s, Color.FromArgb(0xD6, 0xD6, 0xD8));
         }
         /// <summary>La foto grande: clara hasta el corte de 60 grados y, al otro lado, en penumbra y fundida con el fondo.</summary>
         public static Bitmap Retrato(int w, int h, Color fondo, Color acento, bool linea)
@@ -85,7 +116,7 @@ namespace VigilanteLoL
             float s = 1.03f * h / LADO, u = Math.Max(.6f, h / 640f), y = (h - LADO * s) / 2, justo = 4 * u - 78 * s, mano = Trazo.TAN * y + 418 * s;
             float corte = Math.Max(justo + mano + 12 * u, Math.Min(w - 70 * u, mano + 32 * u)), x = Math.Min(0, Math.Max(justo, corte - mano - 32 * u));
             Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppRgb);
-            using (Bitmap foto = Foto(w, h, x, y, LADO * s))
+            using (Bitmap foto = Foto("logo.jpg", w, h, x, y, LADO * s))
             using (Graphics g = Graphics.FromImage(b))
             {
                 float baja = h * Trazo.TAN;
@@ -104,6 +135,42 @@ namespace VigilanteLoL
         }
     }
 
+    /// <summary>
+    /// La mano de la foto, que gira hasta donde le digan. Solo se la ve moverse con la ventana delante; si no (con un juego encima, por
+    /// ejemplo) o si en Windows se quitaron las animaciones, salta a su sitio y no gasta nada.
+    /// </summary>
+    class Dedo
+    {
+        readonly Control donde; readonly Action repinta; Timer reloj; double ahora = Mago.DEDO, desde, hasta = Mago.DEDO; int empezo, dura; Bitmap mano; float escala;
+        public Dedo(Control donde, Action repinta) { this.donde = donde; this.repinta = repinta; }
+        /// <summary>Hacia donde senala en este momento.</summary>
+        public double Grados { get { return ahora; } }
+        public void Ir(double grados)
+        {
+            if (grados == hasta) return;
+            hasta = grados;
+            Form f = donde.IsHandleCreated && donde.Visible ? donde.FindForm() : null;
+            if (f == null || Form.ActiveForm != f || !Nativo.Animaciones) { Parar(); return; }
+            desde = ahora; empezo = Environment.TickCount; dura = (int)Math.Min(620, 240 + 3.2 * Math.Abs(hasta - desde));
+            if (reloj == null) { reloj = new Timer(); reloj.Interval = 15; reloj.Tick += delegate { Paso(); }; }
+            reloj.Start();
+        }
+        void Paso()
+        {
+            double t = unchecked(Environment.TickCount - empezo) / (double)dura - 1;
+            if (t >= 0 || t < -1) { Parar(); return; }
+            ahora = desde + (hasta - desde) * (1 + t * t * (2.1 * t + 1.1));              // llega, se pasa un poco y vuelve, como una aguja
+            repinta();
+        }
+        void Parar() { if (reloj != null) { reloj.Dispose(); reloj = null; } if (ahora != hasta) { ahora = hasta; repinta(); } }
+        public void Pintar(Graphics g, float cx, float cy, float s)
+        {
+            if (mano == null || escala != s) { if (mano != null) mano.Dispose(); mano = null; mano = Mago.Mano(s); escala = s; }
+            Mago.Girar(g, mano, cx, cy, s, ahora);
+        }
+        public void Soltar() { Parar(); if (mano != null) mano.Dispose(); mano = null; }
+    }
+
     /// <summary>Un dato al lado del instrumento: nombre, valor y lo lleno que esta.</summary>
     class Lectura
     {
@@ -112,13 +179,14 @@ namespace VigilanteLoL
         public bool Igual(Lectura l) { return Nombre == l.Nombre && Valor == l.Valor && Pie == l.Pie && Color == l.Color && Math.Abs(Lleno - l.Lleno) < .004; }
     }
 
-    /// <summary>Los FPS: el dedo del mago los senala en una escala que gira, y al lado van en grande.</summary>
+    /// <summary>Los FPS: el dedo del mago los va senalando en la escala, como la aguja de un velocimetro, y al lado van en grande.</summary>
     class Instrumento : Lienzo
     {
-        bool jugando; int fps, minimo, maximo, media; string rotulo = "FPS", pie = ""; Lectura[] lecturas = new Lectura[0];
+        bool jugando; int fps, minimo, maximo, media, tope = 120; string rotulo = "FPS", pie = ""; Lectura[] lecturas = new Lectura[0];
         Bitmap esfera, cifra; string deEsfera, deCifra;                             // lo caro de pintar: solo se rehace si cambia el tamano o el numero
 
-        public Instrumento() { Size = new Size(Tema.P(768), Tema.P(212)); Margin = Padding.Empty; Nombrar(); }
+        readonly Dedo dedo;
+        public Instrumento() { dedo = new Dedo(this, delegate { Invalidate(Medir().Foto); }); Size = new Size(Tema.P(768), Tema.P(212)); Margin = Padding.Empty; Nombrar(); }
         /// <summary>En reposo las lecturas van a la derecha. Jugando todo es mayor y van debajo, en fila. Al cambiarlo hay que volver a pedir AltoPara.</summary>
         public bool Jugando { get { return jugando; } set { if (jugando != value) { jugando = value; Soltar(); Invalidate(); } } }
 
@@ -137,6 +205,7 @@ namespace VigilanteLoL
             int f = Entero(fps), a = Entero(minimo), b = Entero(maximo), m = Entero(media); Lectura[] l = lecturas ?? new Lectura[0]; rotulo = rotulo ?? ""; pie = pie ?? "";
             bool gira = f != this.fps || a != this.minimo || b != this.maximo, dice = f != this.fps || m != this.media || rotulo != this.rotulo || pie != this.pie, otras = l.Length != this.lecturas.Length;
             Lectura[] antes = this.lecturas;
+            foreach (int hasta in new int[] { 120, 180, 240, 360, 480, 720, 1200, 9999 }) { tope = hasta; if (Math.Max(f, b) <= hasta) break; }
             this.fps = f; this.minimo = a; this.maximo = b; this.media = m; this.rotulo = rotulo; this.pie = pie; this.lecturas = l;
             bool cambio = gira || dice || otras;
             if (otras) Invalidate();
@@ -147,8 +216,11 @@ namespace VigilanteLoL
                 if (dice) Invalidate(p.Texto);
                 for (int i = 0; i < l.Length; i++) if (!l[i].Igual(antes[i])) { cambio = true; Invalidate(p.Hueco(i)); }
             }
+            dedo.Ir(f > 0 ? Angulo(f) : Mago.DEDO);                                 // sin datos, como en la foto
             if (cambio) Nombrar();
         }
+        /// <summary>Media vuelta: el cero a la izquierda, la mitad arriba y el tope a la derecha.</summary>
+        double Angulo(double v) { return 180 - 180 * Math.Max(0, Math.Min(tope, v)) / tope; }
         static int Entero(double v) { return v > 0 && v < 10000 ? (int)Math.Round(v) : 0; }
         void Nombrar()
         {
@@ -181,7 +253,7 @@ namespace VigilanteLoL
             p.U = Math.Max(.2f * e, Math.Min(h / dibujo, jugando ? w / 740 : (w - 220 * e) / 516));
             float sobra = Math.Max(0, w / p.U - 766), foto = jugando ? Math.Min(580, 474 + sobra * .4f) : Math.Min(405, 330 + sobra * .25f);
             p.Foto = new Rectangle(raya, raya, Math.Max(1, (int)Math.Round(foto * p.U)), (int)h);
-            p.S = (jugando ? 1.26f : .86f) * p.U; p.Cx = Mago.X * p.S; p.Cy = h - (jugando ? 8 : 6) * p.U;
+            p.S = (jugando ? 1.26f : .86f) * p.U; p.Cx = (jugando ? 214 : 152) * p.U; p.Cy = h - (jugando ? 70 : 48) * p.U;
             p.X = p.Foto.Right + (int)Math.Round(jugando ? p.U * Math.Max(0, w / p.U - foto - 292) * .4f : 0);
             p.Bajo = raya + (int)((h - dibujo * p.U) / 2);
             int columna = (int)Math.Round((186 + (jugando ? 0 : sobra * .1f)) * p.U), izquierda = p.X + columna;
@@ -194,7 +266,7 @@ namespace VigilanteLoL
         static bool poco(float h) { return h < 196 * Tema.Escala; }
 
         // ---------- dibujo ----------
-        void Soltar() { if (esfera != null) esfera.Dispose(); if (cifra != null) cifra.Dispose(); esfera = cifra = null; }
+        void Soltar() { if (esfera != null) esfera.Dispose(); if (cifra != null) cifra.Dispose(); esfera = cifra = null; dedo.Soltar(); }
         protected override void Dispose(bool d) { if (d) Soltar(); base.Dispose(d); }
         protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) Soltar(); }       // escondido no guarda nada
 
@@ -205,10 +277,16 @@ namespace VigilanteLoL
             Trazo.Caja(g, jugando ? Color.FromArgb(0x5A, 0x5A, 0x5A) : Tema.Borde, Tema.Hondo, p.Caja, Trazo.Raya, 0);
             if (trozo.IntersectsWith(p.Foto))
             {
-                string clave = p.Foto.Width + "x" + p.Foto.Height + "x" + p.U;
-                if (esfera == null || deEsfera != clave) { if (esfera != null) esfera.Dispose(); esfera = null; esfera = Mago.Esfera(p.Foto.Width, p.Foto.Height, p.Cx, p.Cy, p.S, Letra(p) / 17 * 27); deEsfera = clave; }
+                string clave = p.Foto.Width + "x" + p.Foto.Height + "x" + p.U + "x" + tope;
+                if (esfera == null || deEsfera != clave)
+                {
+                    if (esfera != null) esfera.Dispose();
+                    esfera = null; esfera = Mago.Esfera(p.Foto.Width, p.Foto.Height, p.Cx, p.Cy, p.S, Letra(p) / 17 * 27, -2.5, 182.5); deEsfera = clave;
+                    using (Graphics f = Graphics.FromImage(esfera)) { Trazo.Fino(f); Escala(f, p); }
+                }
                 Trazo.Pegar(g, esfera, p.Foto.X, p.Foto.Y);
-                Rueda(g, p);
+                Numeros(g, p);
+                Aguja(g, p);
             }
             if (trozo.IntersectsWith(p.Texto)) Numero(g, p);
             for (int i = 0; i < lecturas.Length; i++) if (trozo.IntersectsWith(p.Hueco(i))) Dato(g, lecturas[i], p.Hueco(i));
@@ -218,42 +296,46 @@ namespace VigilanteLoL
         internal static PointF Punto(float cx, float cy, float r, double grados) { grados *= Math.PI / 180; return new PointF((float)(cx + r * Math.Cos(grados)), (float)(cy - r * Math.Sin(grados))); }
         internal static void Raya(GraphicsPath p, float cx, float cy, float desde, float hasta, double grados) { p.StartFigure(); p.AddLine(Punto(cx, cy, desde, grados), Punto(cx, cy, hasta, grados)); }
 
-        /// <summary>La escala: 2 grados por cada FPS, y el valor de ahora siempre a 60 grados, donde apunta el dedo.</summary>
-        void Rueda(Graphics g, Plano p)
+        /// <summary>La escala no se mueve: seis tramos de diez rayas. Va pintada en el fondo.</summary>
+        void Escala(Graphics g, Plano p)
         {
-            float letra = Letra(p), u = letra / 17, r = Mago.R * p.S, cx = p.Foto.X + p.Cx, cy = p.Foto.Y + p.Cy; int v = fps > 0 ? fps : 60;
-            Region antes = g.Clip;
-            g.SetClip(p.Foto, CombineMode.Intersect);
-            if (fps > 0 && minimo > 0 && maximo > minimo)
-            {
-                double a = Math.Min(190, 60 - (minimo - v) * 2.0), b = Math.Max(-12, 60 - (maximo - v) * 2.0);
-                if (a > b) using (Pen l = new Pen(Color.FromArgb(0x9A, 0x9A, 0x9A), 5 * u)) g.DrawArc(l, cx - r - 3.5f * u, cy - r - 3.5f * u, 2 * r + 7 * u, 2 * r + 7 * u, (float)-a, (float)(a - b));
-            }
-            Font f = Tema.Negrita(letra / Tema.Escala * .75f); int alta = Trazo.Asiento(f)[2];
+            float u = Letra(p) / 17, r = Mago.R * p.S;
             using (GraphicsPath uno = new GraphicsPath()) using (GraphicsPath cinco = new GraphicsPath()) using (GraphicsPath diez = new GraphicsPath())
             {
-                for (int x = Math.Max(0, v - 64); x <= v + 35; x++)
-                {
-                    double a = 60 - (x - v) * 2.0;
-                    Raya(x % 10 == 0 ? diez : x % 5 == 0 ? cinco : uno, cx, cy, r + 8 * u, r + (x % 10 == 0 ? 26 : x % 5 == 0 ? 20 : 15) * u, a);
-                }
+                for (int i = 0; i <= 60; i++) Raya(i % 10 == 0 ? diez : i % 5 == 0 ? cinco : uno, p.Cx, p.Cy, r + 8 * u, r + (i % 10 == 0 ? 26 : i % 5 == 0 ? 20 : 15) * u, 180 - 3 * i);
                 using (Pen l = new Pen(Color.FromArgb(0x9C, 0x9C, 0x9C), u)) g.DrawPath(l, uno);
                 using (Pen l = new Pen(Color.FromArgb(0xC8, 0xC8, 0xC8), 1.5f * u)) g.DrawPath(l, cinco);
                 using (Pen l = new Pen(Tema.Texto, 2.5f * u)) g.DrawPath(l, diez);
             }
-            for (int x = Math.Max(0, (v - 64 + 9) / 10 * 10); x <= v + 35; x += 10)
+        }
+        /// <summary>El numero de cada tramo. Va aparte, directo a la pantalla: escrito en un mapa, la letra saldria con un borde negro sobre lo claro de la foto.</summary>
+        void Numeros(Graphics g, Plano p)
+        {
+            float letra = Letra(p), u = letra / 17, r = Mago.R * p.S;
+            Font f = Tema.Negrita(letra / Tema.Escala * .75f); int alta = Trazo.Asiento(f)[2];
+            for (int i = 0; i <= 6; i++)
             {
-                string t = x.ToString(); double a = (60 - (x - v) * 2) * Math.PI / 180; int ancho = Trazo.Ancho(t, f);
+                string t = (tope / 6 * i).ToString(); double a = (180 - 30 * i) * Math.PI / 180; int ancho = Trazo.Ancho(t, f);
                 float lejos = r + 32 * u + (float)(Math.Abs(Math.Cos(a)) * ancho / 2 + Math.Abs(Math.Sin(a)) * alta / 2);          // siempre el mismo hueco hasta la raya, tambien con tres cifras
-                float px = cx + lejos * (float)Math.Cos(a) - ancho / 2f, py = cy - lejos * (float)Math.Sin(a) - alta / 2f, m = 3 * Tema.Escala;
-                if (px < p.Foto.X + m || px + ancho > p.Foto.Right - m || py < p.Foto.Y + m || py + alta > p.Foto.Bottom - m) continue;
-                Trazo.Renglon(g, t, f, (int)Math.Round(px), (int)Math.Round(py) + alta, ancho + 2, Tema.Texto, -1);
+                float px = p.Cx + lejos * (float)Math.Cos(a) - ancho / 2f, py = p.Cy - lejos * (float)Math.Sin(a) - alta / 2f, m = 3 * Tema.Escala;
+                if (px < m || px + ancho > p.Foto.Width - m || py < m || py + alta > p.Foto.Height - m) continue;
+                Trazo.Renglon(g, t, f, p.Foto.X + (int)Math.Round(px), p.Foto.Y + (int)Math.Round(py) + alta, ancho + 2, Tema.Texto, -1);
             }
+        }
+        /// <summary>Lo que se mueve: el tramo entre el minimo y el maximo, la mano y su marca.</summary>
+        void Aguja(Graphics g, Plano p)
+        {
+            float u = Letra(p) / 17, r = Mago.R * p.S, cx = p.Foto.X + p.Cx, cy = p.Foto.Y + p.Cy;
+            Region antes = g.Clip;
+            g.SetClip(p.Foto, CombineMode.Intersect);
+            if (fps > 0 && minimo > 0 && maximo > minimo)
+                using (Pen l = new Pen(Color.FromArgb(0x9A, 0x9A, 0x9A), 5 * u)) g.DrawArc(l, cx - r - 3.5f * u, cy - r - 3.5f * u, 2 * r + 7 * u, 2 * r + 7 * u, (float)-Angulo(minimo), (float)(Angulo(minimo) - Angulo(maximo)));
             if (fps > 0)
             {
-                using (Pen l = new Pen(Tema.Hondo, 9 * u)) g.DrawLine(l, Punto(cx, cy, r + u, 60), Punto(cx, cy, r + 27 * u, 60));
-                using (Pen l = new Pen(Tema.Acento, 5 * u)) g.DrawLine(l, Punto(cx, cy, r - u, 60), Punto(cx, cy, r + 27 * u, 60));
+                using (Pen l = new Pen(Tema.Hondo, 9 * u)) g.DrawLine(l, Punto(cx, cy, r + u, dedo.Grados), Punto(cx, cy, r + 27 * u, dedo.Grados));
+                using (Pen l = new Pen(Tema.Acento, 5 * u)) g.DrawLine(l, Punto(cx, cy, r - u, dedo.Grados), Punto(cx, cy, r + 27 * u, dedo.Grados));
             }
+            dedo.Pintar(g, cx, cy, p.S);
             g.Clip = antes; antes.Dispose();
         }
 
@@ -311,39 +393,45 @@ namespace VigilanteLoL
         }
     }
 
-    /// <summary>Los pasos del instalador en la rueda del mago: el de ahora queda debajo del dedo.</summary>
+    /// <summary>Los pasos del instalador alrededor del mago. No se mueven: es el dedo el que va de uno a otro.</summary>
     class Pasos : Lienzo
     {
         static readonly string[] NOMBRES = { "Bienvenida", "Permisos", "Carpeta", "Copia", "Final" };
-        const int ENTRE = 24;                                                       // grados de un paso al siguiente
-        Bitmap esfera; int actual;
-        public Pasos() { Size = new Size(Tema.P(340), Tema.P(460)); Nombrar(); }
-        public int Actual { get { return actual; } set { if (actual != value) { actual = value; Nombrar(); Invalidate(); } } }
+        Bitmap esfera; int actual; readonly Dedo dedo;
+        public Pasos() { dedo = new Dedo(this, Invalidate); Size = new Size(Tema.P(340), Tema.P(460)); dedo.Ir(Angulo(0)); Nombrar(); }
+        public int Actual { get { return actual; } set { if (actual != value) { actual = value; Nombrar(); Invalidate(); dedo.Ir(Angulo(value)); } } }
+        /// <summary>El de en medio queda donde senala el dedo en la foto, y los demas, dos a cada lado.</summary>
+        static double Angulo(int paso) { return Mago.DEDO + 33 * (2 - paso); }
         void Nombrar() { Contar("Paso " + (actual + 1) + " de " + NOMBRES.Length + ": " + NOMBRES[actual], null); }
-        void Soltar() { if (esfera != null) esfera.Dispose(); esfera = null; }
+        void Soltar() { if (esfera != null) esfera.Dispose(); esfera = null; dedo.Soltar(); }
         protected override void Dispose(bool d) { if (d) Soltar(); base.Dispose(d); }
         protected override void OnResize(EventArgs x) { base.OnResize(x); Soltar(); }
         protected override void Pintar(Graphics g, Rectangle trozo)
         {
-            float e = Height / 460f, s = .965f * e, cx = 91 * e, cy = 351 * e, r = Mago.R * s;
-            if (esfera == null) esfera = Mago.Esfera(Width, Height, cx, cy, s, 32 * e);
-            Trazo.Pegar(g, esfera, 0, 0);
-            using (GraphicsPath p = new GraphicsPath()) using (Pen l = new Pen(Color.FromArgb(0x9C, 0x9C, 0x9C), e))
+            float e = Height / 460f, s = .965f * e, cx = 128 * e, cy = 304 * e, r = Mago.R * s;
+            if (esfera == null)
             {
-                for (double a = -19.2; a < 172; a += 2.4) Instrumento.Raya(p, cx, cy, r + 8 * e, r + 15 * e, a);
-                g.DrawPath(l, p);
+                esfera = Mago.Esfera(Width, Height, cx, cy, s, 28 * e, Angulo(4) - 4, Angulo(0) + 4);
+                using (Graphics f = Graphics.FromImage(esfera)) using (GraphicsPath p = new GraphicsPath()) using (Pen l = new Pen(Color.FromArgb(0x9C, 0x9C, 0x9C), e))
+                {
+                    Trazo.Fino(f);
+                    for (double a = Angulo(4); a < Angulo(0) + .1; a += 3.3) Instrumento.Raya(p, cx, cy, r + 8 * e, r + 15 * e, a);
+                    f.DrawPath(l, p);
+                }
             }
+            Trazo.Pegar(g, esfera, 0, 0);
             for (int i = 0; i < NOMBRES.Length; i++)
             {
-                int a = 60 - (i - actual) * ENTRE; bool este = i == actual;
-                if (a < -20 || a > 172) continue;
-                using (Pen l = new Pen(este ? Tema.Acento : i < actual ? Tema.Tenue : Tema.Texto, (este ? 5 : 2.5f) * e)) g.DrawLine(l, Instrumento.Punto(cx, cy, r + (este ? 2 : 8) * e, a), Instrumento.Punto(cx, cy, r + 26 * e, a));
+                double a = Angulo(i), c = Math.Cos(a * Math.PI / 180), n = Math.Sin(a * Math.PI / 180); bool este = i == actual;
+                Color tinta = este ? Tema.Texto : i < actual ? Tema.Tenue : Color.FromArgb(0xD0, 0xD0, 0xD0);
+                using (Pen l = new Pen(tinta, 2.5f * e)) g.DrawLine(l, Instrumento.Punto(cx, cy, r + 8 * e, a), Instrumento.Punto(cx, cy, r + 26 * e, a));
                 Font f = este ? Tema.Negrita(15) : Tema.Letra(10.5f); int ancho = Trazo.Ancho(NOMBRES[i], f), alta = Trazo.Asiento(f)[2];
-                PointF c = Instrumento.Punto(cx, cy, r + 34 * e + (float)(Math.Abs(Math.Cos(a * Math.PI / 180)) * ancho + Math.Abs(Math.Sin(a * Math.PI / 180)) * alta) / 2, a);
-                float x = Math.Min(c.X - ancho / 2f, Width - ancho - 6 * e), y = c.Y - alta / 2f;
-                if (x < 4 * e || y < 4 * e || y + alta > Height - 4 * e) continue;
-                Trazo.Renglon(g, NOMBRES[i], f, (int)Math.Round(x), (int)Math.Round(y) + alta, ancho + 2, este ? Tema.Texto : i < actual ? Tema.Tenue : Color.FromArgb(0xD0, 0xD0, 0xD0), -1);
+                float lejos = r + 34 * e + (float)(Math.Abs(c) * ancho + Math.Abs(n) * alta) / 2, borde = 8 * e;
+                float x = Math.Max(borde, Math.Min(cx + lejos * (float)c - ancho / 2f, Width - ancho - borde)), y = cy - lejos * (float)n - alta / 2f;
+                Trazo.Renglon(g, NOMBRES[i], f, (int)Math.Round(x), (int)Math.Round(y) + alta, ancho + 2, tinta, -1);
             }
+            using (Pen l = new Pen(Tema.Acento, 5 * e)) g.DrawLine(l, Instrumento.Punto(cx, cy, r + 2 * e, dedo.Grados), Instrumento.Punto(cx, cy, r + 26 * e, dedo.Grados));
+            dedo.Pintar(g, cx, cy, s);
         }
     }
 
@@ -438,7 +526,7 @@ namespace VigilanteLoL
         {
             Color fondo = Trazo.Suelo(this); float e = Tema.Escala;
             g.Clear(fondo);
-            if (datos.Length < 2 || Height < Tema.P(40)) { Trazo.Centro(g, vacia, Tema.F(9.75f), ClientRectangle, Tema.Tenue, 0); return; }
+            if (datos.Length < 2 || Height < Tema.P(40)) { Trazo.Nada(g, vacia, Tema.F(9.75f), ClientRectangle); return; }
             int tope, salto; double media; Rectangle z = Ahora(out tope, out salto, out media); int min = Minutos, cada = 5;
             Lineas(g, z, tope, salto);
             foreach (int c in new int[] { 5, 10, 15, 20, 30, 60, 120, 240 }) { cada = c; if (z.Width * (double)c / min >= Tema.P(58)) break; }
@@ -554,7 +642,7 @@ namespace VigilanteLoL
         protected override void Pintar(Graphics g, Rectangle trozo)
         {
             g.Clear(Trazo.Suelo(this));
-            if (Cuantas == 0) { Trazo.Centro(g, "Sin partidas todavía", Tema.F(10.5f), ClientRectangle, Tema.Tenue, 0); return; }
+            if (Cuantas == 0) { Trazo.Nada(g, "Sin partidas todavía", Tema.F(10.5f), ClientRectangle); return; }
             int tope, salto, mejor = 0, peor = 0; Rectangle z = Zona(out tope, out salto);
             for (int i = 1; i < Cuantas; i++) { if (lista[i].Fps > lista[mejor].Fps) mejor = i; if (lista[i].Fps < lista[peor].Fps) peor = i; }
             Curva.Lineas(g, z, tope, salto);

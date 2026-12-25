@@ -87,6 +87,47 @@ namespace VigilanteLoL
         {
             using (Pen p = new Pen(c, 2.4f * e)) g.DrawLines(p, new PointF[] { new PointF(x + 4.5f * e, y + 10 * e), new PointF(x + 8.5f * e, y + 14 * e), new PointF(x + 15 * e, y + 5.5f * e) });
         }
+        /// <summary>Una estrella de cuatro puntas.</summary>
+        public static void Estrella(Graphics g, float x, float y, float r, Color c)
+        {
+            PointF[] p = new PointF[8];
+            for (int i = 0; i < 8; i++) { double a = Math.PI / 4 * i; float l = i % 2 == 0 ? r : r * .24f; p[i] = new PointF(x + l * (float)Math.Cos(a), y + l * (float)Math.Sin(a)); }
+            using (SolidBrush b = new SolidBrush(c)) g.FillPolygon(b, p);
+        }
+        /// <summary>Una luna menguante.</summary>
+        public static void Luna(Graphics g, float x, float y, float r, Color c)
+        {
+            using (GraphicsPath p = new GraphicsPath()) using (SolidBrush b = new SolidBrush(c))
+            {
+                p.AddArc(x - r, y - r, 2 * r, 2 * r, 52, 256); p.AddArc(x - r * .46f, y - r * .98f, r * 1.62f, r * 1.62f, 285, -210); p.CloseFigure();
+                g.FillPath(b, p);
+            }
+        }
+        static readonly float[] COPA = { 13,33, 17,27, 19,20, 19.5f,15, 17,11, 12,9, 6.5f,10, 12.5f,3.5f, 22.5f,2.5f, 27.5f,9, 31,16, 33,25, 36,32.5f, 29,36, 19,36, 13,33 };
+        static readonly float[] ALA = { 2.5f,35, 5,32.6f, 8.5f,31.8f, 11,32.4f, 19,38.6f, 30.5f,38, 38,31.6f, 41.5f,31, 44,31.8f, 45.8f,33.6f, 39,42.5f, 12,44, 2.5f,35 };
+        /// <summary>El sombrero del mago, en un cuadrado de ese lado. El mismo dibujo que lleva la sala.</summary>
+        public static void Sombrero(Graphics g, float x, float y, float lado, Color c)
+        {
+            using (GraphicsPath p = new GraphicsPath()) using (SolidBrush b = new SolidBrush(c))
+            {
+                foreach (float[] a in new float[][] { COPA, ALA })
+                {
+                    PointF[] q = new PointF[a.Length / 2];
+                    for (int i = 0; i < q.Length; i++) q[i] = new PointF(x + a[2 * i] * lado / 48, y + a[2 * i + 1] * lado / 48);
+                    p.StartFigure(); p.AddBeziers(q); p.CloseFigure();
+                }
+                g.FillPath(b, p);
+            }
+        }
+        /// <summary>Donde todavia no hay nada: el sombrero y, debajo, lo que va a haber. Si no cabe, solo el texto.</summary>
+        public static void Nada(Graphics g, string t, Font f, Rectangle r)
+        {
+            int lado = Tema.P(38), alto = lado + Tema.P(26);
+            if (r.Height < alto + Tema.P(16)) { Centro(g, t, f, r, Tema.Tenue, 0); return; }
+            int y = r.Y + (r.Height - alto) / 2; float x = r.X + (r.Width - lado) / 2f;
+            Sombrero(g, x, y, lado, Tema.Filo); Estrella(g, x + lado * .02f, y + lado * .09f, lado * .14f, Tema.Acento);
+            Centro(g, t, f, new Rectangle(r.X, y + lado + Tema.P(6), r.Width, Tema.P(20)), Tema.Tenue, 0);
+        }
         /// <summary>Tramos inclinados, llenos hasta donde diga «lleno» (0 a 1). Caben los que quepan: siempre miden lo mismo.</summary>
         public static void Tramos(Graphics g, Rectangle r, double lleno, Color c)
         {
@@ -329,9 +370,39 @@ namespace VigilanteLoL
         }
     }
 
-    /// <summary>Un apartado del menu. El abierto lleva el fondo cortado a 60 grados y la marca de acento.</summary>
+    /// <summary>El sombrero del mago hecho constelacion, para donde sobra sitio. Muy tenue, y no se mueve.</summary>
+    class Cielo : Lienzo
+    {
+        /// <summary>Los puntos del sombrero en una caja de 130 x 104: x, y y radio. El primero es la punta.</summary>
+        static readonly float[] PUNTOS = { 27,14,6, 50,12,1.7f, 67,38,1.5f, 82,70,1.9f, 120,72,2.1f, 66,96,1.6f, 8,82,2.1f, 38,74,1.7f, 46,38,1.4f };
+        static readonly int[] UNE = { 0,1, 1,2, 2,3, 3,4, 4,5, 5,6, 6,7, 7,8, 8,0, 7,3 };
+        static readonly float[] SUELTAS = { 100,18,3.6f, 12,44,.8f, 92,46,.9f, 112,40,.7f, 4,10,.9f, 122,98,.8f, 20,60,.7f, 104,2,.7f };
+        public const int ANCHO = 130, ALTO = 104;
+        public Cielo() { AccessibleRole = AccessibleRole.Graphic; Contar("Adorno", null); }
+        protected override void Pintar(Graphics g, Rectangle trozo)
+        {
+            g.Clear(Trazo.Suelo(this));
+            float e = Math.Min(Width / (float)ANCHO, Height / (float)ALTO), ox = (Width - ANCHO * e) / 2, oy = (Height - ALTO * e) / 2, k = Tema.Escala;
+            using (Pen l = new Pen(Color.FromArgb(0x34, 0x34, 0x34), Trazo.Raya))
+                for (int i = 0; i < UNE.Length; i += 2)
+                {
+                    float ax = PUNTOS[UNE[i] * 3], ay = PUNTOS[UNE[i] * 3 + 1], bx = PUNTOS[UNE[i + 1] * 3] - ax, by = PUNTOS[UNE[i + 1] * 3 + 1] - ay, h = 5 / (float)Math.Sqrt(bx * bx + by * by);   // la raya no llega a tocar la estrella
+                    g.DrawLine(l, ox + (ax + bx * h) * e, oy + (ay + by * h) * e, ox + (ax + bx * (1 - h)) * e, oy + (ay + by * (1 - h)) * e);
+                }
+            for (int i = 0; i < PUNTOS.Length; i += 3) Punto(g, ox + PUNTOS[i] * e, oy + PUNTOS[i + 1] * e, PUNTOS[i + 2] * k, i == 0 ? Tema.Acento : Color.FromArgb(0x92, 0x92, 0x92));
+            for (int i = 0; i < SUELTAS.Length; i += 3) Punto(g, ox + SUELTAS[i] * e, oy + SUELTAS[i + 1] * e, SUELTAS[i + 2] * k, Color.FromArgb(0x5C, 0x5C, 0x5C));
+        }
+        static void Punto(Graphics g, float x, float y, float r, Color c)
+        {
+            if (r > 3 * Tema.Escala) Trazo.Estrella(g, x, y, r, c); else using (SolidBrush b = new SolidBrush(c)) g.FillEllipse(b, x - r, y - r, 2 * r, 2 * r);
+        }
+    }
+
+    /// <summary>Un apartado del menu. El abierto lleva el fondo cortado a 60 grados y la marca de acento, que es una varita: con su chispa en la punta.</summary>
     class Opcion : Button
     {
+        /// <summary>El unico icono que no es de Windows: el de quien administra, el mismo que lleva en la sala.</summary>
+        public const string SOMBRERO = "sombrero";
         bool elegida, gente; int cuantos; readonly string icono; readonly Raton raton;
         public Opcion(string texto, string icono)
         {
@@ -356,9 +427,14 @@ namespace VigilanteLoL
                     g.FillPolygon(b, new PointF[] { PointF.Empty, new PointF(Width - 18 * e, 0), new PointF(Width - 18 * e - d, Height), new PointF(0, Height) });
             if (elegida)
                 using (SolidBrush b = new SolidBrush(Tema.Acento))
-                    g.FillPolygon(b, new PointF[] { new PointF(Width - 14 * e, 0), new PointF(Width - 7 * e, 0), new PointF(Width - 7 * e - d, Height), new PointF(Width - 14 * e - d, Height) });
+                {
+                    float punta = 9 * e, corre = punta * Trazo.TAN;                     // la raya empieza debajo de la chispa
+                    g.FillPolygon(b, new PointF[] { new PointF(Width - 14 * e - corre, punta), new PointF(Width - 8 * e - corre, punta), new PointF(Width - 7 * e - d, Height), new PointF(Width - 14 * e - d, Height) });
+                    Trazo.Estrella(g, Width - 10 * e, 7 * e, 7 * e, Trazo.Mezcla(Tema.Acento, Color.White, .45));
+                }
             Color tinta = !Enabled ? Tema.Filo : elegida || raton.Encima ? Tema.Texto : Color.FromArgb(0xC4, 0xC4, 0xC4);
-            if (!string.IsNullOrEmpty(icono)) { Trazo.Icono(g, icono, 16, new Rectangle(x, 0, Tema.P(16), Height), tinta); x += Tema.P(28); }
+            if (icono == SOMBRERO) Trazo.Sombrero(g, x - 2 * e, (Height - 20 * e) / 2 - e, 20 * e, tinta); else Trazo.Icono(g, icono, 16, new Rectangle(x, 0, Tema.P(16), Height), tinta);
+            x += Tema.P(28);
             string n = cuantos > 99 ? "99+" : cuantos.ToString(), t = Text, cola = " (" + cuantos + ")"; Font f = Tema.Negrita(9);
             if (cuantos > 0 && t.EndsWith(cola)) t = t.Substring(0, t.Length - cola.Length);               // el numero ya va en su recuadro
             int lado = Tema.P(17), w = cuantos > 0 ? Math.Max(lado, Trazo.Ancho(n, f) + Tema.P(8)) : 0;

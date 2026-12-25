@@ -143,6 +143,10 @@ namespace VigilanteLoL
 
         [DllImport("shell32.dll")]
         static extern int SHQueryUserNotificationState(out int estado);
+        [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint que, uint n, out bool v, uint como);
+        /// <summary>false si en Windows se quitaron las animaciones (Accesibilidad > Efectos visuales).</summary>
+        public static bool Animaciones { get { bool si; return !SystemParametersInfo(0x1042, 0, out si, 0) || si; } }
+
         /// <summary>Hay un juego, un video o una presentacion a pantalla completa, sea cual sea.</summary>
         public static bool PantallaCompleta() { int e; return SHQueryUserNotificationState(out e) == 0 && e >= 2 && e <= 4; }
         [DllImport("kernel32.dll")]

@@ -82,16 +82,18 @@ namespace VigilanteLoL
         /// <summary>Codigos que hay que copiar letra a letra.</summary>
         public static Font Codigo(float puntos) { return Fuente(6, puntos * 4 / 3); }
 
-        static Image logo;
-        public static Image Logo
+        static readonly Dictionary<string, Image> imagenes = new Dictionary<string, Image>();
+        /// <summary>Una de las imagenes que van dentro del programa.</summary>
+        public static Image Imagen(string cual)
         {
-            get
+            Image i;
+            if (!imagenes.TryGetValue(cual, out i))
             {
-                if (logo == null)
-                    using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.jpg"))
-                        if (s == null) logo = new Bitmap(1, 1); else using (Image i = Image.FromStream(s)) logo = new Bitmap(i);       // copiada entera: el JPG necesita su archivo abierto
-                return logo;
+                using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(cual))
+                    if (s == null) i = new Bitmap(1, 1); else using (Image x = Image.FromStream(s)) i = new Bitmap(x);       // copiada entera: el JPG necesita su archivo abierto
+                imagenes[cual] = i;
             }
+            return i;
         }
 
         // ---------- controles ----------

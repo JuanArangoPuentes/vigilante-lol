@@ -93,7 +93,7 @@ namespace VigilanteLoL
             try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { Icon = SystemIcons.Application; }
             Tema.Barra(this);
 
-            Marca marca = new Marca();
+            Marca marca = new Marca(); Cielo cielo = new Cielo();
             version = Hoja.Texto("Versión " + Novedades.Version, Tema.F(9), Tema.Tenue);
             lado = new Hoja(delegate(int w, int a)
             {
@@ -102,6 +102,10 @@ namespace VigilanteLoL
                 foreach (Opcion o in opciones) if (o != administracion || Cuenta.Admin) { o.SetBounds(0, y, w, Tema.P(40)); y += Tema.P(40); }
                 int alto = Hoja.Alto(version.Text, version.Font, w);
                 version.SetBounds(Tema.P(16), Math.Max(y + Tema.P(6), a - alto - Tema.P(14)), w - Tema.P(20), alto);
+                int libre = version.Top - y - Tema.P(28), mide = Math.Min(libre, Tema.P(120));               // el adorno, solo si sobra sitio
+                bool cabe = mide >= Tema.P(84);
+                cielo.Visible = cabe;
+                if (cabe) cielo.SetBounds((w - mide * Cielo.ANCHO / Cielo.ALTO) / 2, version.Top - mide - Tema.P(18), mide * Cielo.ANCHO / Cielo.ALTO, mide);
             });
             lado.Dock = DockStyle.Left; lado.Width = Tema.P(184); lado.BackColor = Tema.Panel;
             lado.Controls.Add(marca);
@@ -112,10 +116,10 @@ namespace VigilanteLoL
             Pagina("Estado", "\uE95E", PaginaEstado()); if (Sala.Hay) Pagina("Sala de voz", "\uE720", PaginaSala()); Pagina("Ajustes", "\uE713", PaginaAjustes());
             if (Sala.Hay)
             {
-                administracion = Pon("Administración", "\uE7EF");
+                administracion = Pon("Administración", Opcion.SOMBRERO);
                 Controls.Add(acceso = new Acceso());
             }
-            lado.Controls.Add(version);
+            lado.Controls.Add(version); lado.Controls.Add(cielo);
             Ir(primera ? "Aplicaciones" : "Panel");
             SegunCuenta();
             Cuenta.Cambio += CambiaCuenta;
