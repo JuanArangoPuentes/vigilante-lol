@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -121,6 +122,7 @@ namespace VigilanteLoL
             else if (parte == "instalar") Resto();
             else { Console.WriteLine("Falta la parte: lol, juegos o instalar."); return 2; }
             if (v != null) v.Parar();
+            if (parte == "juegos") { Console.WriteLine("LO QUE SE GUARDA Y SE DEVUELVE"); fallos += Motor.Correr(""); }      // con el vigilante parado: toca los mismos archivos
             foreach (Process x in todos) if (!x.HasExited) x.Kill();
             foreach (Process x in new Process[] { reabierto, edge }) if (x != null && !x.HasExited) x.Kill();
             Console.WriteLine(fallos == 0 ? "TODO BIEN" : fallos + " FALLOS");
@@ -223,6 +225,10 @@ namespace VigilanteLoL
             reabierto = Falso("vivaldi", "ventana");
             Thread.Sleep(65000); reabierto.Refresh();
             Ver("no cierra el navegador reabierto en plena partida, lo frena", !reabierto.HasExited && reabierto.PriorityClass == ProcessPriorityClass.BelowNormal);
+            Datos.Decidir("vivaldi", false);
+            Ver("si se quita de la lista a mitad de partida, deja de estar frenado al momento", Hasta(20, delegate { reabierto.Refresh(); return reabierto.PriorityClass == ProcessPriorityClass.Normal; }) && !Apuntado(reabierto));
+            Datos.Decidir("vivaldi", null);
+            Ver("y si vuelve a la lista, el repaso lo frena otra vez", Hasta(70, delegate { reabierto.Refresh(); return reabierto.PriorityClass == ProcessPriorityClass.BelowNormal; }));
 
             Console.WriteLine("TERMINA LA PARTIDA");
             juego.Kill();
@@ -305,13 +311,17 @@ namespace VigilanteLoL
 
             Console.WriteLine("SIN CUENTA NO HACE NADA");
             Ver("sin nada en marcha", Hasta(20, delegate { return v.Ahora.Fase == Fase.Esperando; }));
+            Datos.Poner("cuenta anterior " + Instalacion.Usuario, "Ana");       // salio de su cuenta: tiene que volver a entrar
             Prueba.Servidor("ws://127.0.0.1:9");
+            Cuenta.Latir();
             mio = Falso(carpeta, "MiJuego", "dibuja");
             Thread.Sleep(45000);                                    // a los 30 segundos es cuando se tocaria todo
             rara.Refresh();
             Ver("con un juego abierto y sin cuenta no toca nada", !Cuenta.Vale && v.Ahora.Fase == Fase.Esperando && Cambios.Lista(true).Count == 0 && rara.PriorityClass == ProcessPriorityClass.Normal);
+            Datos.Poner("cuenta anterior " + Instalacion.Usuario, "");
+            Cuenta.Latir();
+            Ver("quien nunca tuvo cuenta y ya lo usaba, sin servidor sigue como siempre", Cuenta.SinServidor && Hasta(20, delegate { return v.Ahora.Fase == Fase.Partida; }));
             Prueba.Servidor("");
-            Ver("y en cuanto se puede usar, reconoce el juego", Hasta(20, delegate { return v.Ahora.Fase == Fase.Partida; }));
             mio.Kill();
             Ver("y termina", Hasta(20, delegate { return v.Ahora.Fase == Fase.Esperando; }));
             Juegos.Elegir(Juegos.LOL);
@@ -409,6 +419,59 @@ namespace VigilanteLoL
             r = Orden(puesto, "--quitar --silencio");
             Thread.Sleep(12000);
             Ver("se desinstala sin dejar rastro (" + r + ")", r == 0 && !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && !File.Exists(lnk) && !File.Exists(menu) && Instalacion.Instalada == null);
+            Publicada(exe);
+        }
+
+        /// <summary>
+        /// Lo que va a pasar en los equipos que ya lo tienen: la version publicada, abierta y con sus datos, se cambia por esta igual
+        /// que lo hace ella sola.
+        /// </summary>
+        static void Publicada(string exe)
+        {
+            Console.WriteLine("LA VERSION PUBLICADA SE ACTUALIZA A ESTA");
+            string vieja = Path.Combine(dir, "publicada.exe"), nuevo = Path.Combine(dir, "nuevo.exe"), mal = "";
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
+            bool hay = Hasta(30, delegate
+            {
+                try { using (WebClient w = new WebClient()) { w.Headers.Add("User-Agent", Instalacion.ID); w.DownloadFile(Novedades.DESCARGA, vieja); } return true; }
+                catch (WebException e) { mal = " (" + e.Message + ")"; return false; }
+            });
+            Ver("se descarga la publicada" + mal, hay);
+            if (!hay) return;
+            Version de = Instalacion.VersionDe(vieja), a = Instalacion.VersionDe(exe);
+            string carpeta = Instalacion.Defecto, puesto = Path.Combine(carpeta, Instalacion.EXE), partidas = Path.Combine(Datos.Carpeta, "partidas.txt");
+            const string PARTIDA = "2026-12-01 20:15\tLeague of Legends\t61.0\t41\t3\tuna prueba\t60 61 62";
+            int r = Orden(vieja, "--instalar");
+            Ver("se instala la " + de + " (" + r + ")", r == 0 && Instalacion.VersionDe(puesto) == de);
+            foreach (string s in new string[] { "aceptada " + Instalacion.Usuario, "avisado", "reabrir" }) Datos.Poner(s, true);
+            Datos.Poner("bajar", false); File.AppendAllText(partidas, PARTIDA + "\r\n");
+            Process uno = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false }), otro = null;
+            Ver("esta abierta", Hasta(20, delegate { uno.Refresh(); return !uno.HasExited && uno.MainWindowHandle != IntPtr.Zero; }));
+            Thread.Sleep(4000);
+            File.Copy(exe, nuevo, true);
+            using (Process i = Process.Start(new ProcessStartInfo(nuevo, "--instalar --abrir") { UseShellExecute = true }))
+            {
+                Ver("la cierra y abre la " + a, Hasta(60, delegate
+                {
+                    if (!uno.HasExited) return false;
+                    foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Instalacion.EXE))) if (p.Id != uno.Id) otro = p;
+                    return otro != null;
+                }));
+                Ver("el instalador termina bien", i.WaitForExit(60000) && i.ExitCode == 0);
+            }
+            string consta; using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Instalacion.ID)) consta = k == null ? "nada" : Convert.ToString(k.GetValue("DisplayVersion"));
+            Ver("queda puesta la " + a + " y asi consta en Windows (" + consta + ")", Instalacion.VersionDe(puesto) == a && consta == a.ToString());
+            Ver("conserva los ajustes y las partidas", !Datos.Si("bajar", true) && Datos.Si("reabrir", false) && File.ReadAllText(partidas).Contains(PARTIDA));
+            if (otro != null)
+            {
+                IntPtr hoja = IntPtr.Zero;
+                Hasta(10, delegate { otro.Refresh(); hoja = Foto.Escondidas(otro.Id).Find(delegate(IntPtr w) { return w != otro.MainWindowHandle && Nativo.IsWindowVisible(w); }); return hoja != IntPtr.Zero || a == de; });
+                if (a != de) Ver("cuenta lo que trae de nuevo", hoja != IntPtr.Zero);
+                if (hoja != IntPtr.Zero) Nativo.PostMessage(hoja, 0x10, IntPtr.Zero, IntPtr.Zero);
+                Ver("y sigue abierta con su ventana", Hasta(10, delegate { otro.Refresh(); return !otro.HasExited && otro.MainWindowTitle == Datos.NOMBRE; }));
+            }
+            r = Orden(puesto, "--quitar --silencio");
+            Ver("se quita entera (" + r + ")", r == 0 && Hasta(30, delegate { return !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta); }));
         }
     }
 }

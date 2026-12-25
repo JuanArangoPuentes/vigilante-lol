@@ -25,7 +25,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
 
-  # Las tres partes no dependen unas de otras: cada una en su maquina, a la vez.
+  # Las partes no dependen unas de otras: cada una en su maquina, a la vez.
   probar:
     needs: compilar
     name: Probar (${{ matrix.parte }})
@@ -44,6 +44,29 @@ jobs:
         run: |
           .\tmp\prueba.exe completa ${{ matrix.parte }}
           exit $LASTEXITCODE
+
+  # La ventana entera, pantalla por pantalla y a varias escalas, y todo lo que no necesita juegos ni permisos altos.
+  repaso:
+    needs: compilar
+    name: Probar (ventanas y revision)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: programa
+      - name: Repasar
+        shell: powershell
+        run: |
+          .\pruebas\repaso.ps1 -Fotos "$PWD\fotos"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fotos
+          path: fotos
+          retention-days: 5
 
   # La sala de voz: el servidor, el filtro, y varias ventanas de Edge hablando entre si con sonidos de mentira.
   sala:
@@ -69,7 +92,7 @@ jobs:
 
   # Solo con etiqueta y con todas las partes bien. Se publica el mismo .exe que se ha probado.
   publicar:
-    needs: [probar, sala]
+    needs: [probar, repaso, sala]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     timeout-minutes: 10

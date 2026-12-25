@@ -151,37 +151,40 @@ namespace VigilanteLoL
                 };
 
                 Console.WriteLine("         -- un juego cualquiera");
+                // Sin permiso de administrador ese juego no se puede medir y el programa no hace estas cuentas: aqui se le dan los datos.
+                Func<bool> toca = delegate { return Balance.Quiere && Balance.TocaControl(Balance.Jugadas()); };
+                Func<string> compara = delegate { return Balance.Prueba(Balance.Jugadas()); }, semana = delegate { return Balance.Semana(Balance.Jugadas(), DateTime.Now); };
                 Datos.Poner("juego", "prueba"); Datos.Poner("comparar", true);
                 File.WriteAllText(f, "");
                 puntos = 5;
                 for (int k = 0; k < 4; k++) apuntar("prueba", hoy.AddDays(-1), 90, "", "con");
-                ver("las partidas cortas no cuentan para comparar", !Balance.TocaControl() && Balance.Prueba().Contains("0 de 3 partidas con"));
+                ver("las partidas cortas no cuentan para comparar", !toca() && compara().Contains("0 de 3 partidas con"));
                 File.WriteAllText(f, ""); puntos = 90;
-                ver("sin partidas no se deja ninguna sin tocar", !Balance.TocaControl());
+                ver("sin partidas no se deja ninguna sin tocar", !toca());
                 apuntar("prueba", hoy.AddDays(-1), 60, "el disco", "con");
-                ver("tras la primera, la siguiente tampoco", !Balance.TocaControl());
+                ver("tras la primera, la siguiente tampoco", !toca());
                 apuntar("prueba", hoy.AddDays(-1), 62, "", "con"); apuntar("prueba", hoy.AddDays(-1), 58, "el disco", "con");
-                ver("con tres normales, la cuarta se juega sin tocar nada", Balance.TocaControl());
+                ver("con tres normales, la cuarta se juega sin tocar nada", toca());
                 apuntar("prueba", hoy.AddDays(-1), 50, "", "sin");
-                ver("recien hecha una, no toca otra", !Balance.TocaControl());
+                ver("recien hecha una, no toca otra", !toca());
                 apuntar("prueba", hoy.AddDays(-1), 99, "", "mixta");
                 apuntar("prueba", hoy.AddDays(-2), 49, "", "sin"); apuntar("prueba", hoy.AddDays(-3), 51, "", "sin");
                 apuntar("prueba", hoy, 61, "", "con"); apuntar("prueba", hoy, 63, "", "con"); apuntar("prueba", hoy, 64, "", "con");
-                ver("con tres sin tocar ya no se insiste", !Balance.TocaControl());
-                string p = Balance.Prueba(), s = Balance.Semana();
+                ver("con tres sin tocar ya no se insiste", !toca());
+                string p = compara(), s = semana();
                 Console.WriteLine("         " + p); Console.WriteLine("         " + s);
                 ver("la comparacion sale con las dos medias y la diferencia, sin las que quedaron a medias", p.Contains("61 FPS (6 partidas)") && p.Contains("50 (3 partidas)") && p.Contains("+11 FPS"));
                 ver("la semana cuenta todas y dice la causa que se repite", s.Contains("10 partidas") && s.Contains("el disco"));
                 Datos.Poner("gráficos desde prueba", hoy.AddHours(-1).ToString("yyyy-MM-dd HH:mm", num));
-                ver("si se cambian los graficos, se empieza a comparar de cero", Balance.Prueba().Contains("3 de 3 partidas con él y 0 de 3"));
+                ver("si se cambian los graficos, se empieza a comparar de cero", compara().Contains("3 de 3 partidas con él y 0 de 3"));
                 Datos.Poner("gráficos desde prueba", "");
                 File.WriteAllText(f, "");
                 foreach (double x in new double[] { 50, 60, 70 }) { apuntar("prueba", hoy.AddDays(-1), x, "", "con"); apuntar("prueba", hoy.AddDays(-1), x - 2, "", "sin"); }
-                ver("no presume de una diferencia que puede ser casualidad", Balance.Prueba().Contains("sin diferencia clara"));
+                ver("no presume de una diferencia que puede ser casualidad", compara().Contains("sin diferencia clara"));
                 File.WriteAllText(f, "");
                 for (int k = 0; k < 3; k++) apuntar("prueba", hoy.AddDays(-1), 60, "", "con");
                 Datos.Poner("comparar", false);
-                ver("apagado en Ajustes, no se deja ninguna sin tocar", !Balance.TocaControl());
+                ver("apagado en Ajustes, no se deja ninguna sin tocar", !toca());
                 Datos.Poner("comparar", true);
 
                 Console.WriteLine("         -- LoL, con sus propios registros");
@@ -215,6 +218,25 @@ namespace VigilanteLoL
                 ver("compara solo las iguales: ni practica, ni cortas, ni otra resolucion, ni otro modo", p.Contains("62 FPS (3 partidas)") && p.Contains("51 (4 partidas)") && p.Contains("+11 FPS"));
                 ver("con las jugadas sin el programa ya no hace falta sacrificar ninguna", !Balance.TocaControl());
                 ver("la semana no cuenta la de practica", s.Contains("11 partidas"));
+
+                // Con las medidas de cada 10 segundos: 20 trozos a 60, uno a 30, otro congelado casi un segundo, y la carga, que no cuenta.
+                Action<DateTime, string> medidas = delegate(DateTime cuando, string cada)
+                {
+                    System.Text.StringBuilder b = new System.Text.StringBuilder("game.time,stats.duration,game.frametime_average,game.frametime_variance,network.rtt_average,network.rtt_jitter,network.packets_lost,network.adapter\r\n");
+                    int seg = 6;
+                    foreach (string c in cada.Split(' ')) { string[] y = c.Split('/'); b.Append(seg + ",10," + (1 / Lol.Num(y[0])).ToString("0.000000", num) + "," + (y.Length > 1 ? y[1] : "0") + ",0.04,0.002,0,Wireless\r\n"); seg += 10; }
+                    File.WriteAllText(Path.Combine(lol, @"Logs\GameLogs\" + cuando.ToString("yyyy-MM-ddTHH-mm-ss", num) + @"\x_netstats.csv"), b.ToString());
+                };
+                DateTime ult = hoy.AddMinutes(-40), pra = hoy.AddMinutes(-5);
+                string veinte = string.Join(" ", new List<string>(new string[20]).ConvertAll(delegate(string x) { return "60"; }).ToArray());
+                registro(ult, 99, 10, 25, 720); medidas(ult, "144 " + veinte + " 30 60/0.002");
+                registro(pra, 200, 1, 10, 720); medidas(pra, "200 200 200 200 200 200 200 200 200");
+                Jugada u = Balance.Jugadas()[0];
+                Console.WriteLine("         " + u.Fps.ToString("0.0") + " de media, minimo " + u.Minimo.ToString("0.0") + ", " + u.Tirones + " tirones, " + u.Serie.Length + " trozos, abierto: " + u.Abierto);
+                ver("de cada partida sabe la media, el minimo y los tirones, sin contar la carga", Math.Abs(u.Fps - 57.4) < 0.1 && Math.Abs(u.Minimo - 30) < 0.1 && u.Tirones == 2 && u.Serie.Length == 22 && u.Abierto == false);
+                ver("la ultima partida nunca es una de practica", Historia.Ultima().Length == 22 && Lol.UltimaPartida().Count == 22);
+                medidas(ult, "144 " + veinte); registro(ult, 98, 10, 25, 720); File.SetLastWriteTime(Path.Combine(lol, @"Logs\GameLogs\" + ult.ToString("yyyy-MM-ddTHH-mm-ss", num) + @"\x_r3dlog.txt"), hoy.AddMinutes(1));
+                ver("si el registro cambia, se vuelve a leer", Balance.Jugadas()[0].Serie.Length == 20);
             }
             catch (Exception e) { Console.WriteLine(e); ver("las cuentas de las partidas no fallan", false); }
             finally
@@ -240,8 +262,12 @@ namespace VigilanteLoL
             int mal = 0;
             Action<string, bool> ver = delegate(string q, bool ok) { Console.WriteLine((ok ? "  ok     " : "  FALLO  ") + q); if (!ok) mal++; };
             Directory.CreateDirectory(Datos.Carpeta);
-            string de = " " + Instalacion.Usuario, donde = Path.Combine(Datos.Carpeta, "listas" + de + ".txt"), suya = Datos.Texto("cuenta" + de, "");
-            Datos.Poner("sala ajustes", ""); File.Delete(donde);
+            string de = " " + Instalacion.Usuario, AJUSTES = "sala ajustes" + de, donde = Path.Combine(Datos.Carpeta, "listas" + de + ".txt"), suya = Datos.Texto("cuenta" + de, "");
+            Datos.Poner(AJUSTES, ""); File.Delete(donde);
+            string mismo = Path.Combine(Datos.Carpeta, "ajustes.txt");
+            File.AppendAllText(mismo, "cuenta de otro=lo suyo\r\n" + AJUSTES + "=lo del otro\r\n"); Datos.Poner(AJUSTES, "lo mio");
+            ver("lo que apunta otro usuario de Windows en el mismo archivo no se pierde", File.ReadAllText(mismo).Contains("cuenta de otro=lo suyo") && File.ReadAllText(mismo).Contains(AJUSTES + "=lo mio") && Datos.Texto("cuenta de otro", "") == "lo suyo");
+            Datos.Poner("cuenta de otro", ""); Datos.Poner(AJUSTES, "");
             string era = Servidor("ws://127.0.0.1:9");              // uno que no contesta
             Action<string, object> pon = delegate(string q, object v) { typeof(Cuenta).GetField(q, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, v); };
             ver("la contraseña se estira igual que en la pagina para cambiarla", Cuenta.Estirar("José Ñandú", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42" && Cuenta.Estirar("JOSE nandu", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42");
@@ -283,8 +309,8 @@ namespace VigilanteLoL
                 ver("y le da sus listas de canciones", oye(3000) == "{\"t\":\"listas\",\"listas\":[]}");
                 ver("con la sala abierta lo sabe", Sala.Abierta || !Sala.Hay);
                 di("{\"t\":\"ajustes\",\"ajustes\":{\"modo\":\"tecla\",\"vk\":124}}"); di("basura"); di("{\"t\":\"tecla\",\"vk\":99999}"); di("{\"t\":\"tecla\",\"vk\":124}");
-                for (int i = 0; i < 20 && Datos.Texto("sala ajustes", "") == ""; i++) Thread.Sleep(100);
-                ver("guarda sus ajustes y aguanta mensajes raros", Datos.Texto("sala ajustes", "") == "{\"modo\":\"tecla\",\"vk\":124}");
+                for (int i = 0; i < 20 && Datos.Texto(AJUSTES, "") == ""; i++) Thread.Sleep(100);
+                ver("guarda sus ajustes y aguanta mensajes raros", Datos.Texto(AJUSTES, "") == "{\"modo\":\"tecla\",\"vk\":124}");
                 if (conTecla)
                 {
                     Thread.Sleep(600);                              // F13: una tecla que no hace nada en ningun sitio
@@ -307,7 +333,7 @@ namespace VigilanteLoL
                 ver("de otras teclas no dice nada, y avisa de que empieza una partida", j == "{\"t\":\"juego\",\"si\":true}");
                 w.Abort();
             }
-            pon("sesion", ""); pon("nombre", ""); pon("codigo", ""); Datos.Poner("sala ajustes", ""); Datos.Poner("cuenta" + de, suya); Datos.Poner("listas por subir" + de, false);
+            pon("sesion", ""); pon("nombre", ""); pon("codigo", ""); Datos.Poner(AJUSTES, ""); Datos.Poner("cuenta" + de, suya); Datos.Poner("listas por subir" + de, false);
             Servidor(era);
             return mal;
         }
@@ -320,9 +346,18 @@ namespace VigilanteLoL
             const System.Reflection.BindingFlags S = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
             Directory.CreateDirectory(cual);
             typeof(Datos).GetField("Carpeta", S).SetValue(null, cual);
-            ((Dictionary<string, string>)typeof(Datos).GetField("ajustes", S).GetValue(null)).Clear();
-            typeof(Datos).GetMethod("Leer", S).Invoke(null, null);
+            DeNuevo();
         }
+        /// <summary>Como si el programa se acabara de abrir: olvida lo que sabe y vuelve a leer sus ajustes del disco.</summary>
+        static bool DeNuevo()
+        {
+            const System.Reflection.BindingFlags S = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            foreach (string que in new string[] { "ajustes", "suyas", "decidido" }) ((System.Collections.IDictionary)typeof(Datos).GetField(que, S).GetValue(null)).Clear();
+            foreach (string que in new string[] { "mios", "cerrar", "conservar" }) ((HashSet<string>)typeof(Datos).GetField(que, S).GetValue(null)).Clear();
+            typeof(Datos).GetField("leido", S).SetValue(null, false);
+            return (bool)typeof(Datos).GetMethod("Releer", S).Invoke(null, new object[] { 2 });
+        }
+
         /// <summary>El programa sin su ventana: hace lo que le mandan por la entrada, una orden por linea, y contesta con una linea.</summary>
         static int SalaViva(string servidor, string carpeta)
         {
@@ -405,6 +440,11 @@ namespace VigilanteLoL
                 foreach (App x in App.Lista(f)) Console.WriteLine("{0,-9} {1,-34} {2,5} MB {3} {4} | {5}", x.Trato, x.Nombre, x.Memoria >> 20, x.ConVentana ? "VENTANA" : "       ", Reglas.Tipo(x.Nombre), x.Titulo);
             }
             else if (modo == "graficos") return Graficos2(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos")) + Graficos3(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
+            else if (modo == "motor") return Motor.Correr(a.Length > 1 ? a[1] : "");
+            else if (modo == "revision") return Revision.Probar();
+            else if (modo == "actualizar") return Actualizar.Probar();
+            else if (modo == "paginas") return Paginas.Correr(a);              // la ventana entera, pagina por pagina
+            else if (modo == "muestra") return Escaparate.Correr(a);           // fotos de las piezas dibujadas
             else if (modo == "sala") return SalaLocal(false);
             else if (modo == "sonido")                                  // quien suena, y como llega el sonido de uno
             {
