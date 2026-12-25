@@ -10,7 +10,7 @@ New-Item -ItemType Directory $dir | Out-Null
 Copy-Item "$raiz\tmp\prueba.exe", "$raiz\tmp\falso.exe" $dir
 $alto = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $cola = @(@('actualizar', 'muestra FOTOS 1 morado', 'motor', 'paginas FOTOS 1 1000x660 morado', 'paginas FOTOS 1 860x560 blanco', 'paginas FOTOS 1.25 1000x640 morado', 'paginas FOTOS 1.25 860x510 azul',
-    'paginas FOTOS 1.5 900x480 cian', 'paginas FOTOS 2 1000x660 rosa', 'revision', 'graficos', 'cuentas', 'sala', 'reglas', 'encendido') | Where-Object { $_ -like "$Solo*" })
+    'paginas FOTOS 1.5 900x480 cian', 'paginas FOTOS 2 1000x660 rosa', 'revision', 'graficos', 'cuentas', 'sala', 'reglas', 'encendido', 'dedo') | Where-Object { $_ -like "$Solo*" })
 $en = New-Object System.Collections.ArrayList; $mal = 0; $n = 0; $empieza = Get-Date
 function Abrir([string]$que) {
     $script:n++; $a = "$dir\$($script:n)"; $f = '-'

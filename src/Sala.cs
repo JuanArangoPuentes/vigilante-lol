@@ -90,8 +90,11 @@ namespace VigilanteLoL
             }
         }
 
-        /// <summary>Lo justo para una llamada: nada de extensiones, sincronizar ni traducir.</summary>
-        public const string LIGERO = " --no-first-run --no-default-browser-check --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling"
+        /// <summary>
+        /// Lo justo para una llamada: nada de extensiones, sincronizar ni traducir. Y que al esconder la ventana la pagina no pase a un
+        /// segundo plano: con el procesador lleno, por un juego, la voz y la musica se cortaban hasta tres segundos al cerrarla.
+        /// </summary>
+        public const string LIGERO = " --no-first-run --no-default-browser-check --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding"
             + " --disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msEdgeShoppingAssistant,SpareRendererForSitePerProcess";
 
         /// <summary>Cuando se abrio la ultima ventana: la de la sala o la musica, y la del administrador.</summary>

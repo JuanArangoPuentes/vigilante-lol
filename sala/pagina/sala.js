@@ -208,7 +208,15 @@ programa.addEventListener('tecla', e => voz?.pulsar(e.dato.si && !escribiendo())
 programa.addEventListener('juego', e => { estado.juego = e.dato.si; red?.decir({ juego: e.dato.si }); if (charla) charla.jugando = e.dato.si; });
 // La nueva se queda con el programa, y a esta se le corta: aqui ya no se puede hacer nada.
 programa.addEventListener('otra', () => { repetida = true; if (red) fuera(REPETIDA); else { voz?.cerrar(); musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = REPETIDA; } $('volver').hidden = true; if (propia) window.close(); });
-programa.addEventListener('cerrado', () => { if (!yo || repetida) return; voz?.pulsar(false); sigue('programa', CERRADO + (red && aj.modo === 'tecla' ? ' La tecla para hablar tampoco funciona: en Configuración se puede hablar sin ella.' : '')); ensena(); });
+programa.addEventListener('corte', () => voz?.pulsar(false));      // ya no se sabria cuando se suelta la tecla
+/** Era solo un corte. El programa ha olvidado lo de esta ventana: se le cuenta otra vez. */
+programa.addEventListener('vuelta', ({ dato: d }) => {
+  if (d.sesion !== yo.sesion || d.sala?.id !== yo.sala?.id) return location.reload();
+  const sala = donde; viva = donde = ''; vive(); if (sala) estoy(sala);
+  if (red) { tecla(); if (red.programa) callaPrograma(); }
+  if (d.juego !== estado.juego) programa.dispatchEvent(Object.assign(new Event('juego'), { dato: { si: d.juego } }));
+});
+programa.addEventListener('cerrado', () => { if (!yo || repetida) return; sigue('programa', CERRADO + (red && aj.modo === 'tecla' ? ' La tecla para hablar tampoco funciona: en Configuración se puede hablar sin ella.' : '')); ensena(); });
 
 // ---------------------------------------------------------------- pantalla
 function parar() { for (const t of red?.pantalla?.getTracks() ?? []) t.stop(); $('compartir').textContent = 'Compartir pantalla o ventana'; $('compartir').classList.remove('activo'); }
@@ -275,7 +283,7 @@ let grifo = null;
 function callaPrograma() {
   $('suenan').hidden = true; $('compartir-sonido').textContent = 'Compartir el sonido de un programa'; $('compartir-sonido').classList.remove('activo');
   if (!red?.programa) return;
-  programa.alSonar = null; programa.decir({ t: 'capta', pid: 0 }); red.sonar(null); grifo?.disconnect(); grifo = null; $('pista').textContent = '';
+  programa.alSonar = null; programa.decir({ t: 'capta', pid: 0 }); red.sonar(null); grifo?.disconnect(); grifo = null; voz.prestar(false); $('pista').textContent = '';
 }
 $('compartir-sonido').onclick = () => { if (red.programa) return callaPrograma(); if ($('suenan').hidden) programa.decir({ t: 'suenan', pid: proceso }); else $('suenan').hidden = true; };
 programa.addEventListener('suenan', e => {
@@ -283,7 +291,7 @@ programa.addEventListener('suenan', e => {
   d.replaceChildren(crea('span', '', l.length ? '¿Cuál?' : 'Ahora mismo no suena ningún programa. Pon la canción y vuelve a pulsar.'), ...l.map(p => { const b = crea('button', '', p.nombre); b.type = 'button'; b.onclick = () => captar(p); return b; }));
 });
 async function captar(p) {
-  $('suenan').hidden = true;
+  $('suenan').hidden = true; voz.prestar(true);
   await voz.ctx.audioWorklet.addModule('grifo.js');
   const sale = new MediaStreamAudioDestinationNode(voz.ctx, { channelCount: 2 });
   grifo = new AudioWorkletNode(voz.ctx, 'grifo', { numberOfInputs: 0, outputChannelCount: [2] }); grifo.connect(sale);

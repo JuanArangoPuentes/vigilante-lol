@@ -46,7 +46,7 @@ function acepta(q, h, alMensaje, alCerrar) {
 
 export const ALTA = 'a1b2c3d4'.repeat(8);
 export function arrancar(puerto) {
-  const sql = memoria(), central = new Central(sql, { alta: ALTA, jefe: 'Jefe' }), salas = new Map(), abiertos = new Set(), programas = new Map(), usuarios = new Map(), propio = `http://127.0.0.1:${puerto}`;
+  const sql = memoria(), central = new Central(sql, { alta: ALTA, jefe: 'Jefe' }), salas = new Map(), abiertos = new Set(), programas = new Map(), idos = new Set(), usuarios = new Map(), propio = `http://127.0.0.1:${puerto}`;
   const youtube = { clave: 'de mentira', pide: async u => Response.json({ items: [1, 2, 3].map(n => ({ id: { videoId: 'video' + n + 'abcde' }, snippet: { title: decodeURIComponent(/&q=([^&]*)/.exec(u)[1]) + ' &amp; n&#250;mero ' + n, channelTitle: 'Cantante - Topic' } })) }) };
   const sala = id => { let s = salas.get(id); if (!s) salas.set(id, s = { sala: new Sala(memoria()), gente: new Set() }); return s; };
   const mundo = { central, buscar: (c, q) => buscar(sql, c, q, youtube.clave, Date.now(), youtube.pide), avisar: async o => { const s = sala(o.sala); s.sala.orden(o, [...s.gente]); } };
@@ -65,16 +65,16 @@ export function arrancar(puerto) {
     // /<usuario>/archivo: cada participante de mentira tiene su "programa".
     const m = ruta.match(/^\/([a-z]+)\/([a-z]+\.(?:html|css|js|jpg))?$/);
     if (!m) { r.writeHead(404); return r.end(); }
-    const f = m[2] ?? 'index.html';
+    const f = m[2] ?? 'index.html'; if (!m[2]) { idos.delete(m[1]); idos.delete(m[1] + ' panel'); }
     try { const b = await readFile(new URL(f === 'logo.jpg' ? '../../recursos/logo.jpg' : '../pagina/' + f, import.meta.url)); r.writeHead(200, { 'Content-Type': TIPO[f.split('.')[1]], 'Cache-Control': 'no-store' }); r.end(b); }
     catch { r.writeHead(404); r.end(); }
   });
   s.on('upgrade', (q, h) => {
     const p = q.url.match(/^\/([a-z]+)\/(programa|musica|panel)$/);
     if (p) {
-      const u = usuarios.get(p[1]);
-      if (!u) return h.destroy();
-      const cual = p[1] + (p[2] === 'panel' ? ' panel' : ''), c = acepta(q, h, t => {
+      const u = usuarios.get(p[1]), cual = p[1] + (p[2] === 'panel' ? ' panel' : '');
+      if (!u || idos.has(cual)) return h.destroy();
+      const c = acepta(q, h, t => {
         const m = lee(t); u.dicho.push(m);
         if (m?.t === 'ajustes') u.ajustes = JSON.stringify(m.ajustes);
         if (m?.t === 'listas') u.listas = m.listas;
@@ -120,7 +120,10 @@ export function arrancar(puerto) {
     async comoJefe(ruta, cual) { const p = await mandos.admin('panel'), s = p.salas.find(x => x.nombre === cual); const u = { usuario: 'Jefe', codigo: jefe.codigo, sesion: jefe.sesion, admin: true, ajustes: '', dicho: [], sala: s ? { id: s.id, nombre: s.nombre } : null }; usuarios.set(ruta, u); return u; },
     /** Lo que el programa le cuenta a su ventana: la tecla, o que ha empezado una partida. La del administrador es «ruta panel». */
     programa(ruta, o) { programas.get(ruta)?.envia(JSON.stringify(o)); },
-    cerrarPrograma(ruta) { programas.get(ruta)?.adios(); },
+    /** Se cierra, y ya no contesta hasta que se abra otra vez su ventana. */
+    cerrarPrograma(ruta) { idos.add(ruta); programas.get(ruta)?.adios(); },
+    /** Solo se corta: el programa sigue ahi. */
+    cortarPrograma(ruta) { programas.get(ruta)?.adios(); },
     /** Se cae el servidor de la sala: corta a todos y no deja volver hasta levantar(). */
     caer() { cortado = true; for (const c of abiertos) c.adios(); }, levantar() { cortado = false; },
     /** Las siguientes n veces que alguien se presente, no se le contesta. */

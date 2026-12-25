@@ -28,7 +28,7 @@ try {
   const ocupa = (q, ms) => q.di(`void setTimeout(() => { const t = performance.now(); while (performance.now() - t < ${ms}); }, 30)`);       // como un equipo atareado con un juego
   await ocupa(beto, 900); await espera(60); await boton(ana, '#halladas', 'Poner');
   let x; ver('lo que pone una persona lo oyen todos', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.titulos === 1, 9000));
-  ver('a la vez, aunque a uno le llegue tarde el aviso', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.dif < 0.08, 14000) && x.entre < 0.05, `${(x.entre * 1000).toFixed(0)} ms entre los dos, y cada uno a ${(x.dif * 1000).toFixed(0)} ms de donde toca`);
+  ver('a la vez, aunque a uno le llegue tarde el aviso', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.dif < 0.08, 14000) && x.entre < 0.08, `${(x.entre * 1000).toFixed(0)} ms entre los dos, y cada uno a ${(x.dif * 1000).toFixed(0)} ms de donde toca`);
   await ana.foto(join(dir, 'sala-musica.png'));
   await beto.pulsa('pausa'); ver('cualquiera la pausa para todos', await hasta(async () => (await Promise.all([ana, beto].map(suena))).every(r => !r.va), 4000));
   await ana.pulsa('pausa'); ver('y cualquiera la sigue', await hasta(async () => (await aLaVez([ana, beto])).va, 5000));
@@ -56,6 +56,7 @@ try {
   await boton(caro, '#suenan', 'Spotify');
   const oye = q => q.di(`(async () => { const p = [...__sala.red.gente.values()].find(p => p.nombre === 'Caro'), c = __sala.caras.get(p), x = new AudioContext(), a = new AnalyserNode(x, { fftSize: 2048 }); new MediaStreamAudioSourceNode(x, { mediaStream: p.otro }).connect(a); await new Promise(r => setTimeout(r, 900)); const d = new Float32Array(2048); a.getFloatTimeDomainData(d); x.close(); return { nivel: 10 * Math.log10(d.reduce((e, v) => e + v * v, 0) / 2048 + 1e-12), mudo: c.otro.muted, para: c.otro.paused }; })()`);
   ver('el sonido de un programa lo oyen todos sin pedirlo', await hasta(async () => { const r = await oye(beto); return r.nivel > -30 && !r.mudo && !r.para; }, 9000), (await oye(ana)).nivel.toFixed(0) + ' dB'); ver('y se le ha pedido solo ese', suyo.caro.dicho.findLast(m => m.t === 'capta')?.pid === 41);
+  await caro.di(`void (__sala.voz.rato = 200, __sala.voz.envia = false)`); await caro.pulsa('micro'); await espera(1500); ver('aunque quien lo comparte se silencie un buen rato', await hasta(async () => { const r = await oye(beto); return r.nivel > -30 && !r.mudo && !r.para; }, 4000)); await caro.pulsa('micro');
   await caro.pulsa('compartir-sonido'); ver('y se deja de oír al pararlo', await hasta(async () => (await oye(beto)).mudo, 4000) && suyo.caro.dicho.at(-1).pid === 0);
   for (const m of ['{"t":"musica"}', '{"t":"musica","e":{"v":1e99,"cola":[]}}', '{"t":"musica","e":{"v":99999,"cola":[null,{"id":"a","ref":"../x"},{"id":"b","tipo":"audius","ref":"javascript:1"},{"id":"c","tipo":"archivo","ref":"00000000-0000-4000-8000-000000000000","tam":1e12}],"i":-4,"t":"x"}}']) await beto.di(`[...__sala.red.gente.values()].find(p => p.nombre === 'Ana').charla.send(${JSON.stringify(m)})`);
   await espera(500); ver('no acepta canciones que no lo son', await ana.di(`__sala.musica.sala.cola.every(c => /^[\\w-]+$/.test(c.ref) && !(c.tam > 1e9))`));

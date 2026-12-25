@@ -48,7 +48,7 @@ try {
   await web.orden('Page.navigate', { url: 'about:blank' }); await web.orden('Page.navigate', { url: enlace }); ver('el enlace no vale dos veces', await hasta(async () => (await dice(web, '#dice')).includes('ya se ha usado')));
 
   await panel.ir(`${U}/jefe/?3#admin`); const fila = (quien, que) => panel.di(`[...[...document.querySelectorAll('#admin section:last-child tr')].find(r => r.textContent.startsWith(${JSON.stringify(quien)})).querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(que)}).click()`);
-  ver('una cuenta sin estrenar no sale como vista hace siglos', (await dice(panel, '#admin')).includes('Sin usar todavía'));
+  ver('una cuenta sin estrenar no sale como vista hace siglos', await hasta(async () => (await dice(panel, '#admin')).includes('Sin usar todavía')));
   await panel.di(`document.querySelector('#admin section:last-child').scrollIntoView()`); await panel.foto(join(dir, 'admin-cuentas.png'));
   await fila('Jefe', 'Cambiar contraseña'); ver('también puede cambiar la suya', await hasta(async () => (await dice(panel, '#admin')).includes('Enlace para Jefe. Se abre y se escribe la contraseña nueva')));
   await fila('Beto', 'Bloquear'); ver('bloquea una cuenta: no puede usar el programa', await hasta(async () => (await api('latido', { sesion: r.sesion })).bloqueada === true));

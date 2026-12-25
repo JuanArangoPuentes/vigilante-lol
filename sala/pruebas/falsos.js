@@ -27,7 +27,7 @@ export class Voz extends EventTarget {
   }
   async abrir() { if (E.entrando) await new Promise(nada); }
   medir(si) { if (si) setTimeout(() => this.dispatchEvent(new Event('nivel')), 30); }
-  revisar() {} silenciar() {} limpiar() {} subir() {} usarTecla() {} pulsar() {} cerrar() {}
+  revisar() {} silenciar() {} limpiar() {} subir() {} usarTecla() {} pulsar() {} prestar() {} cerrar() {}
 }
 
 export const CALIDAD = { fluida: {}, nitida: {}, rapida: {} };
@@ -46,7 +46,7 @@ export class Red extends EventTarget {
     await luego(20); this.unida = true; this.nombre = E.sala ?? 'Los panas';
     (E.gente ?? []).forEach((f, i) => {
       const { va = 'connected', habla, micro = true, sonido = true, pantalla: comparte = false, juego = false, musica = false, ...p } = f;
-      this.gente.set('p' + i, { id: 'p' + i, codigo: 'C0D' + i + '-X' + i + 'Y2', ...p, estado: { micro, sonido, pantalla: comparte, juego, musica }, pc: { connectionState: va }, oye: { getSynchronizationSources: () => [{ audioLevel: habla ? .3 : 0 }] }, video: comparte ? pantalla() : null });
+      this.gente.set('p' + i, { id: 'p' + i, codigo: 'C0D' + i + '-X' + i + 'Y2', ...p, estado: { micro, sonido, pantalla: comparte, juego, musica }, pc: { connectionState: va }, oye: [{ getSynchronizationSources: () => [{ audioLevel: habla ? .3 : 0 }] }], video: comparte ? pantalla() : null });
     });
     suceso(this, 'permisos'); suceso(this, 'cambio');
     suceso(this, 'chat', { t: 'historia', l: E.chat ?? [], mas: !!E.mas });
@@ -54,7 +54,7 @@ export class Red extends EventTarget {
     if (E.cola) suceso(this, 'dicho', { p: this.gente.get('p0') ?? {}, m: { t: 'musica', e: { v: 1, por: 'x', cola: E.cola, i: 0, suena: true, t: E.va ?? 134, en: performance.now() } } });
   }
   quien() {} decir(o) { Object.assign(this.estado, o); suceso(this, 'cambio'); }
-  pedir() {} sonar() {} salir() { this.vivo = false; }
+  pedir() {} sonar() {} hablar() {} salir() { this.vivo = false; }
   async calidad() { return null; }
   mirar(p, si) { p.viendo = si; }
   async compartir(f) { this.pantalla = f; suceso(this, 'cambio'); }

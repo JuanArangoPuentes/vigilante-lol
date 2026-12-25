@@ -3,6 +3,8 @@
 //   node ventana.mjs <carpeta corta, con las voces> <prueba.exe> sala|caidas|musica : no dependen unas de otras
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { Worker } from 'node:worker_threads';
 import { join } from 'node:path';
 import { equipo } from './equipo.mjs';
 import { arrancar } from './servidor.mjs';
@@ -91,6 +93,11 @@ async function deCaidas() {
   await marca(); let t = Date.now(); void c.ana.orden('Page.crash').catch(() => {}); ver('si se cae la página estando escondida, vuelve sola a la sala', await vuelve(), Date.now() - t + ' ms');
   const suyo = +execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'").ProcessId`], { encoding: 'utf8' }).trim().split(/\s+/)[0];
   await marca(); t = Date.now(); if (suyo) process.kill(suyo); ver('y si se cae el navegador entero, también', !!suyo && await vuelve(), Date.now() - t + ' ms'); await quieta(SALA, 'escondida', 'sin ponerse delante de nada');
+  // ---------------------------------------------- solo se cae su parte de red: la pagina sigue, y se vuelve a enganchar a todo
+  await c.ana.cerrar(); await hasta(async () => await c.solos() === 0, 15000); ver('entra otra vez', await c.entra('sinred')); await c.esconde(); await c.ana.di(`void (globalThis.marca = 1)`);
+  const red = +execFileSync('powershell', ['-NoProfile', '-Command', `$l = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"; $n = ($l | ? { $_.ParentProcessId -eq ${c.ana.proceso.pid} }).ProcessId; ($l | ? { $_.ParentProcessId -eq $n -and $_.CommandLine -match 'network.mojom.NetworkService' }).ProcessId`], { encoding: 'utf8' }).trim();
+  t = Date.now(); if (red) process.kill(red); await espera(2500); ver('si se cae solo la red del navegador, se la vuelve a oír', !!red && await hasta(async () => (await oye(beto, 800)).suena && (await oye(c.ana, 800)).suena, 30000), Date.now() - t + ' ms');
+  ver('sin decir que el programa se ha cerrado, que no es verdad', await c.ana.di(`globalThis.marca === 1 && document.getElementById('aviso').textContent === ''`)); await quieta(SALA, 'escondida', 'ni asomar la ventana'); const i = await icono(['En la sala Los panas']); ver('y el icono sigue diciendo que está en la sala', /En la sala Los panas/.test(i), i);
   // ---------------------------------------------- se cierra el programa con ella dentro
   t = Date.now(); await pc.ventana('icono', 'Salir'); ver('al salir del programa sale también de la sala, y se ve enseguida', await hasta(async () => await c.solos() === 0, 6000), Date.now() - t + ' ms');
   ver('y no queda ninguna ventana', await hasta(async () => c.ana.proceso.exitCode !== null, 5000));
@@ -103,9 +110,13 @@ async function deMusica() {
   await pc.manda('crear', 'Ana', 'cuatro'); await pc.manda('ventana');
   const catalogo = u => /\/stream/.test(u) ? { tipo: 'audio/wav', cuerpo: wav } : { tipo: 'application/json', cuerpo: Buffer.from('{"data":[]}') };
   const pon = async nombre => { const q = await abre(nombre, 'limpia.wav', '#musica'); await hasta(() => q.di(`!!globalThis.__sala?.musica`), 20000); await q.responde('https://api.audius.co/*', catalogo); await q.di(`__sala.musica.poner({ tipo: 'audius', ref: 'larga', titulo: 'Canción larga', artista: 'A', dura: 60 })`); return q; };
-  const va = q => q.di(`(async () => { const m = __sala.musica.audio, a = m.currentTime; await new Promise(r => setTimeout(r, 1500)); return !m.paused && m.currentTime - a > 1.2 && m.currentTime - a < 1.8; })()`);
+  let cuanto = ''; const va = q => q.di(`(async () => { const m = __sala.musica.audio, a = m.currentTime; let dato; await new Promise(r => setTimeout(r, 1500)); const v = m.currentTime - a; dato = (m.paused ? 'parada, ' : '') + v.toFixed(2) + ' s de 1,50'; return { va: !m.paused && v > 1.2 && v < 1.8, dato }; })()`).then(r => { cuanto = r.dato; return r.va; });
   let q = await pon('musica'); ver('suena una canción', await hasta(() => va(q), 12000)); await quieta(MUSICA, 'a la vista', 'con su ventana');
-  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'escondida', 'al cerrarla con la X se esconde'); ver('y la canción sigue, sin saltos', await va(q) && await va(q)); await aLaPar(q, 'a la par del juego');
+  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'escondida', 'al cerrarla con la X se esconde'); ver('y la canción sigue, sin saltos', await va(q) && await va(q), cuanto); await aLaPar(q, 'a la par del juego');
+  // Lo mismo con el procesador lleno, que es como lo deja un juego: se esconde, y no se puede notar.
+  await pc.ventana('icono', 'Ver la música'); await como(MUSICA, 'a la vista'); const juego = Array.from({ length: 2 * availableParallelism() }, () => new Worker('for (;;);', { eval: true })); await espera(800);
+  const salto = q.di(`(async () => { const m = __sala.musica.audio, t0 = performance.now(); let salta = 0, a = m.currentTime, t = t0; while (performance.now() - t0 < 5000) { await new Promise(r => setTimeout(r, 50)); const ya = performance.now(), v = m.currentTime; salta = Math.max(salta, Math.abs((v - a) * 1000 - (ya - t))); a = v; t = ya; } return m.paused ? 9999 : Math.round(salta); })()`);
+  await espera(1000); await pc.ventana('equis', MUSICA); const s1 = await salto; await Promise.all(juego.map(w => w.terminate())); await quieta(MUSICA, 'escondida', 'con el procesador lleno también se esconde'); ver('sin que la canción se corte', s1 < 300, s1 + ' ms');
   let i = await icono(['Suena música', 'Ver la música', 'Parar la música']); ver('el icono junto al reloj lo dice', /Suena música/.test(i) && /Ver la música/.test(i), i);
   await pc.ventana('icono', 'Ver la música'); await quieta(MUSICA, 'a la vista', 'desde él se vuelve a ver');
   await pc.ventana('equis', MUSICA); await como(MUSICA, 'escondida'); await pc.ventana('icono', 'Parar la música'); await quieta(MUSICA, 'no está', '«Parar la música» la quita del todo'); i = await icono(['Panas crew'], ['Suena', 'Parar']); ver('y el icono vuelve a estar como siempre', !/Suena|Parar/.test(i), i);

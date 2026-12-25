@@ -142,6 +142,7 @@ namespace VigilanteLoL
     class Dedo
     {
         readonly Control donde; readonly Action repinta; Timer reloj; double ahora = Mago.DEDO, desde, hasta = Mago.DEDO; int empezo, dura; Bitmap mano; float escala;
+        internal static Func<Form, bool> SeVe = delegate(Form f) { return Form.ActiveForm == f && Nativo.Animaciones; };
         public Dedo(Control donde, Action repinta) { this.donde = donde; this.repinta = repinta; }
         /// <summary>Hacia donde senala en este momento.</summary>
         public double Grados { get { return ahora; } }
@@ -150,7 +151,7 @@ namespace VigilanteLoL
             if (grados == hasta) return;
             hasta = grados;
             Form f = donde.IsHandleCreated && donde.Visible ? donde.FindForm() : null;
-            if (f == null || Form.ActiveForm != f || !Nativo.Animaciones) { Parar(); return; }
+            if (f == null || !SeVe(f)) { Parar(); return; }
             desde = ahora; empezo = Environment.TickCount; dura = (int)Math.Min(620, 240 + 3.2 * Math.Abs(hasta - desde));
             if (reloj == null) { reloj = new Timer(); reloj.Interval = 15; reloj.Tick += delegate { Paso(); }; }
             reloj.Start();

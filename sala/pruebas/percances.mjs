@@ -77,6 +77,12 @@ try {
   ver('si no se puede preparar el sonido, se dice y se puede probar otra vez', await dice(beto, 'dice', 'No se ha podido preparar el sonido de la sala. Prueba a entrar otra vez.') && await beto.di(`!document.getElementById('volver').hidden`) && await hasta(async () => await motores(beto) === 0, 3000));
   await beto.di(`AudioWorklet.prototype.addModule = __x.deja`); await beto.pulsa('volver'); ver('y al arreglarse, entra', await hasta(() => beto.di(`!!__sala.red?.unida`)));
 
+  // ---------------------------------------------------------------- se corta con el programa, pero el programa sigue ahi
+  const dicho = (await s.usuario('ana', 'Ana', SALA)).dicho; Object.assign(await s.usuario('ana', 'Ana', SALA), { color: '#12aB9f', dicho }); await ana.di(`(() => { Object.assign(__sala.aj, { modo: 'tecla', vk: 77 }); globalThis.marca = 1; })()`); const dice0 = await texto(ana, 'aviso');
+  s.cortarPrograma('ana'); ver('si solo se corta la conexión con el programa, se vuelve a enganchar', await hasta(async () => ['vive', 'dentro', 'tecla'].every(t => dicho.some(m => m.t === t)), 6000), dicho.map(m => m.t + ' ' + (m.que ?? m.vk ?? '')).join(', '));
+  ver('contándole otra vez que está en la sala y la tecla que hay que mirar', dicho.some(m => m.t === 'vive' && m.que === 'sala') && dicho.some(m => m.t === 'dentro' && m.sala) && dicho.some(m => m.t === 'tecla' && m.vk === 77));
+  const dice1 = await texto(ana, 'aviso'); ver('sin decir nada ni salir de la sala', dice1 === dice0 && await ana.di(`globalThis.marca === 1 && __sala.red.unida`), dice1 === dice0 ? undefined : `${dice0} | ${dice1}`); await ana.di(`void (__sala.aj.modo = 'voz')`);
+
   // ---------------------------------------------------------------- el programa se cierra
   s.cerrarPrograma('ana'); ver('si el programa se cierra, se dice en la sala, y se sigue hablando', await dice(ana, 'aviso', CERRADO) && await vivo(ana) && await ana.di(`__sala.red.unida`));
   await ana.pulsa('salir'); n = await ana.di(`__x.motores.length`); await ana.pulsa('volver'); await espera(800);

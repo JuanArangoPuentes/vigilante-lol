@@ -485,6 +485,7 @@ namespace VigilanteLoL
             else if (modo == "encendido") return Encendido.Probar();           // que se abra solo, sin ventana, y siga abierto
             else if (modo == "programa") return Encendido.Programa(a);         // el programa entero, como lo abre Windows
             else if (modo == "paginas") return Paginas.Correr(a);              // la ventana entera, pagina por pagina
+            else if (modo == "dedo") return Dedos.Probar();                    // la mano gira, y lo demas no se mueve
             else if (modo == "muestra") return Escaparate.Correr(a);           // fotos de las piezas dibujadas
             else if (modo == "sala") return SalaLocal(false);
             else if (modo == "sonido")                                  // quien suena, y como llega el sonido de uno

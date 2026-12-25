@@ -106,9 +106,15 @@ export class Voz extends EventTarget {
   silenciar(si) {
     this.encendido = !si;
     for (const t of this.flujo?.getAudioTracks() ?? []) t.enabled = !si;
-    // Silenciado un buen rato, el motor de sonido no hace falta. Al volver arranca antes de que de tiempo a decir nada.
+    this.#descansa();
+  }
+  /** Por el mismo motor pasa el sonido de un programa que se comparte con la sala: mientras tanto no para, aunque el microfono este silenciado. */
+  prestar(si) { this.prestado = si; this.#descansa(); }
+  /** Silenciado un buen rato, el motor de sonido no hace falta. Al volver arranca antes de que de tiempo a decir nada. */
+  #descansa() {
     clearTimeout(this.siesta);
-    if (si) this.siesta = setTimeout(() => { if (!this.envia) this.ctx?.suspend(); }, this.rato); else if (this.ctx?.state === 'suspended') this.ctx.resume();
+    if (!this.encendido && !this.prestado) this.siesta = setTimeout(() => { if (!this.envia) this.ctx?.suspend(); }, this.rato);
+    else if (this.ctx?.state === 'suspended') this.ctx.resume();
   }
 
   /** Cuanto se le sube o se le baja la voz a esta persona antes de enviarla. */
