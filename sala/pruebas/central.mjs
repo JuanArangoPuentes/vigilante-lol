@@ -10,6 +10,8 @@ ver('por el programa nadie se hace administrador', alta('Ana', 'uno', { alta: EN
 ver('la cuenta del administrador ya está, y sin su enlace no se entra', !!entra('Mando', '').mal && c.quien({ enlace: ENLACE }, t).nombre === 'Mando' && !!c.quien({ enlace: k('otro') }, t).mal);
 c.cambiar({ enlace: ENLACE, clave: k('larga y secreta') }, t); const mando = entra('mando', 'larga y secreta');
 ver('con el enlace pone su contraseña, y ya es el administrador', mando.admin === true && /^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(mando.codigo));
+const aMedias = memoria(), jefes = d => new Central(aMedias, d, t).todas('SELECT nombre FROM cuentas WHERE admin = 1').map(x => x.nombre).join();
+ver('si las claves llegan de una en una, espera al nombre para crearla', jefes({}) === '' && jefes({ alta: ENLACE }) === '' && jefes({ alta: ENLACE, jefe: ' ' }) === '' && jefes({ alta: ENLACE, jefe: 'Mando' }) === 'Mando');
 new Central(sql, { alta: ENLACE, jefe: 'Mando' }, t); ver('el enlace no vale dos veces, aunque se reinicie el servidor', !!c.quien({ enlace: ENLACE }, t).mal && c.todas('SELECT * FROM cuentas WHERE admin = 1').length === 1);
 new Central(sql, { alta: k('otro enlace'), jefe: 'Otro' }, t); ver('si la pierde, con un valor nuevo sale otro enlace para la misma cuenta', c.quien({ enlace: k('otro enlace') }, t).codigo === mando.codigo && !!entra('Mando', 'larga y secreta').sesion && !!c.quien({ enlace: k('otro enlace') }, t + 31 * 86_400_000).mal);
 ver('nadie puede llamarse como el administrador', !!alta('mándo', 'z').mal && !!alta('ＭＡＮＤＯ', 'z').mal);

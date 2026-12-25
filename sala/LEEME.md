@@ -38,13 +38,20 @@ que gasta la ventana y no entra en el conjunto.
 
 ## Publicar
 
-Desde `sala/`, con una cuenta gratuita de Cloudflare: `npx wrangler deploy`. Las claves van en el servidor y nunca en el
-repositorio, que es público. Se guardan con `npx wrangler secret put <nombre>`:
+Desde `sala/`, con una cuenta gratuita de Cloudflare:
+
+```
+npx wrangler login
+npx wrangler deploy --secrets-file <archivo.json>
+```
+
+Las claves van en el servidor y nunca en el repositorio, que es público: ese archivo se escribe fuera de aquí y se borra
+después. Las que no estén en él se quedan como estaban. Son `{"NOMBRE": "valor"}`:
 
 - `ADMIN_ALTA`: 64 cifras hexadecimales al azar. Con ellas nace la cuenta de administrador, y en
   `https://<servidor>/cambiar#<ADMIN_ALTA>` se le pone la contraseña. Vale 30 días y una sola vez; si se pierde la contraseña,
   con un valor nuevo sale otro enlace para la misma cuenta.
-- `ADMIN_NOMBRE`: cómo se llama esa cuenta.
+- `ADMIN_NOMBRE`: cómo se llama esa cuenta. Hacen falta las dos: con una sola, no nace.
 - `TURN_ID` y `TURN_CLAVE` (Cloudflare > Realtime > TURN): para las redes que no dejan conectar de equipo a equipo.
 - `YOUTUBE_CLAVE` (Google Cloud > YouTube Data API v3): para buscar canciones por su nombre. Sin ella se busca en su página.
 

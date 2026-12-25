@@ -19,9 +19,10 @@ export class Central {
   /**
    * @param alta 64 cifras al azar: con ellas se forma el enlace para que el administrador ponga su contraseña, la primera vez
    * o si la pierde. Cada valor sirve una sola vez, y con uno nuevo sale un enlace nuevo.
-   * @param jefe como se llama la cuenta de administrador, que nace aqui: por el programa no se puede crear
+   * @param jefe como se llama la cuenta de administrador, que nace aqui: por el programa no se puede crear. Mientras falte no
+   * nace: las claves se pueden guardar de una en una, y se quedaria para siempre con un nombre que nadie eligio
    */
-  constructor(sql, { alta = '', jefe = 'Administrador' } = {}, ahora = Date.now()) {
+  constructor(sql, { alta = '', jefe = '' } = {}, ahora = Date.now()) {
     this.sql = sql;
     for (const t of ['cuentas (id TEXT PRIMARY KEY, codigo TEXT UNIQUE, nombre TEXT, igual TEXT, sal TEXT, clave TEXT, admin INTEGER DEFAULT 0, bloqueada INTEGER DEFAULT 0, creada INTEGER, vista INTEGER, version TEXT, en TEXT)',
       'sesiones (h TEXT PRIMARY KEY, cuenta TEXT, creada INTEGER)', 'salas (id TEXT PRIMARY KEY, nombre TEXT, codigo TEXT UNIQUE, creada INTEGER)',
@@ -29,8 +30,9 @@ export class Central {
       'enlaces (h TEXT PRIMARY KEY, cuenta TEXT, hasta INTEGER)', 'avisos (cuenta TEXT PRIMARY KEY, cuando INTEGER)', 'intentos (quien TEXT, cuando INTEGER)',
       'altas (h TEXT PRIMARY KEY)', 'listas (cuenta TEXT PRIMARY KEY, datos TEXT, cuando INTEGER)']) sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
     sql.exec('CREATE INDEX IF NOT EXISTS porNombre ON cuentas (igual)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuenta ON sesiones (cuenta)'); sql.exec('CREATE INDEX IF NOT EXISTS porQuien ON intentos (quien, cuando)');
-    if (!esClave(alta) || this.una('SELECT 1 FROM altas WHERE h = ?', hash(alta))) return;
-    const c = this.una('SELECT id FROM cuentas WHERE admin = 1') ?? this.#nueva(limpio(jefe, 24) || 'Administrador', azar(32), 1, ahora);           // con una contraseña que nadie sabe
+    const nombre = limpio(jefe, 24);
+    if (!nombre || !esClave(alta) || this.una('SELECT 1 FROM altas WHERE h = ?', hash(alta))) return;
+    const c = this.una('SELECT id FROM cuentas WHERE admin = 1') ?? this.#nueva(nombre, azar(32), 1, ahora);           // con una contraseña que nadie sabe
     sql.exec('INSERT INTO altas VALUES (?)', hash(alta)); sql.exec('INSERT INTO enlaces VALUES (?, ?, ?)', hash(alta), c.id, ahora + 30 * DIA);
   }
   #nueva(nombre, clave, admin, ahora) {
