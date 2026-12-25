@@ -1,0 +1,111 @@
+// La ventana de verdad, la que abre el programa con el navegador integrado de Windows. Lo que importa: cerrarla con la X no corta
+// nada, se puede volver a ella, y salir es salir. Va fuera de la pantalla, sin quitarle el teclado a nadie.
+//   node ventana.mjs <carpeta corta, con las voces> <prueba.exe> sala|caidas|musica : no dependen unas de otras
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { equipo } from './equipo.mjs';
+import { arrancar } from './servidor.mjs';
+import { Participante, cerrarTodos, espera, hasta } from './navegador.mjs';
+import { escribir, leer, nivel, por, HZ } from './sonidos.mjs';
+const [dir, original, parte] = process.argv.slice(2), exe = join(dir, 'panas-' + parte + '.exe'), P = { sala: 8792, musica: 8793, caidas: 8794 }[parte], SALA = 'Sala de Panas crew', MUSICA = 'Música de Panas crew', S = JSON.stringify;
+let mal = 0;
+const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que + (dato != null ? '  (' + dato + ')' : '')); if (!ok) mal++; };
+const hay = ['HKLM\\SOFTWARE\\WOW6432Node', 'HKLM\\SOFTWARE', 'HKCU\\SOFTWARE'].some(r => { try { return /EBWebView/.test(execFileSync('reg', ['query', r + '\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', '/v', 'EBWebView'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return false; } });
+if (!hay) { console.log('  ok     este equipo no tiene el navegador integrado: la sala se abre con Edge, que es lo que miran las demás pruebas'); process.exit(0); }
+
+copyFileSync(original, exe);                                      // cada prueba con el suyo: el programa busca su ventana por el titulo y por el .exe
+const s = await arrancar(P), equipos = [];
+const pc = await equipo(exe, dir, 'ventana-' + parte, `ws://127.0.0.1:${P}`); equipos.push(pc);
+const como = async (titulo, debe) => { let c; await hasta(async () => (c = await pc.ventana('como', titulo)) === debe, 6000); return c; };
+const quieta = async (titulo, debe, que) => { const c = await como(titulo, debe); ver(que, c === debe, c); };
+/** El menu del icono junto al reloj, y lo que dice al pasar por encima. */
+const icono = async (tiene, no) => { let t; await hasta(async () => { t = await pc.ventana('icono'); return tiene.every(x => t.includes(x)) && !no?.some(x => t.includes(x)); }, 4000); return t; };
+const abre = (nombre, voz, que = '') => Participante.ventana(exe, nombre, dir, join(dir, voz), pc.url.trim() + que);
+
+/** Lo que le llega a q del otro: si suena, y cuanto ha habido que inventarse porque no llegaba a tiempo. */
+const oye = (q, ms) => q.di(`(async () => {
+  const n = async () => { const r = { e: 0, t: 0, c: 0, p: 0 }; for (const p of __sala.red?.gente.values() ?? []) (await p.pc.getStats()).forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'audio') { r.e += x.totalAudioEnergy; r.t += x.totalSamplesReceived; r.c += x.concealedSamples; r.p += x.packetsLost; } }); return r; };
+  let v = 0; const reloj = setInterval(() => v++, 100), a = await n(); await new Promise(r => setTimeout(r, ${ms})); const b = await n(); clearInterval(reloj);
+  return { suena: b.e - a.e > 1e-4, cortes: (b.c - a.c) / Math.max(1, b.t - a.t) * 100, perdidos: b.p - a.p, vivo: v / (${ms} / 100), junto: [...__sala.red?.gente.values() ?? []].length };
+})()`);
+const dice = o => `cortes ${o.cortes.toFixed(1)} %, perdidos ${o.perdidos}, relojes al ${(o.vivo * 100).toFixed(0)} %`;
+
+/** Ana, con la ventana de verdad, y Beto con la suya, en la misma sala. */
+async function dosEnLaSala() {
+  const limpia = leer(join(dir, 'limpia.wav')), voz = por(limpia, -22 - nivel(limpia)); for (const q of ['ana', 'beto']) escribir(join(dir, q + '-' + parte + '.wav'), voz);
+  const r = { sala: await s.admin('crearsala', { nombre: 'Los panas' }), suya: await pc.manda('crear', 'Ana', 'cuatro') }; await pc.manda('unirse', r.sala.codigo); await pc.manda('ventana'); await s.usuario('beto', 'Beto', 'Los panas');
+  r.beto = await Participante.abrir('beto-' + parte, dir, join(dir, 'beto-' + parte + '.wav'), `http://127.0.0.1:${P}/beto/`); r.solos = () => r.beto.di(`__sala.red.gente.size`);
+  /** Abre la ventana y espera a que los dos se vean. */
+  r.entra = async nombre => { r.ana = await abre(nombre + parte, 'ana-' + parte + '.wav'); return await hasta(() => r.ana.di(`__sala.red?.unida && __sala.red.gente.size === 1 && document.body.className === 'dentro'`), 20000) && await hasta(async () => await r.solos() === 1, 8000); };
+  r.esconde = async () => { await pc.ventana('equis', SALA); return await como(SALA, 'escondida'); };
+  r.limpio = () => { const f = r.beto.fallos.filter(x => !/WebSocket connection to/.test(x)); ver('sin errores en las páginas', f.length === 0, f.slice(0, 3).join(' | ') || undefined); };
+  return r;
+}
+
+async function deSala() {
+  const c = await dosEnLaSala(), { sala, suya, beto } = c;
+  let t = Date.now(); ver('entra en la sala, con el micrófono y sin preguntar nada', await c.entra('ana') && await c.ana.di(`!__sala.voz.fallo`), Date.now() - t + ' ms'); const ana = c.ana;
+  ver('se oyen', await hasta(async () => (await oye(beto, 800)).suena, 15000) && await hasta(async () => (await oye(ana, 800)).suena, 15000));
+  await quieta(SALA, 'a la vista', 'la ventana se ve');
+  await ana.di(`void (globalThis.marca = 'la misma')`);
+
+  // ---------------------------------------------- la X
+  const antes = await Promise.all([oye(beto, 4000), oye(ana, 4000)]);
+  const mide = Promise.all([oye(beto, 6000), oye(ana, 6000)]); await espera(700); await pc.ventana('equis', SALA);
+  const [b, a] = await mide; await quieta(SALA, 'escondida', 'al cerrarla con la X se esconde');
+  ver('y a ella se la sigue oyendo igual', b.suena && b.cortes < Math.max(3, antes[0].cortes * 2), `${dice(b)}; antes, ${antes[0].cortes.toFixed(1)} %`);
+  ver('y ella sigue oyendo a los demás', a.suena && a.cortes < Math.max(3, antes[1].cortes * 2) && a.junto === 1, `${dice(a)}; antes, ${antes[1].cortes.toFixed(1)} %`);
+  await espera(1500); const tras = await Promise.all([oye(beto, 5000), oye(ana, 5000)]);
+  ver('también un rato después, sin que se frene', tras.every(x => x.suena && x.cortes < 3 && x.vivo > 0.8), tras.map(dice).join(' | '));
+  let i = await icono(['En la sala Los panas', 'Volver a la sala', 'Salir de la sala']); ver('el icono junto al reloj dice que sigue en la sala', /En la sala Los panas/.test(i) && /Volver a la sala/.test(i) && /Salir de la sala/.test(i), i);
+  await pc.ventana('icono', 'Volver a la sala'); await quieta(SALA, 'a la vista', 'desde él se vuelve a la ventana'); ver('que es la misma, sin haber salido', await ana.di(`globalThis.marca === 'la misma' && __sala.red.gente.size === 1`));
+
+  // ---------------------------------------------- la sacan mientras esta escondida
+  await c.esconde(); const cuenta = (await s.admin('panel')).cuentas.find(x => x.codigo === suya.codigo).id;
+  await s.admin('miembro', { sala: sala.id, cuenta, cambio: { fuera: true } });
+  await quieta(SALA, 'minimizada', 'si el administrador la saca, la ventana vuelve a la barra de tareas'); ver('y dice por qué', /ha sacado esta cuenta/.test(await ana.di(`document.getElementById('dice').textContent`)));
+  i = await icono(['Panas crew'], ['En la sala', 'Volver']); ver('el icono ya no dice que esté en la sala', !/En la sala|Volver/.test(i), i);
+  await pc.ventana('equis', SALA); await quieta(SALA, 'no está', 'fuera de la sala, la X la cierra del todo');
+
+  // ---------------------------------------------- salir desde el icono
+  await s.admin('miembro', { sala: sala.id, cuenta, cambio: { fuera: false } }); await pc.manda('unirse', sala.codigo);
+  ver('si el administrador lo permite, vuelve a entrar', await c.entra('otra')); await c.esconde(); await icono(['Salir de la sala']);
+  t = Date.now(); await pc.ventana('icono', 'Salir de la sala'); const ido = await hasta(async () => await c.solos() === 0, 6000); t = Date.now() - t;
+  ver('«Salir de la sala» la saca, y los demás lo ven enseguida', ido && t < 3000, t + ' ms'); await quieta(SALA, 'no está', 'y su ventana se cierra');
+  c.limpio();
+}
+
+async function deCaidas() {
+  const c = await dosEnLaSala(), { beto } = c;
+  // Vuelve tan deprisa que los demas casi no la ven salir: se marca la conexion que hay, y se espera a otra que suene.
+  const marca = () => beto.di(`void [...__sala.red.gente.values()].forEach(p => p.pc.vieja = true)`);
+  const vuelve = async () => await hasta(() => beto.di(`(l => l.length === 1 && l[0].pc?.connectionState === 'connected' && !l[0].pc.vieja)([...__sala.red.gente.values()])`), 30000) && await hasta(async () => (await oye(beto, 800)).suena, 10000);
+  ver('entra en la sala', await c.entra('ana')); await c.esconde();
+  await marca(); let t = Date.now(); void c.ana.orden('Page.crash').catch(() => {}); ver('si se cae la página estando escondida, vuelve sola a la sala', await vuelve(), Date.now() - t + ' ms');
+  const suyo = +execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'").ProcessId`], { encoding: 'utf8' }).trim().split(/\s+/)[0];
+  await marca(); t = Date.now(); if (suyo) process.kill(suyo); ver('y si se cae el navegador entero, también', !!suyo && await vuelve(), Date.now() - t + ' ms'); await quieta(SALA, 'escondida', 'sin ponerse delante de nada');
+  // ---------------------------------------------- se cierra el programa con ella dentro
+  t = Date.now(); await pc.ventana('icono', 'Salir'); ver('al salir del programa sale también de la sala, y se ve enseguida', await hasta(async () => await c.solos() === 0, 6000), Date.now() - t + ' ms');
+  ver('y no queda ninguna ventana', await hasta(async () => c.ana.proceso.exitCode !== null, 5000));
+  c.limpio();
+}
+
+async function deMusica() {
+  const tono = (hz, seg) => { const x = new Float32Array(HZ * seg); for (let i = 0; i < x.length; i++) x[i] = 0.2 * Math.sin(2 * Math.PI * hz * i / HZ); return x; };
+  escribir(join(dir, 'cancion.wav'), tono(440, 60)); const wav = readFileSync(join(dir, 'cancion.wav'));
+  await pc.manda('crear', 'Ana', 'cuatro'); await pc.manda('ventana');
+  const catalogo = u => /\/stream/.test(u) ? { tipo: 'audio/wav', cuerpo: wav } : { tipo: 'application/json', cuerpo: Buffer.from('{"data":[]}') };
+  const pon = async nombre => { const q = await abre(nombre, 'limpia.wav', '#musica'); await hasta(() => q.di(`!!globalThis.__sala?.musica`), 20000); await q.responde('https://api.audius.co/*', catalogo); await q.di(`__sala.musica.poner({ tipo: 'audius', ref: 'larga', titulo: 'Canción larga', artista: 'A', dura: 60 })`); return q; };
+  const va = q => q.di(`(async () => { const m = __sala.musica.audio, a = m.currentTime; await new Promise(r => setTimeout(r, 1500)); return !m.paused && m.currentTime - a > 1.2 && m.currentTime - a < 1.8; })()`);
+  let q = await pon('musica'); ver('suena una canción', await hasta(() => va(q), 12000)); await quieta(MUSICA, 'a la vista', 'con su ventana');
+  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'escondida', 'al cerrarla con la X se esconde'); ver('y la canción sigue, sin saltos', await va(q) && await va(q));
+  let i = await icono(['Suena música', 'Ver la música', 'Parar la música']); ver('el icono junto al reloj lo dice', /Suena música/.test(i) && /Ver la música/.test(i), i);
+  await pc.ventana('icono', 'Ver la música'); await quieta(MUSICA, 'a la vista', 'desde él se vuelve a ver');
+  await pc.ventana('equis', MUSICA); await como(MUSICA, 'escondida'); await pc.ventana('icono', 'Parar la música'); await quieta(MUSICA, 'no está', '«Parar la música» la quita del todo'); i = await icono(['Panas crew'], ['Suena', 'Parar']); ver('y el icono vuelve a estar como siempre', !/Suena|Parar/.test(i), i);
+  q = await pon('musica2'); await hasta(() => va(q), 12000); await q.di(`document.getElementById('pausa').click()`); ver('en pausa ya no hay nada que oír', await hasta(async () => !/Suena/.test(await pc.ventana('icono')), 4000));
+  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'no está', 'así que la X la cierra del todo');
+}
+try { await { sala: deSala, caidas: deCaidas, musica: deMusica }[parte](); } catch (e) { ver('sin tropiezos', false, e.stack); }
+await cerrarTodos(); for (const e of equipos) await e.cerrar(); s.cerrar();
+console.log(mal ? mal + ' FALLOS' : 'TODO BIEN'); process.exit(mal ? 1 : 0);

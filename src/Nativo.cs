@@ -78,6 +78,8 @@ namespace VigilanteLoL
         public static extern bool IsHungAppWindow(IntPtr v);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern IntPtr FindWindowEx(IntPtr padre, IntPtr despues, string clase, string titulo);
+        [DllImport("user32.dll")]
+        public static extern bool AllowSetForegroundWindow(int pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern uint RegisterWindowMessage(string nombre);
         [DllImport("user32.dll")]

@@ -32,6 +32,7 @@ namespace VigilanteLoL
         /// despues de actualizarse. Al subir una version nueva se cambia esta lista.
         /// </summary>
         public static readonly string[] Cambios = {
+            "El programa se abre solo al encender el PC, sin ventana, y se queda junto al reloj: los juegos van optimizados aunque nadie se acuerde de abrirlo. Se puede quitar en Ajustes.",
             "Aspecto nuevo en todo el programa. El panel enseña los FPS en una rueda, la curva de la partida y cuánta memoria ocupaba lo que se quitó de segundo plano. En Ajustes se elige entre cinco colores.",
             "Apartado nuevo, «Partidas»: la media, el mínimo, los tirones y lo que más frenó cada una de las últimas.",
             "La revisión del apartado Estado acierta más: distingue un apagado a medias de un corte de luz, cuenta los datos que se pierden en internet y no culpa a Vanguard de un fallo que ya se resolvió.",
@@ -218,7 +219,9 @@ namespace VigilanteLoL
         }
 
         // ---------------------------------------------------------------- mirar si hay otra
-        public static void Mirar() { ThreadPool.QueueUserWorkItem(delegate { try { Preguntar(); } catch (Exception) { } }); }       // sin internet no pasa nada
+        public static void Mirar() { ThreadPool.QueueUserWorkItem(delegate { try { Preguntar(); Supo = true; } catch (Exception) { } }); }       // sin internet no pasa nada
+        /// <summary>Se ha podido preguntar. Recien encendido el PC aun puede no haber internet: hasta entonces se mira mas a menudo.</summary>
+        public static volatile bool Supo;
 
         static void Preguntar()
         {

@@ -71,6 +71,7 @@ namespace VigilanteLoL
         readonly Label version;
         readonly Acceso acceso;                         // lo que tapa todo hasta entrar con una cuenta
         readonly Opcion administracion;
+        readonly ToolStripItem volverSala, dejarSala, rayaSala;          // en el menu del icono, mientras se esta en una sala o suena musica
         readonly Dictionary<string, Hoja> paginas = new Dictionary<string, Hoja>();
         readonly Dictionary<string, Opcion> menu = new Dictionary<string, Opcion>();
         readonly List<Opcion> opciones = new List<Opcion>();
@@ -78,9 +79,10 @@ namespace VigilanteLoL
         bool salir, primera, cargando, valia;
         string alClic = "Panel";                        // a donde lleva pulsar el aviso junto al reloj
 
-        public Ventana(Vigilante v)
+        /// <param name="oculta">Se queda junto al reloj, sin ventana, hasta que alguien la pida.</param>
+        public Ventana(Vigilante v, bool oculta = false)
         {
-            vigilante = v;
+            vigilante = v; this.oculta = oculta; if (oculta) callado = 20;
             primera = !Datos.Si("aceptada " + Instalacion.Usuario, false);
             Tema.Medir(this);
             AutoScaleMode = AutoScaleMode.None;
@@ -126,16 +128,22 @@ namespace VigilanteLoL
             Cuenta.Empezar();
 
             // Un programa con permisos altos no se entera de que el Explorador se reinicio y perderia su icono.
-            try { Nativo.ChangeWindowMessageFilter(Nativo.RegisterWindowMessage("TaskbarCreated"), 1); } catch { }
+            try { foreach (uint x in new uint[] { Nativo.RegisterWindowMessage("TaskbarCreated"), ENSENA }) Nativo.ChangeWindowMessageFilter(x, 1); } catch { }
             bandeja.Icon = Icon; bandeja.Text = Datos.NOMBRE; bandeja.Visible = true;
             bandeja.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Mostrar(); };
             bandeja.BalloonTipClicked += delegate { Mostrar(); Ir(alClic); };
             ContextMenuStrip m = new ContextMenuStrip();
             m.Renderer = new MenuOscuro(); m.ShowImageMargin = false; m.Font = Tema.F(9.75f);
+            volverSala = m.Items.Add("", null, delegate { AbrirSala(Sala.Viva == "musica" ? "#musica" : "", null, DiceSalas); });
+            dejarSala = m.Items.Add("", null, delegate { Sala.Salir(); });
+            m.Items.Add(rayaSala = new ToolStripSeparator());
+            volverSala.Visible = dejarSala.Visible = rayaSala.Visible = false;
+            Sala.Cambio += CambiaSala;
             m.Items.Add("Abrir", null, delegate { Mostrar(); });
             m.Items.Add("Cerrar lo que sobra ya", null, delegate { Limpiar(); });
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("Salir", null, delegate { Salir(); });
+            ToolStripItem cierra = m.Items.Add("Salir", null, delegate { Arranque.Cerrar(); Salir(); });
+            m.Opening += delegate { cierra.Text = Arranque.Quiere && !Arranque.Apagado ? "Salir (vuelve al encender el PC)" : "Salir"; };
             foreach (ToolStripItem i in m.Items) i.ForeColor = Tema.Texto;
             bandeja.ContextMenuStrip = m;
 
@@ -158,19 +166,78 @@ namespace VigilanteLoL
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
             Inventario.Renovar();                                   // puede haber programas o juegos nuevos
+            if (porContar) Contar();
         }
-        public void Salir() { salir = true; Close(); Application.ExitThread(); }
+
+        // ------------------------------------------------------------------ siempre encendido, sin ventana
+        bool oculta, porContar;
+        int callado;                                    // segundos que faltan para decir algo, tras abrirse sin ventana
+        static readonly uint ENSENA = Nativo.RegisterWindowMessage(Instalacion.UNICO + ".ensena");
+        /// <summary>Al empezar, Windows Forms ensena siempre la ventana del programa. Si se ha abierto solo, esa vez se deja pasar.</summary>
+        protected override void SetVisibleCore(bool v) { if (v && oculta) { oculta = false; v = false; } base.SetVisibleCore(v); }
+
+        /// <summary>Le pide su ventana al que ya esta encendido. false si no hay ninguno o no contesta.</summary>
+        public static bool Ensenar()
+        {
+            for (IntPtr h = IntPtr.Zero, r; (h = Nativo.FindWindowEx(IntPtr.Zero, h, null, Datos.NOMBRE)) != IntPtr.Zero; )
+            {
+                int pid;
+                Nativo.GetWindowThreadProcessId(h, out pid); Nativo.AllowSetForegroundWindow(pid);
+                if (Nativo.SendMessageTimeout(h, ENSENA, IntPtr.Zero, IntPtr.Zero, 2, 5000, out r) != IntPtr.Zero && r == new IntPtr(1)) return true;
+            }
+            return false;
+        }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == (int)ENSENA && ENSENA != 0) { EnVentana(Mostrar); m.Result = new IntPtr(1); return; }
+            base.WndProc(ref m);
+        }
+
+        /// <summary>Un rato despues de abrirse solo, con el escritorio ya asentado: el icono otra vez, por si la barra aun no estaba, y lo que haya que decir.</summary>
+        void Asentar()
+        {
+            bandeja.Visible = false; bandeja.Visible = true;
+            if (Visible || FaltaPaso() || !porContar || Datos.Texto("avisada", "") == Novedades.Version) return;
+            if (Aviso("Panel", "Versión " + Novedades.Version + " instalada", "Haz clic aquí para ver lo que cambia.", ToolTipIcon.Info)) Datos.Poner("avisada", Novedades.Version);
+        }
+        /// <summary>Lo que falta para que el programa haga algo, dicho desde el icono. false si no falta nada.</summary>
+        bool FaltaPaso()
+        {
+            if (!Cuenta.Vale) { if (!Cuenta.Bloqueada) Aviso("Panel", "Falta un paso", "Haz clic aquí y entra con una cuenta. Hasta entonces el programa no hace nada.", ToolTipIcon.Warning); }
+            else if (primera) Aviso("Aplicaciones", "Falta un paso", "Haz clic aquí, revisa la lista de aplicaciones y pulsa «Así está bien: empezar».", ToolTipIcon.Warning);
+            else return false;
+            return true;
+        }
+        /// <summary>Del todo: tambien se sale de la sala y se para la musica.</summary>
+        public void Salir() { salir = true; Hide(); bandeja.Visible = false; Sala.Terminar(); Close(); Application.ExitThread(); }
+
+        string enSala = "";                             // lo que anade al texto del icono
+        void CambiaSala(bool escondida) { EnVentana(delegate { SegunSala(escondida); }); }
+        /// <summary>Lo que sigue en marcha con su ventana escondida se dice en el icono junto al reloj, y desde ahi se vuelve o se corta.</summary>
+        void SegunSala(bool escondida)
+        {
+            string v = Sala.Viva; bool dentro = v == "sala";
+            volverSala.Visible = dejarSala.Visible = rayaSala.Visible = v != "";
+            volverSala.Text = dentro ? "Volver a la sala" : "Ver la música"; dejarSala.Text = dentro ? "Salir de la sala" : "Parar la música";
+            enSala = dentro ? "\nEn la sala " + Sala.Nombre : v != "" ? "\nSuena música" : "";
+            if (escondida && v != "" && !Datos.Si("avisado " + v, false)
+                && Aviso("Sala de voz", dentro ? "Sigue en la sala" : "La música sigue sonando", "La ventana se ha escondido. Para " + (dentro ? "volver o salir" : "volver a verla o pararla") + ": clic derecho en el icono junto al reloj.", ToolTipIcon.Info)) Datos.Poner("avisado " + v, true);
+        }
 
         /// <summary>Al abrirse: mira si hay version nueva y, si acaba de actualizarse, ensena una vez lo que cambió.</summary>
         public void Estrenar()
         {
             Novedades.Mirar();
             string antes = Datos.Texto("novedades", "");
-            Datos.Poner("novedades", Novedades.Version);
             if (antes == Novedades.Version) return;                         // la misma versión: ya se vio
             // Sin apuntar: o es una instalación nueva (y entonces no hay nada que contar) o viene de una versión
             // anterior a esta hoja. Se distinguen en que la vieja ya tenía la lista de programas aceptada.
-            if (antes == "" && !Datos.Si("aceptada " + Instalacion.Usuario, false)) return;
+            if (antes == "" && !Datos.Si("aceptada " + Instalacion.Usuario, false)) { Datos.Poner("novedades", Novedades.Version); return; }
+            if (oculta) porContar = true; else Contar();                    // sin ventana no salta nada: se cuenta cuando se abra
+        }
+        void Contar()
+        {
+            porContar = false; Datos.Poner("novedades", Novedades.Version);
             // Dentro del bucle de mensajes y sin bloquear: el panel y el icono del reloj tienen que seguir funcionando.
             BeginInvoke(new MethodInvoker(delegate
             {
@@ -182,10 +249,11 @@ namespace VigilanteLoL
         }
 
         /// <summary>Nunca encima de un juego: un globo puede sacarlo de la pantalla completa. Ahi solo queda en el registro.</summary>
-        void Aviso(string pagina, string titulo, string texto, ToolTipIcon i)
+        bool Aviso(string pagina, string titulo, string texto, ToolTipIcon i)
         {
-            if (Reglas.EnPartida || Nativo.PantallaCompleta()) { Datos.Anotar(titulo + ". " + texto); return; }
+            if (Reglas.EnPartida || Nativo.PantallaCompleta()) { Datos.Anotar(titulo + ". " + texto); return false; }
             alClic = pagina; bandeja.ShowBalloonTip(8000, titulo, texto, i);
+            return true;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -194,9 +262,7 @@ namespace VigilanteLoL
             {
                 e.Cancel = true;
                 Hide();
-                if (!Cuenta.Vale) { if (!Cuenta.Bloqueada) Aviso("Panel", "Falta un paso", "Haz clic aquí y entra con una cuenta. Hasta entonces el programa no hace nada.", ToolTipIcon.Warning); }
-                else if (primera) Aviso("Aplicaciones", "Falta un paso", "Haz clic aquí, revisa la lista de aplicaciones y pulsa «Así está bien: empezar».", ToolTipIcon.Warning);
-                else if (!Datos.Si("avisado", false))
+                if (!FaltaPaso() && !Datos.Si("avisado", false))
                 {
                     Datos.Poner("avisado", true);
                     Aviso("Panel", "Sigue en segundo plano", "El programa queda junto al reloj. Para cerrarlo del todo: clic derecho > Salir.", ToolTipIcon.Info);
@@ -399,7 +465,7 @@ namespace VigilanteLoL
 
         protected override void Dispose(bool d)
         {
-            if (d) { Datos.Anotado -= Anotado; Inventario.Leido -= Leido; Cuenta.Cambio -= CambiaCuenta; reloj.Dispose(); bandeja.Dispose(); SoltarMedidor(); }
+            if (d) { Datos.Anotado -= Anotado; Inventario.Leido -= Leido; Cuenta.Cambio -= CambiaCuenta; Sala.Cambio -= CambiaSala; reloj.Dispose(); bandeja.Dispose(); SoltarMedidor(); }
             base.Dispose(d);
         }
     }

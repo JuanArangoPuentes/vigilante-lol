@@ -13,7 +13,7 @@ Programa para Windows 10 y 11 que dedica todo el PC al juego que elijas: cierra 
 3. Sigue los pasos: dar permiso de administrador, elegir la carpeta e instalar.
 4. Revisa la lista de aplicaciones, desmarca las que quieras conservar y pulsa **Así está bien: empezar**.
 
-Solo funciona cuando lo abres tú: no arranca con Windows. Ábrelo antes de jugar y se queda junto al reloj.
+Desde entonces se abre solo cada vez que se enciende el PC, sin ventana, y se queda junto al reloj. Si algo lo cierra, vuelve en unos minutos. Mientras no se juega no cierra nada: solo está atento. Se puede quitar en Ajustes, y «Salir», en el icono, lo apaga hasta la próxima vez que se encienda el PC.
 
 Las versiones nuevas se instalan solas, con el juego y su cliente cerrados; se puede apagar en Ajustes. Antes se comprueba que lo descargado es lo que se publicó y, si la versión nueva no funciona, vuelve sola la anterior.
 

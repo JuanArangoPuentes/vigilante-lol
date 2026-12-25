@@ -151,9 +151,11 @@ namespace VigilanteLoL
         {
             Estado e = vigilante.Ahora;
             bool p = e.Fase == Fase.Partida;
-            string t = p && e.Fps > 0 ? Datos.NOMBRE + ": " + e.Fps.ToString("0") + " FPS" : Datos.NOMBRE;
+            string t = Datos.NOMBRE + (p && e.Fps > 0 ? ": " + e.Fps.ToString("0") + " FPS" : "") + enSala;
+            if (t.Length > 63) t = t.Substring(0, 62) + "…";                                // Windows no admite mas
             if (bandeja.Text != t) bandeja.Text = t;
-            if (++segundos >= 43200 && !p) { segundos = 0; Novedades.Mirar(); }
+            if (++segundos >= (Novedades.Supo ? 21600 : 600) && !p) { segundos = 0; Novedades.Mirar(); }
+            if (callado > 0 && --callado == 0) Asentar();
             Abriendo();
             if (p) SoltarMedidor();
             if (!Visible || WindowState == FormWindowState.Minimized) return;

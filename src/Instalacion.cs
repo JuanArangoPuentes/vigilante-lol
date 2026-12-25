@@ -14,7 +14,9 @@ namespace VigilanteLoL
     /// <summary>Instalar, actualizar y quitar el programa. Como cualquier otro, sale en «Aplicaciones instaladas» de Windows.</summary>
     static class Instalacion
     {
-        public const string ID = "PanasCrewGameBoost", EXE = ID + ".exe", UNICO = @"Local\" + ID;
+        public const string ID = "PanasCrewGameBoost", EXE = ID + ".exe";
+        /// <summary>Solo puede haber uno abierto en cada sesion de Windows. Los de las pruebas no cuentan: no tocan al que este puesto.</summary>
+        public static readonly string UNICO = @"Local\" + ID + (Datos.Simular ? "." + Datos.Carpeta.Replace('\\', '.') : "");
         /// <summary>Al lado del .exe: el que se va a poner, y el que habia, por si el nuevo no funciona.</summary>
         public const string NUEVO = ".nuevo", ANTERIOR = ".anterior";
         const string REGISTRO = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + ID;
@@ -97,8 +99,11 @@ namespace VigilanteLoL
         /// <summary>Pide que se cierre al que este abierto, para que deje Windows como estaba. Si no puede, lo cierra.</summary>
         static void CerrarAbierto(string exe, string unico)
         {
+            Proc antes = Abierto(exe);
+            if (antes != null) escondido = !Foto.Ventanas(true).ContainsKey(antes.Pid);
             EventWaitHandle e;
             if (EventWaitHandle.TryOpenExisting(unico + ".ceder", out e)) using (e) e.Set();
+            else Sala.Terminar();                                   // una ventana de la sala que se quedo sin su programa
             for (int i = 0; i < 80; i++)
             {
                 Proc p = Abierto(exe);
@@ -169,12 +174,15 @@ namespace VigilanteLoL
             if (File.GetLastWriteTimeUtc(viejo) != File.GetLastWriteTimeUtc(exe)) Vaciar(Path.GetDirectoryName(viejo), EXE);
         }
 
+        /// <summary>El que se ha cerrado para cambiarlo estaba sin ventana, junto al reloj: el nuevo se abre igual, sin ponerse delante de lo que se este haciendo.</summary>
+        static bool escondido;
+
         /// <summary>Lo abre y lo mira un rato. false si no hay forma de abrirlo o si se cierra solo con un error.</summary>
         static bool Arranca(string exe, int ms)
         {
             for (int i = 0; i < 3; i++)
                 // Sale con 0 si la persona le da a Salir o si ya habia otro abierto. El otro numero es Windows, que lo cierra al apagarse.
-                try { using (Process p = Process.Start(exe)) return p == null || !p.WaitForExit(ms) || p.ExitCode == 0 || p.ExitCode == 0x40010004; }
+                try { using (Process p = Process.Start(exe, escondido ? Arranque.ORDEN : "")) return p == null || !p.WaitForExit(ms) || p.ExitCode == 0 || p.ExitCode == 0x40010004; }
                 catch (Exception) { Thread.Sleep(1000); }           // recien puesto, el antivirus puede tenerlo cogido
             return false;
         }
@@ -200,7 +208,7 @@ namespace VigilanteLoL
         /// <summary>El que hay, si no esta abierto ya.</summary>
         public static void Reabrir(string exe)
         {
-            try { if (File.Exists(exe) && Abierto(exe) == null) using (Process.Start(exe)) { } } catch (Exception) { }
+            try { if (File.Exists(exe) && Abierto(exe) == null) using (Process.Start(exe, escondido ? Arranque.ORDEN : "")) { } } catch (Exception) { }
         }
 
         /// <param name="escritorio">Que haya un acceso directo en el escritorio.</param>
@@ -221,6 +229,9 @@ namespace VigilanteLoL
             });
             paso(70, "Creando los accesos directos");
             Accesos(Acceso(false), Acceso(true), exe, escritorio, !carpeta.Equals(antes, StringComparison.OrdinalIgnoreCase));
+            paso(80, "Dejándolo en el arranque de Windows");
+            try { if (Arranque.Quiere) Arranque.Crear(exe); }
+            catch (Exception e) { Datos.Anotar("No se ha podido poner el programa en el arranque de Windows: " + e.Message); }          // lo intenta otra vez cada vez que se abre
             paso(90, "Añadiéndolo a las aplicaciones de Windows");
             using (RegistryKey k = Raiz.CreateSubKey(REGISTRO))
             {
@@ -334,6 +345,7 @@ namespace VigilanteLoL
             CerrarAbierto(Path.Combine(c, EXE), UNICO);
             string no = DeshacerTodo();
             QuitarAccesos();
+            try { Arranque.Quitar(true); } catch (Exception e) { Datos.Anotar("No se ha podido quitar del arranque de Windows: " + e.Message); }
             Raiz.DeleteSubKeyTree(REGISTRO, false);
             return no;
         }

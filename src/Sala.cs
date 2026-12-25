@@ -16,10 +16,10 @@ using Microsoft.Win32;
 namespace VigilanteLoL
 {
     /// <summary>
-    /// La sala de voz. Es una ventana de Edge, que ya viene con Windows, sin barra ni pestañas y con su propia carpeta: no
-    /// comparte nada con el navegador de la persona, y se abre sin los permisos altos del programa. La pagina va dentro del
-    /// programa y se la sirve el mismo, solo a este equipo. Por ahi se hablan: el programa le dice quien es, en que sala entra,
-    /// cuando se pulsa la tecla para hablar y si hay una partida; la ventana le guarda sus ajustes.
+    /// La sala de voz. Es una ventana aparte (VentanaWeb), con su propia carpeta: no comparte nada con el navegador de la
+    /// persona, y se abre sin los permisos altos del programa. La pagina va dentro del programa y se la sirve el mismo, solo a
+    /// este equipo. Por ahi se hablan: el programa le dice quien es, en que sala entra, cuando se pulsa la tecla para hablar y
+    /// si hay una partida; la ventana le guarda sus ajustes y le cuenta que se cortaria si se cerrara.
     /// </summary>
     static class Sala
     {
@@ -39,41 +39,44 @@ namespace VigilanteLoL
         }
 
         // ---------------------------------------------------------------- la ventana
-        const string TITULO = "Sala de Panas crew", MUSICA = "Música de Panas crew", PANEL = "Administración de Panas crew";          // los mismos que pone la pagina
         static volatile string[] cual;                                  // la sala elegida: identificador y nombre
         public static readonly string Carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Datos.NOMBRE + @"\sala");
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr padre, IntPtr despues, string clase, string titulo);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder clase, int largo);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint que, IntPtr a, IntPtr b);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int tecla);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
-        /// <summary>Su ventana, o cero. Tiene que ser de Edge y verse (minimizada cuenta): el titulo solo no basta.</summary>
-        static IntPtr Ventana(string titulo)
+        /// <summary>La abrio este mismo programa. Tras una actualizacion el .exe de antes sigue ahi con otro final.</summary>
+        static bool Nuestra(IntPtr h)
         {
-            for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, "Chrome_WidgetWin_1", titulo)) != IntPtr.Zero; ) if (IsWindowVisible(h)) return h;
+            int pid; Nativo.GetWindowThreadProcessId(h, out pid);
+            IntPtr p = Nativo.OpenProcess(Nativo.CONSULTAR, false, pid);
+            if (p == IntPtr.Zero) return false;
+            try { StringBuilder b = new StringBuilder(1024); int n = b.Capacity; return Nativo.QueryFullProcessImageName(p, 0, b, ref n) && b.ToString().StartsWith(Assembly.GetExecutingAssembly().Location, StringComparison.OrdinalIgnoreCase); }
+            finally { Nativo.CloseHandle(p); }
+        }
+        /// <summary>Su ventana, o cero. Si es de Edge tiene que verse (minimizada cuenta); la propia puede estar escondida. El titulo solo no basta.</summary>
+        static IntPtr Ventana(string titulo, bool deEdge)
+        {
+            for (IntPtr h = IntPtr.Zero; (h = Nativo.FindWindowEx(IntPtr.Zero, h, deEdge ? "Chrome_WidgetWin_1" : null, titulo)) != IntPtr.Zero; ) if (deEdge ? Nativo.IsWindowVisible(h) : Propia(h) && Nuestra(h)) return h;
             return IntPtr.Zero;
         }
+        static IntPtr Ventana(string titulo) { IntPtr h = Ventana(titulo, false); return h != IntPtr.Zero ? h : Ventana(titulo, true); }
+        static readonly string[] TITULOS = { VentanaWeb.SALA, VentanaWeb.MUSICA, VentanaWeb.PANEL };
+        static bool Alguna(bool deEdge) { return Array.Exists(TITULOS, delegate(string t) { return Ventana(t, deEdge) != IntPtr.Zero; }); }
 
         static int hora = -99999;
-        static volatile bool vista;
-        /// <summary>Hay una sala abierta. Su ventana es de Edge, asi que mientras tanto Edge ni se cierra ni se frena.</summary>
-        public static bool Abierta
-        {
-            get
-            {
-                if (!Hay) return false;
-                if (ventana != null) return true;
-                if (unchecked((uint)(Environment.TickCount - hora)) > 2000) { hora = Environment.TickCount; vista = Ventana(TITULO) != IntPtr.Zero || Ventana(MUSICA) != IntPtr.Zero || Ventana(PANEL) != IntPtr.Zero; }
-                return vista;
-            }
-        }
+        static volatile bool propia, deEdge;
+        static void Mirar() { if (unchecked((uint)(Environment.TickCount - hora)) > 2000) { hora = Environment.TickCount; propia = Alguna(false); deEdge = Alguna(true); } }
+        /// <summary>Hay una sala abierta, a la vista o escondida.</summary>
+        public static bool Abierta { get { if (!Hay) return false; if (ventana != null) return true; Mirar(); return propia || deEdge; } }
+        /// <summary>Y su ventana es de Edge, porque a este equipo le falta el navegador integrado: mientras tanto Edge ni se cierra ni se frena.</summary>
+        public static bool EnEdge { get { if (!Hay) return false; Mirar(); return deEdge; } }
 
-        static string Edge
+        public static string Edge
         {
             get
             {
@@ -108,28 +111,49 @@ namespace VigilanteLoL
                 cual = sala;
                 if (otra && enSala) Decir(ventana, "{\"t\":\"sala\"}");          // la que esta abierta se cambia a esta
             }
-            IntPtr h = Ventana(esPanel ? PANEL : TITULO);                  // en la sala tambien esta la musica
-            if (h == IntPtr.Zero && que == "#musica") h = Ventana(MUSICA);
-            if (h != IntPtr.Zero && (que == "#musica" || (esPanel ? panel : ventana) != null || Hace(esPanel) < TARDA)) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); return null; }
+            IntPtr h = Ventana(esPanel ? VentanaWeb.PANEL : VentanaWeb.SALA);                  // en la sala tambien esta la musica
+            if (h == IntPtr.Zero && que == "#musica") h = Ventana(VentanaWeb.MUSICA);
+            if (h != IntPtr.Zero && (que == "#musica" || (esPanel ? panel : ventana) != null || Hace(esPanel) < TARDA)) { Traer(h); return null; }
             if (h != IntPtr.Zero)
             {
                 // La abrio el programa antes de cerrarse o de actualizarse, y ya no puede hablar con el: se cambia por otra.
-                PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
-                for (int i = 0; i < 50 && IsWindowVisible(h); i++) Thread.Sleep(100);
-                if (IsWindowVisible(h)) return "Hay una ventana de la sala que no se cierra. Hay que cerrarla y probar otra vez.";
+                Irse(h);
+                for (int i = 0; i < 50 && IsWindow(h); i++) Thread.Sleep(100);
+                if (IsWindow(h)) return "Hay una ventana de la sala que no se cierra. Hay que cerrarla y probar otra vez.";
             }
             else if (Hace(esPanel) < TARDA) return null;                   // ya se esta abriendo
-            string edge = Edge;
-            if (edge == null) return "La sala necesita Microsoft Edge y no aparece en este equipo.";
+            if (Integrado.Motor == null && Edge == null) return "La sala necesita Microsoft Edge y no aparece en este equipo.";
             Servir();
-            // Por un acceso directo y a traves del Explorador: asi Edge corre como el usuario, sin permisos de administrador.
+            // Por un acceso directo y a traves del Explorador: asi la ventana corre como el usuario, sin permisos de administrador.
             string lnk = Path.Combine(Datos.Carpeta, "sala.lnk");
-            Instalacion.Acceso(lnk, edge, "--app=\"" + Direccion + que + "\" --user-data-dir=\"" + Carpeta + "\" --window-size=1040,720" + LIGERO);
+            Instalacion.Acceso(lnk, Assembly.GetExecutingAssembly().Location, ORDEN + " \"" + Direccion + que + "\"");
             Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + lnk + "\"").Dispose();
             hora = -99999; lanzada[esPanel ? 1 : 0] = Environment.TickCount;
             ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(8000); try { File.Delete(lnk); } catch (Exception) { } });
             return null;
         }
+
+        /// <summary>Con esto delante, el mismo .exe es solo la ventana: no pide permisos ni vigila nada.</summary>
+        public const string ORDEN = "--sala";
+        static bool Propia(IntPtr h) { StringBuilder c = new StringBuilder(64); return GetClassName(h, c, 64) > 0 && c.ToString().StartsWith("WindowsForms", StringComparison.Ordinal); }
+        static void Traer(IntPtr h)
+        {
+            if (!Propia(h)) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); return; }
+            int pid;
+            Nativo.GetWindowThreadProcessId(h, out pid); Nativo.AllowSetForegroundWindow(pid);
+            Nativo.PostMessage(h, VentanaWeb.AVISO, new IntPtr(VentanaWeb.VERSE), IntPtr.Zero);
+        }
+        static void Irse(IntPtr h) { if (Propia(h)) Nativo.PostMessage(h, VentanaWeb.AVISO, new IntPtr(VentanaWeb.IRSE), IntPtr.Zero); else Nativo.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
+
+        static volatile string viva = "";
+        /// <summary>Lo que sigue en marcha aunque su ventana este escondida: «sala», «musica» o nada.</summary>
+        public static string Viva { get { return viva; } }
+        /// <summary>El nombre de la sala en la que se esta.</summary>
+        public static string Nombre { get { string[] c = cual; return c == null ? "" : c[1]; } }
+        /// <summary>Ha cambiado Viva, o (con true) se acaba de esconder la ventana. No llega en el hilo de la ventana del programa.</summary>
+        public static event Action<bool> Cambio;
+        static void Avisar(bool escondida) { Action<bool> c = Cambio; if (c != null) c(escondida); }
+        static void Vive(string que) { if (viva == que) return; viva = que; Avisar(false); }
 
         static volatile string donde = "";
         /// <summary>En que sala se esta hablando ahora, o nada: lo dice su ventana. Va en cada señal: asi los demas ven quien hay antes de entrar.</summary>
@@ -139,7 +163,16 @@ namespace VigilanteLoL
         /// <summary>Se ha elegido otro color en Ajustes: las ventanas abiertas lo toman al momento.</summary>
         public static void Color() { foreach (NetworkStream s in new NetworkStream[] { ventana, panel }) if (s != null) Decir(s, "{\"t\":\"color\",\"color\":" + Comillas(Tema.ColorWeb) + "}"); }
         /// <summary>Se ha salido de la cuenta, o ya no vale: sus ventanas se cierran.</summary>
-        public static void Cerrar() { foreach (NetworkStream s in new NetworkStream[] { ventana, panel }) if (s != null) Decir(s, "{\"t\":\"cierra\"}"); cual = null; }
+        public static void Cerrar() { Salir(); NetworkStream s = panel; if (s != null) Decir(s, "{\"t\":\"cierra\"}"); cual = null; }
+        /// <summary>Se sale de la sala, o se para la musica: su ventana se cierra, este a la vista o no.</summary>
+        public static void Salir() { NetworkStream s = ventana; if (s != null) Decir(s, "{\"t\":\"cierra\"}"); }
+        /// <summary>El programa se cierra del todo, y con el sus ventanas. Se espera un poco a que salgan bien de la sala: si no, los demas las verian un rato colgadas.</summary>
+        public static void Terminar()
+        {
+            if (!Hay || !Abierta) return;
+            foreach (string t in TITULOS) { IntPtr h = Ventana(t); if (h != IntPtr.Zero) Irse(h); }
+            for (int i = 0; i < 20 && Alguna(false); i++) Thread.Sleep(100);
+        }
 
         // ---------------------------------------------------------------- servir la pagina, solo a este equipo
         const int PUERTO = 47815;                                       // siempre el mismo: con otro, Edge volveria a pedir permiso para el microfono
@@ -283,7 +316,7 @@ namespace VigilanteLoL
             }
             catch (Exception) { }                                       // la ventana se ha cerrado
             if (panel == s) { panel = null; hora = -99999; }
-            if (ventana == s) { ventana = null; enSala = false; Dentro(""); tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
+            if (ventana == s) { ventana = null; enSala = false; Dentro(""); Vive(""); tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
         }
 
         const int MUCHO = 1 << 20;                                       // 500 canciones por lista caben de sobra
@@ -337,13 +370,16 @@ namespace VigilanteLoL
         static void Oir(string t)
         {
             const string PONE = "{\"t\":\"ajustes\",\"ajustes\":", LISTAS = "{\"t\":\"listas\",\"listas\":";
-            Match m = Regex.Match(t, "^\\{\"t\":\"(tecla|capta|suenan)\",\"(?:vk|pid)\":(\\d{1,9})\\}$");
+            Match m = Regex.Match(t, "^\\{\"t\":\"vive\",\"que\":\"(sala|musica|)\"\\}$");
+            if (m.Success) { Vive(m.Groups[1].Value); return; }
+            if (t == "{\"t\":\"oculta\"}") { Avisar(true); return; }
+            m = Regex.Match(t, "^\\{\"t\":\"(tecla|capta|suenan)\",\"(?:vk|pid)\":(\\d{1,9})\\}$");
             if (m.Success)
             {
                 int n = int.Parse(m.Groups[2].Value);
                 NetworkStream s = ventana;
                 if (m.Groups[1].Value == "tecla") tecla = n > 0 && n < 255 ? n : 0;
-                else if (s != null) ThreadPool.QueueUserWorkItem(delegate { if (m.Groups[1].Value == "suenan") Decir(s, LosQueSuenan()); else Captar(s, n); });
+                else if (s != null) ThreadPool.QueueUserWorkItem(delegate { if (m.Groups[1].Value == "suenan") Decir(s, LosQueSuenan(n)); else Captar(s, n); });
                 return;
             }
             m = Regex.Match(t, "^\\{\"t\":\"dentro\",\"sala\":\"([0-9a-f]{0,64})\"\\}$");
@@ -377,14 +413,15 @@ namespace VigilanteLoL
         public static bool PoneMusica(string ruta) { if (ruta == null) return false; lock (suenan) return suenan.Contains(ruta); }
 
         /// <summary>Los programas que estan sonando ahora, menos esta misma ventana.</summary>
-        static string LosQueSuenan()
+        /// <param name="suyo">El proceso del navegador integrado, que lo sabe la ventana. Si es de Edge, cero.</param>
+        static string LosQueSuenan(int suyo)
         {
-            uint yo;
-            GetWindowThreadProcessId(Ventana(TITULO), out yo);
+            int yo = suyo;
+            if (yo == 0) Nativo.GetWindowThreadProcessId(Ventana(VentanaWeb.SALA), out yo);
             StringBuilder s = new StringBuilder();
             try
             {
-                foreach (Proc p in Sonido.Suenan((int)yo))
+                foreach (Proc p in Sonido.Suenan(yo))
                 {
                     Programa g = Inventario.De(p.Ruta);
                     string n = g != null ? g.Nombre : Reglas.Ficha(p.Ruta)[1];

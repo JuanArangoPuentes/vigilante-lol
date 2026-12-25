@@ -72,6 +72,7 @@ namespace VigilanteLoL
         public static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
         public static readonly int MiSesion = Process.GetCurrentProcess().SessionId;
         static readonly int yo = Process.GetCurrentProcess().Id;
+        static readonly string miExe = System.Reflection.Assembly.GetExecutingAssembly().Location;          // la ventana de la sala es otro proceso con este mismo .exe
         static readonly Dictionary<string, string[]> fichas = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Que es: "Navegador", "Tienda de juegos"... o vacio si no se conoce.</summary>
@@ -244,7 +245,7 @@ namespace VigilanteLoL
             if (p.Sesion != MiSesion || p.Pid < 8 || p.Pid == yo) return Trato.Intocable;
             if (riot.IsMatch(p.Nombre) || nombreIntocable.IsMatch(p.Nombre)) return Trato.Intocable;
             string ruta = p.Ruta;
-            if (ruta == null || rutaRiot.IsMatch(ruta) || ruta.StartsWith(Windows, StringComparison.OrdinalIgnoreCase)) return Trato.Intocable;
+            if (ruta == null || rutaRiot.IsMatch(ruta) || ruta.StartsWith(Windows, StringComparison.OrdinalIgnoreCase) || ruta.Equals(miExe, StringComparison.OrdinalIgnoreCase)) return Trato.Intocable;
             if (ruta.IndexOf(@"\Microsoft\Windows Defender", StringComparison.OrdinalIgnoreCase) >= 0) return Trato.Intocable;
             if (Juegos.Necesita(p.Nombre, ruta)) return Trato.Intocable;
             Programa g = Inventario.De(ruta);
@@ -254,7 +255,7 @@ namespace VigilanteLoL
             {
                 if (empresaIntocable.IsMatch(Ficha(ruta)[0]) || empresaIntocable.IsMatch(p.Nombre) || TraeControlador(Path.GetDirectoryName(ruta))) return Trato.Intocable;
             }
-            if (p.Nombre.Equals("msedge", StringComparison.OrdinalIgnoreCase) && Sala.Abierta) return Trato.Conservar;       // la sala de voz es una ventana suya
+            if (p.Nombre.Equals("msedge", StringComparison.OrdinalIgnoreCase) && Sala.EnEdge) return Trato.Conservar;       // la sala de voz es una ventana suya
             if (Sala.PoneMusica(ruta)) return Trato.Conservar;
             if (EnLlamada(ruta) || (p.Nombre.StartsWith("steam", StringComparison.OrdinalIgnoreCase) && JuegoDeSteam())) return Trato.Conservar;
             bool? d = g == null ? null : Datos.Decision(g.Clave);

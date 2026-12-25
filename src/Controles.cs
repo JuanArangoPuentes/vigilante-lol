@@ -807,11 +807,12 @@ namespace VigilanteLoL
     /// <summary>Una sala: como se llama, quien hay dentro ahora y el boton para entrar.</summary>
     class TarjetaSala : Panel
     {
-        string[] sala, gente = new string[0]; bool aqui, sabe; readonly Boton boton = new Boton("Entrar", false);
+        string[] sala, gente = new string[0]; bool aqui, sabe; readonly Boton boton = new Boton("Entrar", false), salir = new Boton("Salir", false);
         public TarjetaSala(string[] sala, Action<string[]> entrar)
         {
             this.sala = sala; DoubleBuffered = true; ResizeRedraw = true; BackColor = Tema.Panel; Margin = Padding.Empty; Height = Tema.P(64);
             boton.Click += delegate { entrar(this.sala); }; Controls.Add(boton);
+            salir.Click += delegate { Sala.Salir(); }; salir.Visible = false; Controls.Add(salir);
         }
         /// <summary>Si es la misma, se aprovecha la tarjeta: rehacerla quitaria de debajo el boton que se esta pulsando.</summary>
         public bool Es(string[] s) { return s[0] == sala[0] && s[1] == sala[1]; }
@@ -823,7 +824,7 @@ namespace VigilanteLoL
             if (aqui) l.Add("Tú");
             if (sabe) l.AddRange(Gente(s));
             sala = s; gente = l.ToArray(); this.aqui = aqui; this.sabe = sabe;
-            boton.Text = aqui ? "Ver la sala" : "Entrar"; boton.Principal = principal;
+            boton.Text = aqui ? "Ver la sala" : "Entrar"; boton.Principal = principal; salir.Visible = aqui; salir.AccessibleName = "Salir de " + s[1];
             string quien = gente.Length > 0 ? string.Join(", ", gente) : sabe ? NADIE : NOSABE;
             Text = AccessibleName = s[1] + ": " + quien;                                    // lo pintado, para los lectores de pantalla
             boton.AccessibleName = (aqui ? "Ver la sala " : "Entrar a ") + s[1]; boton.AccessibleDescription = gente.Length > 0 ? "Dentro: " + quien + "." : quien;
@@ -833,7 +834,12 @@ namespace VigilanteLoL
         public static string[] Gente(string[] s) { return s.Length > 2 && s[2] != "" ? s[2].Split('\n') : new string[0]; }
 
         static int Orilla { get { return Tema.P(14); } }
-        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); Size s = boton.PreferredSize; boton.Bounds = new Rectangle(Width - Orilla - s.Width, (Height - s.Height) / 2, s.Width, s.Height); }
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            int x = Width - Orilla;
+            foreach (Boton b in new Boton[] { aqui ? salir : null, boton }) if (b != null) { Size s = b.PreferredSize; b.Bounds = new Rectangle(x -= s.Width, (Height - s.Height) / 2, s.Width, s.Height); x -= Tema.P(8); }
+        }
         protected override void OnPaint(PaintEventArgs e) { Trazo.Pintar(this, e, Pintar); }
         void Pintar(Graphics g, Rectangle trozo)
         {

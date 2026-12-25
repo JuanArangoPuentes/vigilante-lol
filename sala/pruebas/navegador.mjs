@@ -19,9 +19,25 @@ export class Participante {
     Object.assign(p, { nombre, carpeta: d, n: 0, espera: new Map() });
     p.proceso = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + d, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--disable-background-networking',
       '--mute-audio', '--window-size=980,680', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + sonido, ...extra, 'about:blank'], { stdio: 'ignore' });
+    await p.engancha(join(d, 'DevToolsActivePort'));
+    await p.orden('Page.addScriptToEvaluateOnNewDocument', { source: 'window.close = () => {};' });         // que «Salir» no cierre la hoja de la prueba
+    await antes?.(p);
+    if (url) await p.ir(url);
+    return p;
+  }
+  /** La ventana de verdad, la que abre el programa (VentanaWeb.cs), fuera de la pantalla. */
+  static async ventana(exe, nombre, carpeta, sonido, url) {
+    const p = new Participante(), d = join(carpeta, 'ventana-' + nombre + '-' + process.pid), datos = join(d, 'sala', 'ventana');
+    mkdirSync(datos, { recursive: true });
+    Object.assign(p, { nombre, propia: true, carpeta: d, n: 0, espera: new Map() });
+    p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido } });
+    await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort'));
+    return p;
+  }
+  async engancha(f) {
+    const p = this;
     abiertos.add(p);                                            // desde ya: si algo falla, tambien hay que cerrarlo
-    const f = join(d, 'DevToolsActivePort');
-    if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'))) throw new Error('Edge no arranca: ' + nombre + ' (' + d + ')');
+    if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'))) throw new Error('no arranca: ' + p.nombre + ' (' + f + ')');
     const puerto = readFileSync(f, 'utf8').split('\n')[0];
     const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page'));
     p.ws = new WebSocket(hoja.webSocketDebuggerUrl);
@@ -36,10 +52,6 @@ export class Participante {
       else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') p.fallos.push(m.params.entry.text);
     };
     for (const x of ['Runtime.enable', 'Log.enable', 'Page.enable']) await p.orden(x);
-    await p.orden('Page.addScriptToEvaluateOnNewDocument', { source: 'window.close = () => {};' });         // que «Salir» no cierre la hoja de la prueba
-    await antes?.(p);
-    if (url) await p.ir(url);
-    return p;
   }
   /** Contesta en lugar de un servicio de fuera. f(url) devuelve { tipo, cuerpo (Buffer) }. */
   async responde(patron, f) {
@@ -62,8 +74,8 @@ export class Participante {
   /** Cierra solo lo que abrio esta prueba. */
   async cerrar() {
     abiertos.delete(this);
-    if (this.ws?.readyState === 1) await Promise.race([this.orden('Browser.close'), espera(1500)]);
-    await espera(400);
+    if (this.ws?.readyState === 1 && !this.propia) await Promise.race([this.orden('Browser.close'), espera(1500)]);          // la ventana propia volveria a abrir el suyo: se va con ella
+    if (!this.propia) await espera(400);
     // Solo su proceso; los demas de ese Edge se van con el. Con «taskkill /t» caeria cualquier programa que tuviera por padre a uno ya cerrado con el mismo numero.
     if (this.proceso.exitCode === null) { const fuera = new Promise(r => this.proceso.once('exit', r)); this.proceso.kill(); await Promise.race([fuera, espera(3000)]); }
     await espera(300);

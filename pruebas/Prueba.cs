@@ -377,10 +377,48 @@ namespace VigilanteLoL
                 else if (o[0] == "olvido") r = Cuenta.Olvido(o[1]);
                 else if (o[0] == "salir") Cuenta.Salir();
                 else if (o[0] == "ventana") AbrirVentana();
+                else if (o[0] == "equis" || o[0] == "como") { Console.WriteLine(DeFuera(o[0], o[1])); continue; }
+                else if (o[0] == "icono") { Console.WriteLine(((string)laVentana.Invoke(new Func<string>(delegate { return ElIcono(o.Length > 1 ? o[1] : null); }))).Replace("\n", " / ")); continue; }
                 else if (" textos pulsa escribe foto ".Contains(" " + o[0] + " ")) { try { r = (string)laVentana.Invoke(new Func<string>(delegate { return EnLaVentana(o); })); } catch (Exception e) { r = "ERROR " + e.Message; } Console.WriteLine(r.Replace("\t", " ").Replace("\r", "").Replace("\n", " ")); continue; }
                 Console.WriteLine((r ?? "") + "\t" + Cuenta.Vale + "\t" + Cuenta.Nombre + "\t" + Cuenta.Codigo + "\t" + Cuenta.Bloqueada + "\t" + Cuenta.Salas.Count + "\t" + Sala.Listas + "\t" + Datos.Texto("cuenta " + Instalacion.Usuario, ""));
             }
             return 0;
+        }
+        /// <summary>La ventana de verdad de la sala. Con PANAS_LEJOS se abre fuera de la pantalla y sin ponerse delante: no molesta a quien use el equipo.</summary>
+        static int LaVentana(string url)
+        {
+            int r = 1; string otra = Environment.GetEnvironmentVariable("PANAS_DATOS");
+            if (!string.IsNullOrEmpty(otra)) typeof(Sala).GetField("Carpeta").SetValue(null, Path.Combine(otra, "sala"));
+            if (Environment.GetEnvironmentVariable("PANAS_LEJOS") == "1") VentanaWeb.Antes = delegate(System.Windows.Forms.Form f) { f.StartPosition = System.Windows.Forms.FormStartPosition.Manual; f.Location = new System.Drawing.Point(-4000, 0); f.ShowInTaskbar = false; };
+            Thread h = new Thread(delegate() { System.Windows.Forms.Application.EnableVisualStyles(); r = VentanaWeb.Correr(url); });
+            h.SetApartmentState(ApartmentState.STA); h.Start(); h.Join();
+            return r;
+        }
+        /// <summary>La ventana de la sala o de la musica que abrio esta prueba, vista desde fuera: «equis» le pulsa la X; «como» dice como esta.</summary>
+        static string DeFuera(string que, string titulo)
+        {
+            for (IntPtr h = IntPtr.Zero; (h = Nativo.FindWindowEx(IntPtr.Zero, h, null, titulo)) != IntPtr.Zero; )
+            {
+                int pid; Nativo.GetWindowThreadProcessId(h, out pid);
+                Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid == pid; });
+                if (p == null || !System.Reflection.Assembly.GetExecutingAssembly().Location.Equals(p.Ruta, StringComparison.OrdinalIgnoreCase)) continue;
+                if (que == "equis") { Nativo.PostMessage(h, 0x0112, new IntPtr(0xF060), IntPtr.Zero); return "pulsada"; }
+                return !Nativo.IsWindowVisible(h) ? "escondida" : (Nativo.GetWindowLong(h, -16) & 0x20000000) != 0 ? "minimizada" : "a la vista";
+            }
+            return "no está";
+        }
+        /// <summary>El icono junto al reloj: lo que dice y su menu; o pulsa una de sus opciones.</summary>
+        static string ElIcono(string pulsa)
+        {
+            System.Windows.Forms.NotifyIcon n = (System.Windows.Forms.NotifyIcon)typeof(Ventana).GetField("bandeja", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(laVentana);
+            string r = n.Text;
+            foreach (System.Windows.Forms.ToolStripItem i in n.ContextMenuStrip.Items)
+            {
+                if (!i.Available || i is System.Windows.Forms.ToolStripSeparator) continue;
+                r += " | " + i.Text;
+                if (i.Text == pulsa) { i.PerformClick(); return "pulsado"; }
+            }
+            return pulsa == null ? r : "NO ESTA";
         }
         static Ventana laVentana;
         /// <summary>La ventana del programa, fuera de la pantalla: se maneja y se fotografia sin molestar.</summary>
@@ -430,6 +468,7 @@ namespace VigilanteLoL
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             string modo = a.Length > 0 ? a[0] : "reglas";
+            if (modo == Sala.ORDEN) return LaVentana(a[1]);             // la ventana de la sala, como la abre el programa
             if (modo == "completa") return Completa.Correr(a.Length > 1 ? a[1] : "");
             if (modo == "reglas")
             {
@@ -443,6 +482,8 @@ namespace VigilanteLoL
             else if (modo == "motor") return Motor.Correr(a.Length > 1 ? a[1] : "");
             else if (modo == "revision") return Revision.Probar();
             else if (modo == "actualizar") return Actualizar.Probar();
+            else if (modo == "encendido") return Encendido.Probar();           // que se abra solo, sin ventana, y siga abierto
+            else if (modo == "programa") return Encendido.Programa(a);         // el programa entero, como lo abre Windows
             else if (modo == "paginas") return Paginas.Correr(a);              // la ventana entera, pagina por pagina
             else if (modo == "muestra") return Escaparate.Correr(a);           // fotos de las piezas dibujadas
             else if (modo == "sala") return SalaLocal(false);

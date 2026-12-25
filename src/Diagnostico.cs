@@ -725,7 +725,7 @@ namespace VigilanteLoL
             }
         }
 
-        const string RUN = @"Software\Microsoft\Windows\CurrentVersion\Run", APROBADO = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        const string RUN = VigilanteLoL.Arranque.RUN, APROBADO = VigilanteLoL.Arranque.APROBADO;
 
         void Arranque()
         {

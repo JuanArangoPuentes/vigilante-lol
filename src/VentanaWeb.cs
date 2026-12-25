@@ -1,0 +1,221 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+namespace VigilanteLoL
+{
+    /// <summary>
+    /// La ventana de la sala, la de la musica o la de la administracion. Va en un proceso aparte, sin los permisos altos del
+    /// programa. Cerrarla con la X no corta nada: si se esta en una sala o suena musica, se esconde y todo sigue. Se sale con
+    /// «Salir» o desde el icono junto al reloj. Si el equipo no tiene el navegador integrado se abre una ventana de Edge, y ahi
+    /// cerrar si es salir.
+    /// </summary>
+    sealed class VentanaWeb : Form
+    {
+        public const string SALA = "Sala de Panas crew", MUSICA = "Música de Panas crew", PANEL = "Administración de Panas crew";          // los mismos titulos que pone la pagina
+        /// <summary>Lo que el programa le pide a una de estas ventanas: 1, que se vea; 2, que se cierre de verdad.</summary>
+        public static readonly uint AVISO = Nativo.RegisterWindowMessage("PanasCrewGameBoost.VentanaWeb");
+        public const int VERSE = 1, IRSE = 2;
+
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
+
+        /// <summary>Solo se abre la pagina que sirve el programa en este mismo equipo.</summary>
+        public static bool Vale(string url) { return Regex.IsMatch(url, @"^http://127\.0\.0\.1:\d{2,5}/[0-9a-f]{32}/(#musica|#admin)?$"); }
+
+        public static int Correr(string url)
+        {
+            if (!Vale(url)) return 1;
+            if (Integrado.Motor == null) return PorEdge(url) ? 0 : 1;
+            Application.Run(new VentanaWeb(url));
+            return 0;
+        }
+        static bool PorEdge(string url)
+        {
+            string edge = Sala.Edge;
+            if (edge == null) { Cuadro.Decir(null, "La sala necesita Microsoft Edge y no aparece en este equipo."); return false; }
+            Process.Start(edge, "--app=\"" + url + "\" --user-data-dir=\"" + Path.Combine(Sala.Carpeta, "edge") + "\" --window-size=1040,720" + Sala.LIGERO).Dispose();
+            return true;
+        }
+
+        readonly string url, sitio;
+        readonly Label espera = new Label();
+        readonly Timer limite = new Timer(), olvido = new Timer(), adios = new Timer();
+        Integrado web;
+        string viva = "";                                               // lo que se cortaria al cerrar: «sala», «musica» o nada
+        bool cierra, lista, entera, antesGrande;
+        int caidas;
+
+        VentanaWeb(string url)
+        {
+            this.url = url;
+            string que = url.EndsWith("#musica") ? "musica" : url.EndsWith("#admin") ? "admin" : "sala";
+            sitio = Path.Combine(Sala.Carpeta, "ventana de " + que + ".txt");
+            Tema.Medir(this);
+            AutoScaleMode = AutoScaleMode.None;
+            Text = que == "musica" ? MUSICA : que == "admin" ? PANEL : SALA;
+            BackColor = Tema.Fondo; ForeColor = Tema.Texto; Font = Tema.F(10.5f);
+            try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { Icon = SystemIcons.Application; }
+            Tema.Barra(this);
+            Colocar();
+            espera.Text = "Abriendo…"; espera.ForeColor = Tema.Tenue; espera.TextAlign = ContentAlignment.MiddleCenter; espera.Dock = DockStyle.Fill;
+            Controls.Add(espera);
+            // Si el navegador integrado no contesta, mejor una ventana de Edge que ninguna.
+            limite.Interval = 20000; limite.Tick += delegate { limite.Stop(); if (!lista) Rendirse("el navegador integrado no contesta"); };
+            adios.Interval = 900; adios.Tick += delegate { adios.Stop(); Fuera(); };
+            olvido.Interval = 600000; olvido.Tick += delegate { olvido.Stop(); if (viva == "" && !Visible) Irse(); };
+            if (Antes != null) Antes(this);
+        }
+        /// <summary>En las pruebas, para ponerla fuera de la pantalla y que no le quite el teclado a nadie.</summary>
+        internal static Action<Form> Antes = null;
+        protected override bool ShowWithoutActivation { get { return Antes != null; } }
+
+        // ---------------------------------------------------------------- donde se deja
+        void Colocar()
+        {
+            Rectangle z = Screen.FromPoint(MousePosition).WorkingArea;
+            MinimumSize = new Size(Math.Min(Tema.P(480), z.Width), Math.Min(Tema.P(420), z.Height));
+            StartPosition = FormStartPosition.CenterScreen;
+            Size = new Size(Math.Min(Tema.P(1040), z.Width), Math.Min(Tema.P(720), z.Height));
+            try
+            {
+                int[] n = Array.ConvertAll(File.ReadAllText(sitio).Split(' '), int.Parse);
+                Rectangle r = new Rectangle(n[0], n[1], n[2], n[3]);
+                Rectangle donde = Screen.FromRectangle(r).WorkingArea, dentro = Rectangle.Intersect(donde, r);
+                if (r.Width < MinimumSize.Width || r.Height < MinimumSize.Height || dentro.Width < Tema.P(200) || dentro.Height < Tema.P(200) || r.Top < donde.Top - Tema.P(8)) return;          // ya no esta esa pantalla
+                StartPosition = FormStartPosition.Manual; Bounds = r;
+                if (n[4] == 1) WindowState = FormWindowState.Maximized;
+            }
+            catch (Exception) { }                                       // la primera vez
+        }
+        void Apuntar()
+        {
+            if (entera) return;
+            Rectangle r = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            try { File.WriteAllText(sitio, r.X + " " + r.Y + " " + r.Width + " " + r.Height + " " + (WindowState == FormWindowState.Maximized ? 1 : 0)); } catch (Exception) { }
+        }
+
+        // ---------------------------------------------------------------- la pagina
+        protected override void OnShown(EventArgs e) { base.OnShown(e); Empezar(); }
+
+        void Empezar()
+        {
+            lista = false; limite.Start();
+            try
+            {
+                string perfil = Path.Combine(Sala.Carpeta, "ventana");
+                Directory.CreateDirectory(perfil);
+                web = new Integrado(Handle, url);
+                web.Lista = delegate { lista = true; limite.Stop(); web.Medir(ClientSize); web.Ver(SeVe); if (SeVe && ActiveForm == this) web.Foco(); espera.Visible = false; };
+                web.Mal = delegate(string que) { Luego(delegate { Rendirse(que); }); };
+                web.Dice = delegate(string t) { Luego(delegate { Oir(t); }); };
+                web.Cerrarse = delegate { Luego(Fuera); };
+                web.Agrandar = delegate { Luego(Agrandar); };
+                web.Enlace = Abrir;
+                web.Caido = delegate(bool entero) { Luego(delegate { Levantar(entero); }); };
+                web.Crear(perfil, Sala.LIGERO + " " + extra);
+            }
+            catch (Exception e) { Rendirse(e.Message); }
+        }
+        static readonly string extra = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
+        /// <summary>Cuando acabe de avisar: cerrar el navegador mientras esta hablando lo deja a medias.</summary>
+        void Luego(MethodInvoker que) { if (IsHandleCreated && !IsDisposed) BeginInvoke(que); }
+
+        void Rendirse(string porque)
+        {
+            Datos.Anotar("No se pudo usar el navegador integrado: " + porque);
+            limite.Stop();
+            if (!PorEdge(url)) { Fuera(); return; }
+            Hide(); Fuera();
+        }
+        /// <summary>Se ha caido la pagina, o el navegador entero. Vuelve a entrar sola en la sala; si no hay manera, se cierra.</summary>
+        void Levantar(bool entero)
+        {
+            if (cierra) return;
+            if (++caidas > 5) { Fuera(); return; }
+            if (!entero) { web.Recargar(); return; }
+            web.Dispose(); espera.Visible = true;
+            Empezar();
+        }
+        /// <summary>Un enlace del chat se abre en el navegador de la persona, y solo si es una pagina web.</summary>
+        static void Abrir(string u)
+        {
+            Uri d;
+            if (Uri.TryCreate(u, UriKind.Absolute, out d) && (d.Scheme == "http" || d.Scheme == "https")) try { Process.Start(d.AbsoluteUri).Dispose(); } catch (Exception) { }
+        }
+
+        /// <summary>Lo que cuenta la pagina: que se cortaria al cerrar, o que hay algo que la persona tiene que ver.</summary>
+        void Oir(string t)
+        {
+            if (t == "ensena") { Asomar(); return; }
+            if (t == "hola") { web.Decir("proceso " + web.Proceso); return; }      // para no ofrecerle a la persona su propio sonido
+            if (!t.StartsWith("vive")) return;
+            viva = t.Substring(4).Trim();
+            olvido.Stop();
+            if (viva == "" && !Visible) olvido.Start();                 // escondida y sin nada que oir: al rato, fuera
+        }
+
+        // ---------------------------------------------------------------- verse, esconderse y cerrarse
+        bool SeVe { get { return Visible && WindowState != FormWindowState.Minimized; } }
+        void Mostrar()
+        {
+            olvido.Stop();
+            Show();
+            if (WindowState == FormWindowState.Minimized) ShowWindow(Handle, 9);      // como estaba: puede ser maximizada
+            if (Antes == null) Activate();
+        }
+        /// <summary>Vuelve a la barra de tareas sin ponerse delante de nada: puede haber un juego.</summary>
+        void Asomar() { if (!Visible) ShowWindow(Handle, 7); }
+        void Esconder() { Apuntar(); Hide(); web.Decir("oculta"); }
+        /// <summary>La pagina sale de la sala, avisa a los demas y se cierra ella. Si no contesta, se cierra igual.</summary>
+        void Irse()
+        {
+            if (cierra) return;
+            if (!lista) { Fuera(); return; }
+            web.Decir("adios"); adios.Start();
+        }
+        void Fuera() { cierra = true; Close(); }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!cierra && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                if (viva != "") Esconder(); else Irse();
+                return;
+            }
+            Apuntar();
+            base.OnFormClosing(e);
+        }
+        protected override void OnFormClosed(FormClosedEventArgs e) { base.OnFormClosed(e); if (web != null) web.Dispose(); }
+
+        void Agrandar() { Agrandar(web.Entera); }
+        void Agrandar(bool si)
+        {
+            if (entera == si) return;
+            if (si) { antesGrande = WindowState == FormWindowState.Maximized; Apuntar(); }
+            entera = si;
+            SuspendLayout();
+            if (si && antesGrande) WindowState = FormWindowState.Normal;           // si no, se quedaria con el hueco de la barra de tareas
+            FormBorderStyle = si ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            WindowState = si || antesGrande ? FormWindowState.Maximized : FormWindowState.Normal;
+            ResumeLayout(true);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == (int)AVISO && AVISO != 0) { if (m.WParam.ToInt32() == VERSE) Mostrar(); else if (m.WParam.ToInt32() == IRSE) Irse(); return; }
+            base.WndProc(ref m);
+            if (m.Msg == 0x0003 && web != null) web.Movida();                      // WM_MOVE
+        }
+        void Al() { if (web == null || !lista) return; if (SeVe) web.Medir(ClientSize); web.Ver(SeVe); }
+        protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); Al(); }
+        protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Al(); }
+        protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (web != null && lista) web.Foco(); }
+        protected override void Dispose(bool d) { if (d) { limite.Dispose(); olvido.Dispose(); adios.Dispose(); if (web != null) web.Dispose(); } base.Dispose(d); }
+    }
+}

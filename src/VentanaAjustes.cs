@@ -172,7 +172,7 @@ namespace VigilanteLoL
 
         // ------------------------------------------------------------------ ajustes
         Desplegable graficos;
-        Interruptor bajar, ligero, wifi, resolucion, solo, comparar, porJuego, reabrir;
+        Interruptor arranca, bajar, ligero, wifi, resolucion, solo, comparar, porJuego, reabrir;
         Label tituloAjustes, deQuien, deColor, nombreColor, cuenta, tituloRegistro;
         Muestras muestras;
         TextBox registro;
@@ -192,6 +192,14 @@ namespace VigilanteLoL
         {
             tituloAjustes = Hoja.Titulo("Ajustes");
             columna = new Columna();
+            arranca = new Interruptor("Abrirse solo al encender el PC", "Sin ventana, junto al reloj: así los juegos van siempre optimizados.", Arranque.Quiere);
+            arranca.Tag = true; columna.Poner(arranca);
+            arranca.CheckedChanged += delegate
+            {
+                if (cargando) return;
+                try { Arranque.Poner(arranca.Checked); }
+                catch (Exception e) { LlenarAjustes(); Cuadro.Decir(this, "Windows no ha dejado cambiarlo: " + e.Message); }
+            };
             bajar = Ajuste("Bajar los gráficos lo necesario para pasar de 70 FPS", "Solo los del juego elegido, y con el juego cerrado.", "bajar", true);
             resolucion = Ajuste("Permitir bajar también la resolución", "La imagen se ve más pequeña. Sin esto no se toca nunca.", "resolución", false);
             // Al quitarlo, la resolución vuelve a la tuya en cuanto se pueda; al ponerlo, no se baja hasta que haga falta.
@@ -282,6 +290,7 @@ namespace VigilanteLoL
             nombreColor.Text = NombreColor();
             cargando = true;                                        // poner los valores no cuenta como decisión de la persona
             graficos.SelectedIndex = Math.Max(0, Math.Min(2, Graficos.Nivel));
+            arranca.Checked = Arranque.Quiere && !Arranque.Apagado;
             bajar.Checked = Datos.Si("bajar", true); wifi.Checked = Datos.Si("wifi", true);
             resolucion.Checked = Datos.Si("resolución", false);
             solo.Checked = Datos.Si("actualizarse", true);

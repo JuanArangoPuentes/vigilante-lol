@@ -32,10 +32,20 @@ namespace VigilanteLoL
             File.Copy(Path.Combine(dir, "falso.exe"), f, true);
             return Process.Start(new ProcessStartInfo(f, modo) { UseShellExecute = false });
         }
-        static int Orden(string exe, string args)
+        static int Orden(string exe, string args, bool callada = true)
         {
-            using (Process p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true })) return p.WaitForExit(90000) ? p.ExitCode : -999;
+            using (Process p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = callada })) return p.WaitForExit(90000) ? p.ExitCode : -999;
         }
+        // ---- el programa instalado
+        static string Tarea { get { return "\"" + Datos.NOMBRE + " " + Instalacion.Usuario + "\""; } }
+        static bool EnArranque { get { return Orden("schtasks.exe", "/query /tn " + Tarea) == 0; } }
+        /// <summary>El que este abierto y no sea ese, o null.</summary>
+        static Process Abierto(int menos)
+        {
+            foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Instalacion.EXE))) if (p.Id != menos) return p;
+            return null;
+        }
+        static int Vistas(Process p) { return Foto.Escondidas(p.Id).FindAll(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }).Count; }
         static string Plan()
         {
             using (Process p = Process.Start(new ProcessStartInfo("powercfg.exe", "/getactivescheme") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }))
@@ -389,16 +399,28 @@ namespace VigilanteLoL
                 if ((a.FileSystemRights & FileSystemRights.WriteData) != 0 && !Regex.IsMatch(a.IdentityReference.Value, "^S-1-5-(18|32-544)$")) escribe = true;
             Ver("solo un administrador puede cambiar el programa", !escribe);
             using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Instalacion.ID)) Ver("sale en las aplicaciones de Windows", k != null && (string)k.GetValue("DisplayName") == Datos.NOMBRE);
-            bool arranca = false;
-            foreach (RegistryKey z in new RegistryKey[] { Registry.CurrentUser, Registry.LocalMachine })
-                using (RegistryKey k = z.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")) if (k != null) foreach (string n in k.GetValueNames()) if (Convert.ToString(k.GetValue(n)).Contains("Panas")) arranca = true;
-            Ver("no arranca solo con Windows", !arranca);
 
-            // Viniendo de una versión anterior enseña la hoja de novedades: aquí se comprueba y se cierra, porque
-            // lo que mira el resto de la prueba es la ventana del programa.
+            // La tarea de verdad, la que lo abre al encender el PC: aqui se le pide a Windows que la lance.
+            Ver("queda puesto para abrirse con Windows", EnArranque);
             Datos.Poner("novedades", "0.1");
-            Process uno = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false });
+            Process uno = null;
+            r = Orden("schtasks.exe", "/run /tn " + Tarea);
+            Ver("Windows lo abre (" + r + ")", Hasta(30, delegate { return (uno = Abierto(0)) != null; }));
+            if (uno == null) { Orden("schtasks.exe", "/query /v /fo list /tn " + Tarea, false); uno = Process.Start(new ProcessStartInfo(puesto, Arranque.ORDEN) { UseShellExecute = false }); }
             Thread.Sleep(9000); uno.Refresh();
+            Ver("sin ensenar ninguna ventana", !uno.HasExited && Vistas(uno) == 0);
+            Orden("schtasks.exe", "/run /tn " + Tarea); Thread.Sleep(4000);
+            Ver("cuando Windows mira que siga encendido, no abre otro", Abierto(uno.Id) == null && !uno.HasExited);
+            uno.Kill(); uno.WaitForExit(); Process era = uno; uno = null;
+            Orden("schtasks.exe", "/run /tn " + Tarea);
+            Ver("y si se ha caido, vuelve", Hasta(30, delegate { return (uno = Abierto(era.Id)) != null; }));
+            if (uno == null) uno = Process.Start(new ProcessStartInfo(puesto, Arranque.ORDEN) { UseShellExecute = false });
+            Thread.Sleep(5000);
+
+            // Al abrirlo desde el escritorio ensena la ventana del que ya esta. Viniendo de una versión anterior trae la hoja de
+            // novedades: aquí se comprueba y se cierra, porque lo que mira el resto de la prueba es la ventana del programa.
+            using (Process p = Process.Start(new ProcessStartInfo(puesto) { UseShellExecute = false })) Ver("al abrirlo desde el escritorio no se abre otro", p.WaitForExit(10000) && p.ExitCode == 0 && !uno.HasExited);
+            Hasta(10, delegate { return Vistas(uno) == 2; }); uno.Refresh();
             IntPtr hoja = Foto.Escondidas(uno.Id).Find(delegate(IntPtr w) { return w != uno.MainWindowHandle && Nativo.IsWindowVisible(w); });
             Ver("tras actualizarse enseña la hoja de novedades", hoja != IntPtr.Zero);
             if (hoja != IntPtr.Zero) { Nativo.PostMessage(hoja, 0x10, IntPtr.Zero, IntPtr.Zero); Thread.Sleep(2500); uno.Refresh(); }
@@ -414,11 +436,12 @@ namespace VigilanteLoL
             Ver("en segundo plano casi no gasta (" + uso.ToString("0.00") + "% del procesador)", uso < 1);
 
             Console.WriteLine("ACTUALIZAR Y DESINSTALAR");
-            r = Orden(exe, "--instalar \"" + carpeta + "\"");
+            r = Orden(exe, "--instalar --abrir \"" + carpeta + "\"");
             Ver("se actualiza con el programa abierto (" + r + ")", r == 0 && uno.HasExited && File.Exists(puesto));
+            uno = Abierto(uno.Id); Ver("y como estaba sin ventana, el nuevo se abre igual", uno != null && Vistas(uno) == 0);
             r = Orden(puesto, "--quitar --silencio");
             Thread.Sleep(12000);
-            Ver("se desinstala sin dejar rastro (" + r + ")", r == 0 && !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && !File.Exists(lnk) && !File.Exists(menu) && Instalacion.Instalada == null);
+            Ver("se desinstala sin dejar rastro (" + r + ")", r == 0 && !EnArranque && Abierto(0) == null && !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && !File.Exists(lnk) && !File.Exists(menu) && Instalacion.Instalada == null);
             Publicada(exe);
         }
 
@@ -453,14 +476,13 @@ namespace VigilanteLoL
             {
                 Ver("la cierra y abre la " + a, Hasta(60, delegate
                 {
-                    if (!uno.HasExited) return false;
-                    foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Instalacion.EXE))) if (p.Id != uno.Id) otro = p;
-                    return otro != null;
+                    return uno.HasExited && (otro = Abierto(uno.Id)) != null;
                 }));
                 Ver("el instalador termina bien", i.WaitForExit(60000) && i.ExitCode == 0);
             }
             string consta; using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + Instalacion.ID)) consta = k == null ? "nada" : Convert.ToString(k.GetValue("DisplayVersion"));
             Ver("queda puesta la " + a + " y asi consta en Windows (" + consta + ")", Instalacion.VersionDe(puesto) == a && consta == a.ToString());
+            Ver("desde ahora se abre con Windows", EnArranque);
             Ver("conserva los ajustes y las partidas", !Datos.Si("bajar", true) && Datos.Si("reabrir", false) && File.ReadAllText(partidas).Contains(PARTIDA));
             if (otro != null)
             {

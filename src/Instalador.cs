@@ -62,13 +62,13 @@ namespace VigilanteLoL
                 List<string> que = new List<string>(new string[] { "Antes de jugar cierra las aplicaciones que elijas, y durante la partida frena lo que sobra.", "Da prioridad al juego y pone la energía al máximo. Al terminar, Windows vuelve a como estaba.", "Mide los FPS de cada partida y dice por qué va lento." });
                 if (Sala.Hay) que.Add("Sala de voz con chat, pantalla compartida y música.");
                 paginas[0].Controls.Add(new Vinetas(Tema.F(10), que.ToArray()));
-                Parrafo(0, "Solo trabaja cuando está abierto: no arranca con Windows.");
+                Parrafo(0, "Se abre solo al encender el PC, sin ventana, y se queda junto al reloj.");
             }
 
             Titulo(1, "Permisos");
             Parrafo(1, "Para funcionar necesita:");
-            Vinetas v = new Vinetas(Tema.F(9.75f), "Ver qué programas hay y cerrar los que elijas al jugar.", "Dar prioridad al juego, poner la energía al máximo y pausar servicios de Windows al jugar. Al terminar lo devuelve todo.",
-                "Bajar los gráficos del juego si va por debajo de 70 FPS, cerrar la ventana del cliente de LoL durante la partida y evitar que el Wi-Fi busque redes. Se cambia en Ajustes.", "Leer los registros de rendimiento del juego.",
+            Vinetas v = new Vinetas(Tema.F(9.75f), "Abrirse solo al encender el PC, sin preguntar cada vez.", "Ver qué programas hay, cerrar los que elijas al jugar y leer los registros de rendimiento del juego.", "Dar prioridad al juego, poner la energía al máximo y pausar servicios de Windows al jugar. Al terminar lo devuelve todo.",
+                "Bajar los gráficos del juego si va por debajo de 70 FPS, cerrar la ventana del cliente de LoL durante la partida y evitar que el Wi-Fi busque redes. Se cambia en Ajustes.",
                 "Mirar en GitHub si hay una versión nueva y medir tu conexión con un ping." + (Sala.Hay ? " La cuenta, el chat y las listas de canciones van al servidor de la sala." : " No envía datos personales."));
             v.Hueco = 6; paginas[1].Controls.Add(v);
             admin = Parrafo(1, "");
@@ -146,7 +146,7 @@ namespace VigilanteLoL
             bool pedir = en == 1 && Permisos.PuedeSubir;
             if (en == 1)
             {
-                admin.Text = Datos.EsAdmin ? "Permiso de administrador: concedido." : pedir ? (sinPermiso ? "No se dio el permiso, y sin él no se puede instalar. " : "") + "Al pulsar el botón, Windows te pedirá el permiso de administrador. Pulsa «Sí»."
+                admin.Text = Datos.EsAdmin ? "Permiso de administrador: concedido." : pedir ? sinPermiso ? "Sin el permiso no se puede instalar. Pulsa el botón y, cuando Windows pregunte, «Sí»." : "Al pulsar el botón, Windows te pedirá el permiso de administrador. Pulsa «Sí»."
                     : "Sin permiso de administrador funciona a medias: no podrá pausar servicios ni medir los FPS de todos los juegos.";
                 admin.ForeColor = Datos.EsAdmin ? Tema.Bien : pedir && !sinPermiso ? Tema.Tenue : Tema.Aviso;
             }
@@ -204,7 +204,7 @@ namespace VigilanteLoL
         {
             instalando = false; fallo = error != null; en = 4;
             fin.Text = fallo ? "No se pudo instalar" : "Listo";
-            final.Text = fallo ? Motivo(error) : "Está en el menú Inicio y, si lo marcaste, en el escritorio. Ábrelo antes de jugar: se queda junto al reloj mientras juegas.";
+            final.Text = fallo ? Motivo(error) : "Está en el menú Inicio y, si lo marcaste, en el escritorio. Desde ahora se abre solo al encender el PC y se queda junto al reloj: no hace falta acordarse de él.";
             final.ForeColor = fallo ? Tema.Grave : Tema.Tenue;
             abrir.Checked = abrir.Visible = !fallo;
             Ver();

@@ -31,13 +31,33 @@ const guarda = () => { clearTimeout(guardando); guardando = setTimeout(() => pro
 const programa = new Programa(), caras = new Map(), estado = { micro: true, sonido: true, pantalla: false, juego: false, musica: false };
 let yo, voz, red, charla, musica, listas, pestana, reloj, ultima = 0, mirando = null, tarde = 0, repetida = false;
 
+// ---------------------------------------------------------------- la ventana
+// La del programa (VentanaWeb.cs) no se cierra con la X si se esta en una sala o suena musica: se esconde, y todo sigue. Si es de Edge no hay nada de esto, y cerrar es salir.
+const propia = globalThis.chrome?.webview;
+let viva = '', proceso = 0;
+/** Lo que se cortaria al cerrar: lo saben la ventana y el programa. */
+function vive() {
+  const q = red ? 'sala' : musica?.ahora && musica.e.suena ? 'musica' : '';
+  if (q !== viva) { viva = q; propia?.postMessage('vive ' + q); programa.decir({ t: 'vive', que: q }); }
+}
+/** Hay algo que la persona tiene que ver: si la ventana esta escondida vuelve a la barra de tareas, sin ponerse delante de un juego. */
+const ensena = () => propia?.postMessage('ensena');
+propia?.addEventListener('message', e => {
+  const [que, n] = String(e.data).split(' ');
+  if (que === 'proceso') proceso = +n;
+  else if (que === 'oculta') { if (document.fullscreenElement) document.exitFullscreen(); programa.decir({ t: 'oculta' }); }
+  else if (que === 'adios') { fuera(); window.close(); }
+});
+propia?.postMessage('hola');
+if (propia) addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, a, img') && getSelection().isCollapsed) e.preventDefault(); });     // el menu de un navegador, solo donde sirve
+
 // ---------------------------------------------------------------- entrar y salir
-const porque = e => e?.name === 'NotAllowedError' ? 'No hay permiso para usar el micrófono: se puede escuchar, pero no hablar. Se permite en el candado de la barra de esta ventana.'
+const porque = e => e?.name === 'NotAllowedError' ? 'No hay permiso para usar el micrófono: se puede escuchar, pero no hablar. Se permite en ' + (propia ? 'Configuración de Windows > Privacidad y seguridad > Micrófono.' : 'el candado de la barra de esta ventana.')
   : e?.name === 'NotFoundError' ? 'No hay ningún micrófono conectado: se puede escuchar, pero no hablar.'
   : e?.name === 'NotReadableError' ? 'Otro programa tiene ocupado el micrófono.' : 'No se pudo usar el micrófono: ' + (e?.message ?? e);
 
 /** No se puede entrar: se dice por que y se deja probar otra vez. Sin el programa detras no se puede, falle lo que falle. */
-function noentra(texto) { voz?.cerrar(); if (!programa.abierto) { sigue('programa', ''); texto = CERRADO; } $('dice').textContent = texto; $('volver').hidden = false; }
+function noentra(texto) { voz?.cerrar(); if (!programa.abierto) { sigue('programa', ''); texto = CERRADO; } $('dice').textContent = texto; $('volver').hidden = false; ensena(); }
 async function entrar() {
   avisa(''); if (!programa.abierto) return noentra();
   $('volver').hidden = true; $('dice').textContent = 'Entrando en la sala…';
@@ -55,7 +75,7 @@ async function entrar() {
   red.addEventListener('cambio', () => { if (red?.unida) estoy(yo.sala.id); pinta(); tarda(); });
   red.addEventListener('voz', e => suena(e.dato));
   red.addEventListener('seva', e => { const c = caras.get(e.dato); c?.caja.remove(); c?.audio.pause(); c?.otro.pause(); caras.delete(e.dato); if (mirando === e.dato) cierraVisor(); pita(330); });
-  red.addEventListener('fuera', e => fuera({ llena: 'La sala está llena: caben 10 personas a la vez.', otra: 'Se ha entrado en la sala con esta cuenta desde otra ventana u otro equipo.', usuario: 'Hay que volver a entrar con la cuenta en el programa.', expulsado: 'El administrador ha sacado esta cuenta de la sala.', sala: 'Esta sala ya no existe.' }[e.dato]));
+  red.addEventListener('fuera', e => echado({ llena: 'La sala está llena: caben 10 personas a la vez.', otra: 'Se ha entrado en la sala con esta cuenta desde otra ventana u otro equipo.', usuario: 'Hay que volver a entrar con la cuenta en el programa.', expulsado: 'El administrador ha sacado esta cuenta de la sala.', sala: 'Esta sala ya no existe.' }[e.dato]));
   red.addEventListener('permisos', permisos);
   charla.addEventListener('historia', e => historial(e.dato.primera)); charla.addEventListener('nochat', e => avisa({ tope: 'Esta cuenta ya ha puesto en el chat todo lo que cabe en un día. Mañana se puede seguir.', lleno: 'El servidor no ha podido guardar el mensaje: hoy no admite más o no le queda sitio. La voz sigue funcionando.' }[e.dato] ?? 'El administrador no permite a esta cuenta escribir en el chat.', true)); charla.addEventListener('foto', e => tarjeta(e.dato.id));
   charla.addEventListener('mensaje', e => llega(e.dato.m, e.dato.mueve, e.dato.mio)); charla.addEventListener('avance', e => progresa(e.dato));
@@ -64,7 +84,7 @@ async function entrar() {
   document.body.className = 'dentro';
   boton('micro', true, 'Silenciar', 'Volver a hablar'); boton('sonido', true, 'Dejar de oír', 'Volver a oír');
   sonidos(); alMicro(); historial(true); pinta(); tecla();
-  red.entrar(); reloj = setInterval(mira, 200); tarda();
+  red.entrar(); reloj = setInterval(mira, 200); tarda(); vive();
 }
 /** Quince segundos sin conseguirlo ya no son «un momento»: se dice, y se quita al entrar. */
 function tarda() {
@@ -80,8 +100,10 @@ function fuera(texto) {
   clearInterval(reloj); parar(); callaPrograma(); musica.cerrar(); cierraVisor(); red.salir(); voz.cerrar(); programa.decir({ t: 'tecla', vk: 0 });
   for (const c of caras.values()) { c.audio.pause(); c.otro.pause(); }
   caras.clear(); $('gente').replaceChildren(); red = null;
-  document.body.className = 'fuera'; avisa(''); sigue('micro', ''); tarda(); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false;
+  document.body.className = 'fuera'; avisa(''); sigue('micro', ''); tarda(); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false; vive();
 }
+/** Sin haberlo pedido esta persona: que se entere aunque la ventana este escondida. */
+function echado(texto) { fuera(texto); ensena(); }
 $('volver').onclick = entrar;
 $('salir').onclick = () => { fuera(); window.close(); };
 addEventListener('pagehide', () => red?.salir());
@@ -185,8 +207,8 @@ const escribiendo = () => document.hasFocus() && document.activeElement === $('t
 programa.addEventListener('tecla', e => voz?.pulsar(e.dato.si && !escribiendo()));
 programa.addEventListener('juego', e => { estado.juego = e.dato.si; red?.decir({ juego: e.dato.si }); if (charla) charla.jugando = e.dato.si; });
 // La nueva se queda con el programa, y a esta se le corta: aqui ya no se puede hacer nada.
-programa.addEventListener('otra', () => { repetida = true; if (red) fuera(REPETIDA); else { voz?.cerrar(); musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = REPETIDA; } $('volver').hidden = true; });
-programa.addEventListener('cerrado', () => { if (!yo || repetida) return; voz?.pulsar(false); sigue('programa', CERRADO + (red && aj.modo === 'tecla' ? ' La tecla para hablar tampoco funciona: en Configuración se puede hablar sin ella.' : '')); });
+programa.addEventListener('otra', () => { repetida = true; if (red) fuera(REPETIDA); else { voz?.cerrar(); musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = REPETIDA; } $('volver').hidden = true; if (propia) window.close(); });
+programa.addEventListener('cerrado', () => { if (!yo || repetida) return; voz?.pulsar(false); sigue('programa', CERRADO + (red && aj.modo === 'tecla' ? ' La tecla para hablar tampoco funciona: en Configuración se puede hablar sin ella.' : '')); ensena(); });
 
 // ---------------------------------------------------------------- pantalla
 function parar() { for (const t of red?.pantalla?.getTracks() ?? []) t.stop(); $('compartir').textContent = 'Compartir pantalla o ventana'; $('compartir').classList.remove('activo'); }
@@ -223,7 +245,14 @@ function conMusica(r, quien) {
   musica = new Musica(r, r && charla, quien); musica.volumen = aj.musica / 100;
   listas ??= new Listas(programa, yo.listas);
   pestana = monta({ musica, listas, programa, yo, avisa, regula, enSala: () => !!red });
+  musica.addEventListener('cambio', () => { vive(); teclado(); });
   regula($('volumen-musica'), aj.musica);
+}
+/** Las teclas de musica del teclado y el cuadro del volumen de Windows: con la ventana escondida, es lo que hay a mano. */
+function teclado() {
+  const s = navigator.mediaSession, c = musica.ahora, m = musica; if (!s) return;
+  s.metadata = c ? new MediaMetadata({ title: c.titulo, artist: c.artista }) : null; s.playbackState = !c ? 'none' : m.e.suena ? 'playing' : 'paused';
+  for (const [que, f] of [['play', () => m.pausar(false)], ['pause', () => m.pausar(true)], ['nexttrack', () => m.siguiente()]]) s.setActionHandler(que, c ? f : null);
 }
 $('volumen-musica').oninput = e => { aj.musica = +e.target.value; musica.volumen = aj.musica / 100; otros(); guarda(); };
 setInterval(() => pestana?.tiempo(), 1000);
@@ -248,7 +277,7 @@ function callaPrograma() {
   if (!red?.programa) return;
   programa.alSonar = null; programa.decir({ t: 'capta', pid: 0 }); red.sonar(null); grifo?.disconnect(); grifo = null; $('pista').textContent = '';
 }
-$('compartir-sonido').onclick = () => { if (red.programa) return callaPrograma(); if ($('suenan').hidden) programa.decir({ t: 'suenan', pid: 0 }); else $('suenan').hidden = true; };
+$('compartir-sonido').onclick = () => { if (red.programa) return callaPrograma(); if ($('suenan').hidden) programa.decir({ t: 'suenan', pid: proceso }); else $('suenan').hidden = true; };
 programa.addEventListener('suenan', e => {
   const l = e.dato.l, d = $('suenan'); d.hidden = false;
   d.replaceChildren(crea('span', '', l.length ? '¿Cuál?' : 'Ahora mismo no suena ningún programa. Pon la canción y vuelve a pulsar.'), ...l.map(p => { const b = crea('button', '', p.nombre); b.type = 'button'; b.onclick = () => captar(p); return b; }));
@@ -458,7 +487,7 @@ for (const e of document.querySelectorAll('input[type=range]')) desliza(e);
   tinta(yo.color); programa.addEventListener('color', e => tinta(e.dato.color));
   programa.addEventListener('listas', e => listas?.poner(e.dato.listas));
   programa.addEventListener('sala', () => location.reload());                      // en el programa se ha elegido otra sala
-  programa.addEventListener('cierra', () => { fuera('Se ha salido de la cuenta en el programa.'); window.close(); });
+  programa.addEventListener('cierra', () => { fuera('Se ha salido desde el programa.'); window.close(); });
   try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; } catch { /* los de fabrica */ }
   estado.juego = yo.juego;
   await new Promise(r => { programa.addEventListener('listas', e => { yo.listas = e.dato.listas; r(); }, { once: true }); setTimeout(r, 1500); });

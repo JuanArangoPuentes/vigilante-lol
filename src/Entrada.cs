@@ -26,8 +26,14 @@ namespace VigilanteLoL
                 try { Datos.Anotar("El programa se cerró por un error: " + e.ExceptionObject); } catch (Exception) { }
                 Environment.Exit(1);
             };
+            // Windows lo abre al entrar y mira cada rato que siga encendido. Lo normal es que lo este, y entonces no hay nada que hacer.
+            bool oculto = Pide(args, Arranque.ORDEN);
+            if (oculto && Arranque.Sobra()) return 0;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Length == 2 && args[0] == Sala.ORDEN) return VentanaWeb.Correr(args[1]);       // la ventana de la sala o de la musica, sin permisos altos
+            // Ya esta encendido, junto al reloj: se ensena su ventana, sin que Windows tenga que preguntar nada.
+            if (args.Length == 0 && Instalacion.SoyLaInstalada && Ventana.Ensenar()) return 0;
             // El programa instalado y el desinstalador necesitan el permiso desde el principio; el instalador lo pide en su paso.
             if (Permisos.PuedeSubir && !Pide(args, "--probar"))
             {
@@ -40,6 +46,7 @@ namespace VigilanteLoL
             }
             if (Pide(args, "--quitar")) return Instalador.Quitar(Pide(args, "--silencio"));
             if (Pide(args, "--instalar")) return Instalador.Silencio(args[args.Length - 1], Pide(args, "--abrir"));
+            if (oculto && !Instalacion.SoyLaInstalada && !Pide(args, "--probar")) return 0;
             if (!Instalacion.SoyLaInstalada && !Pide(args, "--probar")) { Application.Run(new Instalador(Pide(args, "--con-permiso"))); return 0; }
             System.IO.Directory.CreateDirectory(Datos.Carpeta);      // sin permiso, los datos van con los del usuario
 
@@ -53,8 +60,9 @@ namespace VigilanteLoL
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Datos.Anotar("Error en la ventana: " + e.Exception); };
                 Novedades.Limpiar();
+                Arranque.Revisar();
                 Vigilante v = new Vigilante();
-                using (Ventana w = new Ventana(v))
+                using (Ventana w = new Ventana(v, oculto))
                 {
                     GC.KeepAlive(w.Handle);
                     RegisteredWaitHandle a = ThreadPool.RegisterWaitForSingleObject(mostrar, delegate { w.BeginInvoke(new MethodInvoker(w.Mostrar)); }, null, -1, false);

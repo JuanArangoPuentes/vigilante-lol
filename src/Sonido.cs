@@ -74,7 +74,7 @@ namespace VigilanteLoL
             return p;
         }
 
-        /// <param name="menos">El proceso de la propia ventana de la sala: su sonido son los demas.</param>
+        /// <param name="menos">El navegador de la propia ventana de la sala: su sonido son los demas.</param>
         public static List<Proc> Suenan(int menos)
         {
             Dictionary<int, Proc> r = new Dictionary<int, Proc>();
