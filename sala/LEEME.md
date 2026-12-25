@@ -55,4 +55,13 @@ después. Las que no estén en él se quedan como estaban. Son `{"NOMBRE": "valo
 - `TURN_ID` y `TURN_CLAVE` (Cloudflare > Realtime > TURN): para las redes que no dejan conectar de equipo a equipo.
 - `YOUTUBE_CLAVE` (Google Cloud > YouTube Data API v3): para buscar canciones por su nombre. Sin ella se busca en su página.
 
+Antes de publicar se puede probar con el motor de Cloudflare en este equipo, sin cuenta:
+
+```
+npx wrangler dev --port 8787 --persist-to <carpeta nueva> --var ADMIN_ALTA:<64 cifras> --var ADMIN_NOMBRE:Prueba
+node pruebas/nube.mjs http://127.0.0.1:8787 <las mismas 64 cifras>
+```
+
+Y ya publicado, `node pruebas/nube.mjs https://<servidor> <ADMIN_ALTA>` mira que todo conteste, sin crear nada ni gastar el enlace.
+
 Después, poner la dirección en `PUBLICADO`, en `src/Sala.cs`. Mientras esté vacía, el programa no pide cuenta ni enseña la sala.

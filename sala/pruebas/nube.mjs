@@ -1,10 +1,18 @@
 // El envoltorio de Cloudflare (worker.js), de fuera adentro, en un Cloudflare de mentira. Imita lo que alli es distinto: los
 // objetos se duermen entre un mensaje y otro y pierden lo que tuvieran en memoria, y hay limites de tamaño y de tipos.
-import { createHash } from 'node:crypto';
+//   node nube.mjs                                       con el de mentira, que es como va en el conjunto
+//   node nube.mjs http://127.0.0.1:<puerto> <ALTA>      con el motor de Cloudflare en este equipo (npx wrangler dev), entero
+//   node nube.mjs https://<servidor> [ALTA]             con el ya publicado: solo mira. No crea nada ni gasta el enlace
+import { createHash, randomBytes } from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
 import { memoria, estira } from './servidor.mjs';
 let mal = 0;
 const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que + (ok || dato === undefined ? '' : '  (' + JSON.stringify(dato) + ')')); if (!ok) mal++; };
-const espera = ms => new Promise(r => setTimeout(r, ms));
+const [W = 'https://panas.example', ALTA = createHash('sha256').update('nube').digest('hex')] = process.argv.slice(2), DE_VERDAD = process.argv.length > 2, AQUI = !DE_VERDAD || /^http:\/\/127\.0\.0\.1:\d+$/.test(W);
+const espera = ms => new Promise(r => setTimeout(r, DE_VERDAD ? ms * 25 : ms));
+// Node se cae en Windows si se sale con una peticion recien acabada: por eso espera un poco.
+const fin = async () => { console.log(mal ? mal + ' FALLOS' : 'TODO BIEN'); await new Promise(r => setTimeout(r, 300)); process.exit(mal ? 1 : 0); };
 
 // ---------------------------------------------------------------- lo que pone Cloudflare
 class Punta {                                                   // un extremo de un WebSocket
@@ -38,43 +46,67 @@ const casa = (clase, env) => { const l = new Map(); return { idFromName: n => n,
 
 // ---------------------------------------------------------------- el servidor, como lo ve quien llama desde fuera
 const { default: puerta, Oficina, SalaViva } = await import('../servidor/worker.js');
-const ALTA = createHash('sha256').update('nube').digest('hex'), env = { ADMIN_ALTA: ALTA, ADMIN_NOMBRE: 'Mando' }, W = 'https://panas.example';
+const env = { ADMIN_ALTA: ALTA, ADMIN_NOMBRE: 'Mando' };
 env.OFICINA = casa(Oficina, env); env.SALAS = casa(SalaViva, env);
-const YO = 'http://127.0.0.1:47815', pide = (ruta, o) => puerta.fetch(new Request(W + ruta, o), env);
-const api = async (que, d, cab = {}) => { const r = await pide('/api/' + que, { method: 'POST', body: typeof d === 'string' ? d : JSON.stringify(d), headers: { 'CF-Connecting-IP': '203.0.113.7', ...cab } }); return r.status === 200 ? r.json() : r.status; };
+const YO = 'http://127.0.0.1:47815', pide = (ruta, o) => DE_VERDAD ? fetch(W + ruta, o) : puerta.fetch(new Request(W + ruta, o), env);
+const api = async (que, d, cab = {}) => { const r = await pide('/api/' + que, { method: 'POST', body: typeof d === 'string' ? d : JSON.stringify(d), headers: { ...(!DE_VERDAD && { 'CF-Connecting-IP': '203.0.113.7' }), ...cab } }); return r.status === 200 ? r.json() : r.status; };
 // El entorno de Node no deja poner «Upgrade» en una peticion: se le da a mano.
-const pideSala = (id, cab) => { const p = new Request(W + '/sala/' + id), h = new Headers(cab); return puerta.fetch(new Proxy(p, { get: (o, k) => k === 'headers' ? { get: n => n === 'Upgrade' ? cab.Upgrade ?? null : n === 'Origin' ? cab.Origin ?? null : h.get(n) } : typeof o[k] === 'function' ? o[k].bind(o) : o[k] }), env); };
-const entra = async (sesion, id) => { const r = await pideSala(id, { Upgrade: 'websocket', Origin: YO }), w = r.webSocket; w.send(JSON.stringify({ t: 'hola', sesion, estado: { micro: true } })); await espera(20); return { w, l: w.l, di: o => w.send(typeof o === 'string' ? o : JSON.stringify(o)), ultimo: t => w.l.findLast(m => m.t === t) }; };
+const deMentira = (id, cab) => { const p = new Request(W + '/sala/' + id), h = new Headers(cab); return puerta.fetch(new Proxy(p, { get: (o, k) => k === 'headers' ? { get: n => n === 'Upgrade' ? cab.Upgrade ?? null : n === 'Origin' ? cab.Origin ?? null : h.get(n) } : typeof o[k] === 'function' ? o[k].bind(o) : o[k] }), env); };
+const deFuera = (id, cab) => new Promise(r => {
+  const q = (W.startsWith('https') ? https : http).request(W + '/sala/' + id, { headers: { ...cab, ...(cab.Upgrade && { Connection: 'Upgrade', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64') }) } });
+  q.on('response', x => { x.resume(); r({ status: x.statusCode }); }).on('upgrade', (x, s) => { s.destroy(); r({ status: 101 }); }).on('error', e => r({ status: e.code })).end();
+});
+const pideSala = DE_VERDAD ? deFuera : deMentira;
+const enchufa = async id => {
+  if (!DE_VERDAD) return (await pideSala(id, { Upgrade: 'websocket', Origin: YO })).webSocket;
+  const w = new WebSocket(W.replace('http', 'ws') + '/sala/' + id, { headers: { Origin: YO } }); w.l = []; w.cerrada = false;
+  w.onmessage = e => w.l.push(e.data === 'pong' ? 'pong' : JSON.parse(e.data)); w.onclose = () => { w.cerrada = true; };
+  await new Promise((r, x) => { w.onopen = r; w.onerror = () => x(new Error('no abre la sala')); }); return w;
+};
+const entra = async (sesion, id) => { const w = await enchufa(id); w.send(JSON.stringify({ t: 'hola', sesion, estado: { micro: true } })); await espera(20); return { w, l: w.l, di: o => w.send(typeof o === 'string' ? o : JSON.stringify(o)), ultimo: t => w.l.findLast(m => m.t === t) }; };
 
-ver('la cuenta del administrador nace con el servidor', (await api('quien', { enlace: ALTA })).nombre === 'Mando');
-ver('y pone su contraseña con el enlace', (await api('cambiar', { enlace: ALTA, clave: estira('Mando', 'una de prueba') })).nombre === 'Mando' && !!(await api('quien', { enlace: ALTA })).mal);
-const mando = await api('entrar', { nombre: 'mando', clave: estira('mando', 'una de prueba') }); ver('entra y es administrador', mando.admin === true);
+// ---------------------------------------------------------------- lo que no deja rastro
+const NADIE = '0'.repeat(24);
+ver('contesta', (await (await pide('/')).text()) === 'Panas crew game boost');
+let JEFE = '';
+if (AQUI || process.argv[3]) { const q = await api('quien', { enlace: ALTA }); JEFE = q.nombre ?? ''; ver('la cuenta del administrador nace con el servidor' + (DE_VERDAD ? ', y se llama ' + q.nombre : ''), DE_VERDAD ? !!q.nombre : q.nombre === 'Mando', q); }
+ver('a la sala solo se llega desde el programa', (await pideSala(NADIE, { Upgrade: 'websocket' })).status === 403 && (await pideSala(NADIE, { Upgrade: 'websocket', Origin: 'https://malo.example' })).status === 403 && (await pideSala(NADIE, { Origin: YO })).status === 426);
+ver('sin cuenta no se entra', (await entra('f'.repeat(64), NADIE)).ultimo('fuera')?.por === 'usuario' && /no son correctos/.test((await api('entrar', { nombre: 'nadie' + randomBytes(4).toString('hex'), clave: 'f'.repeat(64) })).mal));
+ver('ninguna otra web puede llamar, ni mandar de más', await api('entrar', {}, { Origin: 'https://malo.example' }) === 403 && await api('entrar', 'x'.repeat(70_000)) === 413 && !!(await api('entrar', 'no es json')).mal);
+const pag = await pide('/cambiar'); ver('sirve la página de la contraseña', pag.status === 200 && /default-src 'none'/.test(pag.headers.get('content-security-policy')) && (await pag.text()).includes('cambiar.js') && (await (await pide('/cambiar.js')).text()).includes('600000'));
+if (!AQUI) await fin();
+
+// ---------------------------------------------------------------- lo demas: con cuentas y salas de prueba
+ver('y pone su contraseña con el enlace', (await api('cambiar', { enlace: ALTA, clave: estira(JEFE, 'una de prueba') })).nombre === JEFE && !!(await api('quien', { enlace: ALTA })).mal);
+const mando = await api('entrar', { nombre: JEFE.toLowerCase(), clave: estira(JEFE, 'una de prueba') }); ver('entra y es administrador', mando.admin === true);
 const sala = await api('admin/crearsala', { sesion: mando.sesion, nombre: 'Los panas' }), ana = await api('registrar', { nombre: 'Ana', clave: estira('Ana', 'abcd') }), beto = await api('registrar', { nombre: 'Beto', clave: estira('Beto', 'abcd') });
 ver('crea una sala, y los demás se unen con el código', (await api('unirse', { sesion: ana.sesion, codigo: sala.codigo })).sala?.id === sala.id && (await api('unirse', { sesion: beto.sesion, codigo: sala.codigo })).sala?.id === sala.id);
 ver('el programa da señales y recibe sus salas', (await api('latido', { sesion: ana.sesion, version: '2.8', en: '' })).salas?.[0]?.nombre === 'Los panas');
 const L = JSON.stringify([{ id: '1', nombre: 'Mía', canciones: Array.from({ length: 900 }, (_, i) => ({ ref: 'x' + i, titulo: 'ñ'.repeat(100) })) }]); ver('guarda y devuelve listas largas', (await api('guardar', { sesion: ana.sesion, listas: L })).cuando > 0 && (await api('traer', { sesion: ana.sesion })).listas === L);
 
-ver('a la sala solo se llega desde el programa', (await pideSala(sala.id, { Upgrade: 'websocket' })).status === 403 && (await pideSala(sala.id, { Upgrade: 'websocket', Origin: 'https://malo.example' })).status === 403 && (await pideSala(sala.id, { Origin: YO })).status === 426);
 const a = await entra(ana.sesion, sala.id), b = await entra(beto.sesion, sala.id);
-ver('entran y se presentan', a.ultimo('dentro')?.sala === 'Los panas' && b.ultimo('dentro')?.gente[0]?.nombre === 'Ana' && a.ultimo('entra')?.nombre === 'Beto' && b.ultimo('dentro').ice[0].urls.startsWith('stun:'));
+ver('entran y se presentan', a.ultimo('dentro')?.sala === 'Los panas' && b.ultimo('dentro')?.gente[0]?.nombre === 'Ana' && a.ultimo('entra')?.nombre === 'Beto' && String(b.ultimo('dentro')?.ice[0]?.urls).startsWith('stun:'));
 a.di({ t: 'a', para: b.ultimo('dentro').id, d: 'oferta' }); await espera(10); ver('se ponen de acuerdo para llamarse', b.ultimo('a')?.d === 'oferta');
 a.di({ t: 'm', id: crypto.randomUUID(), texto: 'hola' }); await espera(10); ver('el chat llega a los dos', a.ultimo('m')?.m.texto === 'hola' && b.ultimo('m')?.m.nombre === 'Ana');
 b.di({ t: 'estado', estado: { micro: false, pantalla: true } }); await espera(10); ver('y los cambios de estado', a.ultimo('estado')?.estado.pantalla === true);
-const antes = vidas; a.di('ping'); await espera(10); ver('el latido no despierta a la sala', a.l.at(-1) === 'pong' && vidas === antes);
+const antes = vidas; a.di('ping'); await espera(10); ver(DE_VERDAD ? 'contesta al latido' : 'el latido no despierta a la sala', a.l.at(-1) === 'pong' && vidas === antes);
 const c = await entra(beto.sesion, sala.id); ver('la misma cuenta en otro equipo se queda con el sitio', b.ultimo('fuera')?.por === 'otra' && b.w.cerrada && c.ultimo('historia')?.l[0]?.texto === 'hola' && !a.ultimo('sale'));
 c.w.close(); await espera(20); ver('si se cae alguien, los demás se enteran', a.ultimo('sale')?.id === c.ultimo('dentro').id && !a.ultimo('sale').ya);
 const d = await entra(beto.sesion, sala.id), panel = await api('admin/panel', { sesion: mando.sesion }), B = panel.cuentas.find(x => x.nombre === 'Beto').id;
 await api('admin/miembro', { sesion: mando.sesion, sala: sala.id, cuenta: B, cambio: { mudo: true, sinchat: true } }); await espera(10); d.di({ t: 'm', id: crypto.randomUUID(), texto: 'no' }); await espera(10); ver('el administrador modera al momento', d.ultimo('permisos')?.sinchat === true && a.ultimo('permisos')?.mudo === true && a.ultimo('m').m.texto === 'hola');
 await api('admin/miembro', { sesion: mando.sesion, sala: sala.id, cuenta: B, cambio: { fuera: true } }); await espera(20); ver('y saca de la sala', d.ultimo('fuera')?.por === 'expulsado' && d.w.cerrada && a.ultimo('sale')?.ya === true && (await entra(beto.sesion, sala.id)).ultimo('fuera')?.por === 'expulsado');
-ver('sin cuenta no se entra', (await entra('f'.repeat(64), sala.id)).ultimo('fuera')?.por === 'usuario' && (await entra(ana.sesion, 'f'.repeat(24))).ultimo('fuera')?.por === 'sala');
+ver('ni en una sala que no existe', (await entra(ana.sesion, 'f'.repeat(24))).ultimo('fuera')?.por === 'sala');
+const f = await entra(mando.sesion, sala.id), FOTO = 'data:image/webp;base64,' + 'A'.repeat(890_000), idFoto = crypto.randomUUID();
+a.di({ t: 'm', id: crypto.randomUUID(), archivo: { id: idFoto, nombre: 'foto.png', tam: 5, tipo: 'image/png', foto: true }, foto: FOTO }); await espera(30); f.di({ t: 'foto', id: idFoto }); await espera(30); ver('las fotos más grandes caben', f.ultimo('foto')?.datos === FOTO);
+if (DE_VERDAD) await new Promise(r => setTimeout(r, 15_000));                  // a los diez segundos callada, la sala se duerme
+f.di({ t: 'm', id: crypto.randomUUID(), texto: 'después de dormir' }); await espera(20); ver('al despertar la sala, siguen todos', a.ultimo('m')?.m.texto === 'después de dormir' && a.ultimo('m').m.nombre === JEFE); f.w.close(); await espera(20);
 
 // Direcciones de paso, para las redes cerradas: se piden a Cloudflare con la clave del servidor.
-const real = globalThis.fetch; let pedido = null; env.TURN_ID = 'id'; env.TURN_CLAVE = 'clave';
-globalThis.fetch = async (u, o) => { pedido = [String(u), o.headers.Authorization]; return Normal.json({ iceServers: [{ urls: ['turn:turn.cloudflare.com:3478'], username: 'u', credential: 'c' }] }); };
-const e = await entra(mando.sesion, sala.id); ver('da direcciones de paso a quien entra', e.ultimo('dentro')?.ice[0].urls[0].startsWith('turn:') && /turn\/keys\/id\//.test(pedido[0]) && pedido[1] === 'Bearer clave');
-globalThis.fetch = async () => { throw new Error('no hay'); }; ver('y si fallan, se entra igual', (await entra(mando.sesion, sala.id)).ultimo('dentro')?.ice[0].urls.startsWith('stun:')); globalThis.fetch = real;
-
-ver('ninguna otra web puede llamar, ni mandar de más', await api('entrar', {}, { Origin: 'https://malo.example' }) === 403 && await api('entrar', 'x'.repeat(70_000)) === 413 && !!(await api('entrar', 'no es json')).mal);
-const pag = await pide('/cambiar'); ver('sirve la página de la contraseña', pag.status === 200 && /default-src 'none'/.test(pag.headers.get('content-security-policy')) && (await pag.text()).includes('cambiar.js') && (await (await pide('/cambiar.js')).text()).includes('600000'));
+if (!DE_VERDAD) {
+  const real = globalThis.fetch; let pedido = null; env.TURN_ID = 'id'; env.TURN_CLAVE = 'clave';
+  globalThis.fetch = async (u, o) => { pedido = [String(u), o.headers.Authorization]; return Normal.json({ iceServers: [{ urls: ['turn:turn.cloudflare.com:3478'], username: 'u', credential: 'c' }] }); };
+  const e = await entra(mando.sesion, sala.id); ver('da direcciones de paso a quien entra', e.ultimo('dentro')?.ice[0].urls[0].startsWith('turn:') && /turn\/keys\/id\//.test(pedido[0]) && pedido[1] === 'Bearer clave');
+  globalThis.fetch = async () => { throw new Error('no hay'); }; ver('y si fallan, se entra igual', (await entra(mando.sesion, sala.id)).ultimo('dentro')?.ice[0].urls.startsWith('stun:')); globalThis.fetch = real;
+}
 await api('admin/borrarsala', { sesion: mando.sesion, sala: sala.id }); await espera(20); ver('al borrar la sala salen todos y se borra el chat', a.ultimo('fuera')?.por === 'sala' && (await api('latido', { sesion: ana.sesion })).salas.length === 0);
-console.log(mal ? mal + ' FALLOS' : 'TODO BIEN'); process.exit(mal ? 1 : 0);
+await fin();

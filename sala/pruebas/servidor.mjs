@@ -56,7 +56,7 @@ export function arrancar(puerto) {
     const ruta = q.url.split('?')[0], origen = q.headers.origin;
     if (q.method === 'POST' && ruta.startsWith('/api/')) {
       if (!deCasa(origen, propio)) { r.writeHead(403); return r.end(); }
-      let t = ''; for await (const x of q) t += x;
+      q.setEncoding('utf8'); let t = ''; for await (const x of q) t += x;
       if (t.length > LARGO(ruta.slice(5))) { r.writeHead(413); return r.end(); }
       const x = JSON.stringify(await atender(ruta.slice(5), lee(t), q.headers['x-prueba-ip'] ?? '127.0.0.1', mundo));
       r.writeHead(200, { 'Content-Type': 'application/json', ...(origen && { 'Access-Control-Allow-Origin': origen }) }); return r.end(x);
