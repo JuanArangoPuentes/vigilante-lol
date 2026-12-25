@@ -30,7 +30,7 @@ namespace VigilanteLoL
             titulo = Hoja.Titulo(""); texto = Hoja.Gris(""); dice = Hoja.Texto("", Tema.F(10), Tema.Aviso); aviso = Hoja.Texto("", Tema.F(9), Tema.Tenue);
             deNombre = Hoja.Texto("Nombre de usuario", Tema.F(10), Tema.Texto); deClave = Hoja.Texto("Contraseña", Tema.F(10), Tema.Texto); deOtra = Hoja.Texto("Repetir la contraseña", Tema.F(10), Tema.Texto);
             aviso.Text = "El administrador puede ver el nombre de la cuenta, cuándo se usa el programa, qué versión tiene y en qué sala está, y también el chat de las salas. "
-                + "La contraseña no la ve nadie. La voz y la pantalla compartida van cifradas de un equipo a otro y no se guardan.";
+                + "Quien tiene el código de una sala ve quién está dentro. La contraseña no la ve nadie. La voz y la pantalla compartida van cifradas de un equipo a otro y no se guardan.";
             ver = Tema.Casilla("Mostrar la contraseña", false);
             hace = new Boton("", true); hace.Alto = 40; cambia = new Boton("", false); cambia.Alto = 40;
             olvido.Text = "¿Has olvidado tu contraseña?"; olvido.Font = Tema.F(10); olvido.AutoSize = true; olvido.LinkColor = olvido.ActiveLinkColor = Tema.Texto; olvido.LinkBehavior = LinkBehavior.AlwaysUnderline;

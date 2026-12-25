@@ -40,7 +40,9 @@ try {
   await ana.di(`__sala.charla.decir('hola desde el programa')`); ver('el chat llega', await hasta(() => beto.di(`document.querySelector('#mensajes .dicho')?.textContent === 'hola desde el programa'`)));
   await ana.di(`(e => { e.value = 150; e.dispatchEvent(new Event('input')); })(document.getElementById('mi-voz'))`);
   ver('los ajustes de la ventana los guarda el programa', await hasta(async () => /"miVoz":150/.test(readFileSync(join(pc.guarda.trim(), 'ajustes.txt'), 'utf8')), 4000));
-  ver('en el panel se ve en qué sala está', await hasta(async () => { await pc.manda('latir'); return (await s.admin('panel')).cuentas.find(c => c.codigo === codigo).en === 'la sala Los "panas"'; }, 4000));
+  // El programa lo cuenta en cuanto la ventana entra, sin esperar a su siguiente señal.
+  const suya = await s.usuario('caro', 'Caro', 'Los "panas"'), hay = async () => (await api('latido', { sesion: suya.sesion })).salas[0].dentro.join();
+  ver('al entrar, los demás ven que está dentro', await hasta(async () => (await hay()) === 'Ána María', 4000)); ver('y el administrador, en su panel', (await s.admin('panel')).cuentas.find(c => c.codigo === codigo).en === 'la sala Los "panas"');
   await ana.di(`(async () => { const q = __sala.listas.crear(); for (let i = 0; i < 450; i++) q.canciones.push({ tipo: 'youtube', ref: 'x' + i, titulo: 'Una canción con un nombre bastante largo, número ' + i + ' ' + 'ñ'.repeat(80), artista: 'Quien canta', dura: 0 }); await __sala.listas.meter(q.id, { tipo: 'youtube', ref: 'abcdefghijk', titulo: 'La última', artista: '', dura: 0 }); })()`);
 
   const { sesion } = await api('entrar', { nombre: 'Ana Maria', clave: estira('Ana Maria', CLAVE) }); ver('sus listas suben al servidor', await hasta(async () => (await api('traer', { sesion })).listas.includes('La última'), 20000));
@@ -62,7 +64,7 @@ try {
   }
   ver('un nombre con espacios y signos raros queda igual en los dos lados', !torcidos.length, torcidos.join(' | ') || undefined);
   s.caer(); s.levantar(); r = await pc.manda('latir'); ver('y en el primero sigue abierta', r.vale);
-  await ana.pulsa('volver'); await hasta(() => ana.di(`__sala.red?.gente.size === 1`)); pc.p.stdin.end(); await hasta(async () => pc.p.exitCode !== null, 4000);
+  ver('mientras está fuera no se la ve dentro', (await hay()) === ''); await ana.pulsa('volver'); await hasta(() => ana.di(`__sala.red?.gente.size === 1`)); ver('y al volver, sí', await hasta(async () => (await hay()) === 'Ána María', 4000)); pc.p.stdin.end(); await hasta(async () => pc.p.exitCode !== null, 4000);
   ver('si se cierra el programa, la sala sigue', await ana.di(`__sala.red.unida && __sala.red.gente.size === 1`));
   await s.admin('eliminar', { cuenta: id }); ver('eliminada, ya no puede entrar', /no son correctos/.test((await api('entrar', { nombre: 'Ana Maria', clave: estira('Ana Maria', CLAVE) })).mal) && await hasta(async () => (await ana.di(`document.getElementById('dice').textContent`)).includes('ha sacado esta cuenta')));
   const f = [ana, beto].flatMap(q => q.fallos.filter(x => !/WebSocket connection to/.test(x)).map(x => q.nombre + ': ' + x));

@@ -34,7 +34,7 @@ export async function panel(yo, raiz, avisa) {
   const copia = t => async b => { try { await navigator.clipboard.writeText(t); b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar'; }, 2000); } catch { avisa('No se pudo copiar. Selecciónalo a mano.', true); } };
   const tabla = (cabeza, filas) => { const d = crea('div', 'ancha'), t = crea('table'), h = crea('tr'); d.dataset.ancha = 1; h.append(...cabeza.map(c => crea('th', '', c))); t.append(h, ...filas.map(f => { const r = crea('tr'); r.append(...f.map(c => { const d = crea('td'); d.append(...[c].flat()); return d; })); return r; })); d.append(t); return d; };
   const titular = (texto, ...l) => { const d = crea('div', 'titular'); d.append(crea('h2', '', texto), ...l); return d; };
-  const quien = c => [crea('b', '', c?.nombre ?? 'Cuenta eliminada'), ' ', crea('span', 'nota', c?.codigo ?? '')];
+  const quien = (c, dentro) => [crea('b', '', c?.nombre ?? 'Cuenta eliminada'), ' ', crea('span', 'nota', c?.codigo ?? ''), ...(dentro ? [' ', crea('span', 'estado activa', 'Dentro ahora')] : [])];
   /** Las cuentas, primero las que estan activas y luego por la ultima vez que se han visto. Se ordenan una vez y no se mueven del sitio: si cambiaran mientras se mira, un clic podria caer en otra. */
   const puesto = new Map(), ordena = l => {
     for (const c of l.filter(c => !puesto.has(c.id)).sort((a, b) => !!b.admin - !!a.admin || !!a.bloqueada - !!b.bloqueada || !!b.activa - !!a.activa || (b.vista ?? 0) - (a.vista ?? 0))) puesto.set(c.id, puesto.size);
@@ -57,11 +57,11 @@ export async function panel(yo, raiz, avisa) {
     n.placeholder = 'Nombre de la sala'; n.maxLength = 40; n.required = true; n.setAttribute('aria-label', 'Nombre de la sala'); f.append(n, b); f.onsubmit = e => { e.preventDefault(); hace_('crearsala', { nombre: n.value })(); };
     s.append(titular('Salas de voz', f), ...salas.map(q => {
       const d = crea('div', 'sala'), l = crea('div', 'linea'), m = crea('span', 'mandos'), cod = q.codigo.slice(0, 4) + '-' + q.codigo.slice(4);
-      l.append(crea('b', '', q.nombre), crea('span', 'nota', 'Código para entrar:'), crea('span', 'codigo', cod), m);
+      l.append(crea('b', '', q.nombre), ...(q.dentro ? [crea('span', 'estado activa', q.dentro + (q.dentro === 1 ? ' persona dentro' : ' personas dentro'))] : []), crea('span', 'nota', 'Código para entrar:'), crea('span', 'codigo', cod), m);
       m.append(mando('Copiar', copia(cod)), mando('Cambiar código', hace_('codigosala', { sala: q.id })), mando('Borrar sala', hace_('borrarsala', { sala: q.id }), { peligro: true }));
       d.append(l, q.miembros.length ? tabla(['Persona', 'Desde', ''], q.miembros.map(m => {
         const c = de(m.cuenta), k = (cambio, que) => [hace_('miembro', { sala: q.id, cuenta: m.cuenta, cambio }), { clave: [que, q.id, m.cuenta].join(' ') }];
-        return [quien(c), hace(m.desde), c?.admin ? crea('span', 'estado', 'Administrador') : m.fuera ? [crea('span', 'estado bloqueada', 'Fuera de la sala'), mando('Readmitir', ...k({ fuera: false }, 'fuera'))]
+        return [quien(c, m.dentro), hace(m.desde), c?.admin ? crea('span', 'estado', 'Administrador') : m.fuera ? [crea('span', 'estado bloqueada', 'Fuera de la sala'), mando('Readmitir', ...k({ fuera: false }, 'fuera'))]
           : [mando(m.mudo ? 'Dejar que hable' : 'Silenciar', ...k({ mudo: !m.mudo }, 'mudo')), mando(m.sinchat ? 'Dejar que escriba' : 'Prohibir escribir', ...k({ sinchat: !m.sinchat }, 'sinchat')), mando('Sacar', ...k({ fuera: true }, 'fuera'))]];
       })) : crea('p', 'nota', 'Nadie ha puesto todavía el código.')); return d;
     }));

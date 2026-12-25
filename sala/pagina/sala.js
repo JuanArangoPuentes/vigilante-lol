@@ -52,7 +52,7 @@ async function entrar() {
   charla = new Charla(red, quien); charla.jugando = estado.juego;
   conMusica(red, quien);
   red.addEventListener('sonido', e => { const c = cara(e.dato); c.otro.srcObject = e.dato.otro; alSonido(c.otro); otros(); });
-  red.addEventListener('cambio', () => { pinta(); tarda(); });
+  red.addEventListener('cambio', () => { if (red?.unida) estoy(yo.sala.id); pinta(); tarda(); });
   red.addEventListener('voz', e => suena(e.dato));
   red.addEventListener('seva', e => { const c = caras.get(e.dato); c?.caja.remove(); c?.audio.pause(); c?.otro.pause(); caras.delete(e.dato); if (mirando === e.dato) cierraVisor(); pita(330); });
   red.addEventListener('fuera', e => fuera({ llena: 'La sala está llena: caben 10 personas a la vez.', otra: 'Se ha entrado en la sala con esta cuenta desde otra ventana u otro equipo.', usuario: 'Hay que volver a entrar con la cuenta en el programa.', expulsado: 'El administrador ha sacado esta cuenta de la sala.', sala: 'Esta sala ya no existe.' }[e.dato]));
@@ -71,8 +71,12 @@ function tarda() {
   if (!red || red.unida) { clearTimeout(tarde); tarde = 0; sigue('sala', ''); }
   else tarde ||= setTimeout(() => sigue('sala', 'No se consigue entrar en la sala. Puede ser la conexión, el servidor o que esta red no lo permita. Se sigue intentando.'), 15_000);
 }
+/** El programa se lo cuenta a los demas: quien mira la lista de salas ve quien hay dentro. En un corte se sigue estando. */
+let donde = '';
+function estoy(sala) { if (donde !== sala) programa.decir({ t: 'dentro', sala: donde = sala }); }
 function fuera(texto) {
   if (!red) return;
+  estoy('');
   clearInterval(reloj); parar(); callaPrograma(); musica.cerrar(); cierraVisor(); red.salir(); voz.cerrar(); programa.decir({ t: 'tecla', vk: 0 });
   for (const c of caras.values()) { c.audio.pause(); c.otro.pause(); }
   caras.clear(); $('gente').replaceChildren(); red = null;

@@ -259,6 +259,7 @@ aside:has(.muchos) header { min-height: 104px; background-position: 0 0, 50% 45%
 .sala > .linea { flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
 .sala b { font: 600 18px/24px var(--rotulo); font-stretch: 87.5%; margin-right: 8px; overflow-wrap: anywhere; }
 .sala .mandos { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.sala > .linea .estado { margin-right: 14px; }
 .sala .codigo { font: 600 17px/24px Consolas, monospace; letter-spacing: 1px; }
 .sala > .nota { padding: 4px 0 8px; }
 .ancha { overflow-x: auto; }
@@ -271,6 +272,7 @@ aside:has(.muchos) header { min-height: 104px; background-position: 0 0, 50% 45%
 #admin th:last-child { padding-right: 0; }
 #admin td b { font: 600 15px/20px var(--rotulo); font-stretch: 87.5%; }
 #admin td .nota { font: 12px/16px Consolas, monospace; white-space: nowrap; }
+#admin td .nota + .estado { margin-left: 8px; }
 #admin td button { min-height: 28px; padding-inline: 10px; margin-left: 6px; font-size: 13px; }
 #admin .peligro:hover { border-color: var(--grave); }
 #admin .seguro { background: var(--grave); border-color: var(--grave); color: var(--sobre); }

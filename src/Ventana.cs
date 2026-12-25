@@ -36,7 +36,8 @@ namespace VigilanteLoL
                 AutoScrollMinSize = new Size(0, y > Height ? y : 0);
                 foreach (Control c in Controls) c.Top += AutoScrollPosition.Y;
             }
-            finally { ResumeLayout(larga != null); dentro = false; }
+            // Siempre, aunque parezca que nada ha cambiado: si esto viene de que Windows acaba de poner una barra, lo que se le pida entonces se pierde y la barra se queda.
+            finally { ResumeLayout(false); if (larga != null) PerformLayout(); dentro = false; }
         }
         protected override void OnResize(EventArgs e) { base.OnResize(e); Acomodar(); }
 
@@ -268,7 +269,7 @@ namespace VigilanteLoL
             if (nombre == "Aplicaciones") LlenarAplicaciones();
             if (nombre == "Partidas") LlenarPartidas();
             if (nombre == "Ajustes") LlenarAjustes();
-            if (nombre == "Sala de voz") { DiceSala(""); LlenarSala(); Cuenta.Pronto(); }
+            if (nombre == "Sala de voz") { DiceSala(""); DiceSalas(""); LlenarSala(); Cuenta.Pronto(); }
             foreach (KeyValuePair<string, Hoja> p in paginas) { p.Value.Visible = p.Key == nombre; menu[p.Key].Elegida = p.Key == nombre; }
             paginas[nombre].Acomodar();
             if (nombre == "Panel") Refrescar();

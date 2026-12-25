@@ -21,7 +21,9 @@ try {
   ver('al crearla se abre el programa', await sale('Aplicaciones | ', 'Ajustes | ', '!Crear una cuenta | ')); const ana = await cuenta('Ana');
   ver('y no se ve la administración', await dice('!Administración'));
   await w('pulsa', 'Sala de voz'); ver('en «Sala de voz» salen su nombre y su código', await sale('Ana   ' + ana.codigo, 'Todavía no hay ninguna sala.')); await w('pulsa', 'Unirse'); ver('pide el código de la sala', await sale('Falta el código.'));
-  await pc.manda('unirse', sala.codigo); ver('con el código, la sala se queda en la lista', await sale('Entrar a Los panas & amigos | ')); await foto('sala');
+  await pc.manda('unirse', sala.codigo); ver('con el código, la sala se queda en la lista', await sale('Los panas & amigos: No hay nadie dentro ahora | ', 'Entrar | ')); await foto('sala');
+  const beto = await s.usuario('beto', 'Beto', 'Los panas & amigos'), señal = (sala = '') => fetch(`http://127.0.0.1:${P}/api/latido`, { method: 'POST', body: JSON.stringify({ sesion: beto.sesion, sala }) });
+  await señal(sala.id); await pc.manda('latir'); ver('y se ve quién hay dentro antes de entrar', await sale('Los panas & amigos: Beto | ')); await foto('sala-gente'); await señal(); await pc.manda('latir'); ver('hasta que sale', await sale('Los panas & amigos: No hay nadie dentro ahora | '));
   await w('pulsa', 'Ajustes'); ver('en Ajustes está la cuenta', await sale('Cuenta: Ana   ' + ana.codigo, 'Cerrar sesión | ')); await foto('ajustes');
 
   await s.admin('bloquear', { cuenta: ana.id, si: true }); await pc.manda('latir'); ver('bloqueada: el programa se tapa y lo explica', await sale('Cuenta bloqueada | ', 'Ana (' + ana.codigo + ')', '!Ajustes | ', '!Crear')); await foto('bloqueada');
@@ -35,7 +37,7 @@ try {
   await w('pulsa', 'Volver'); await sale('Entrar | '); await w('escribe', 'Contraseña', 'la nueva'); await w('pulsa', 'Entrar'); ver('y con la nueva entra, con su sala', await sale('Ajustes | ', '!Entrar con') && (await pc.manda('latir')).salas === 1);
 
   await pc.manda('salir'); await fetch(`http://127.0.0.1:${P}/api/olvido`, { method: 'POST', body: JSON.stringify({ nombre: 'Ana' }) }); await sale('Entrar | '); await w('escribe', 'Nombre de usuario', 'jefe'); await w('escribe', 'Contraseña', 'la del jefe'); await w('pulsa', 'Entrar');
-  ver('el administrador sí ve la administración, y cuántos esperan un enlace', await sale('Administración (1) | ')); await w('pulsa', 'Sala de voz'); ver('y entra en todas las salas', await sale('Entrar a Los panas & amigos | ')); await foto('jefe');
+  ver('el administrador sí ve la administración, y cuántos esperan un enlace', await sale('Administración (1) | ')); await w('pulsa', 'Sala de voz'); ver('y entra en todas las salas', await sale('Los panas & amigos: No hay nadie dentro ahora | ', 'Entrar | ')); await foto('jefe');
 } catch (x) { console.log(x); mal++; }
 finally { await pc.cerrar(); s.cerrar(); }
 console.log(mal ? mal + ' FALLOS' : 'TODO BIEN'); process.exit(mal ? 1 : 0);

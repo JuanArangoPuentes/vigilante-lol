@@ -34,7 +34,7 @@ namespace VigilanteLoL
         public static string Codigo { get { lock (candado) return codigo; } }
         public static bool Admin { get { lock (candado) return admin; } }
         public static bool Bloqueada { get { lock (candado) return bloqueada; } }
-        /// <summary>Las salas en las que esta: identificador y nombre.</summary>
+        /// <summary>Sus salas: identificador, nombre y quien mas hay dentro ahora, un nombre por renglon.</summary>
         public static List<string[]> Salas { get { return salas; } }
         /// <summary>Solo para el administrador: cuantas personas esperan un enlace para cambiar su contraseña.</summary>
         public static int Avisos { get { return avisos; } }
@@ -47,7 +47,7 @@ namespace VigilanteLoL
         /// funcionando como hasta ahora, y la cuenta se pide en cuanto conteste. Quien salio de la suya tiene que volver a entrar.
         /// </summary>
         public static bool SinServidor { get { return callado && Sala.Hay && Sesion == "" && Anterior == "" && Datos.Si("aceptada " + Instalacion.Usuario, false); } }
-        /// <summary>Desde que se abrio el programa, el servidor no ha contestado ni una vez.</summary>
+        /// <summary>La ultima vez que se le pregunto algo, el servidor no contesto.</summary>
         public static bool Callado { get { return callado; } }
         static volatile bool callado;
 
@@ -183,47 +183,59 @@ namespace VigilanteLoL
         // ---------------------------------------------------------------- señales de vida
         static Timer reloj;
         static int latiendo;
+        static volatile bool otra;
+        static int ultima = Environment.TickCount - 999999;
         /// <summary>Cada cinco minutos, y al abrir: asi el administrador ve quien esta, y el programa se entera de lo que haya cambiado.</summary>
         public static void Empezar() { if (Sala.Hay && reloj == null) reloj = new Timer(delegate { Latir(); }, null, 1000, 300000); }
         public static void Pronto() { if (Sala.Hay) ThreadPool.QueueUserWorkItem(delegate { Latir(); }); }
+        /// <summary>Lo mismo, si hace ya esos segundos que no se pregunta.</summary>
+        public static void Pronto(int cada) { if (unchecked((uint)(Environment.TickCount - ultima)) >= cada * 1000) { ultima = Environment.TickCount; Pronto(); } }
 
         /// <summary>Sin cuenta tambien se pregunta: asi se sabe si el servidor contesta. Devuelve null si la cuenta vale, o por que no.</summary>
         /// <param name="espera">Lo ha pedido la persona: si ya se esta preguntando, se espera y se pregunta otra vez.</param>
         public static string Latir(bool espera = false)
         {
-            while (Interlocked.Exchange(ref latiendo, 1) == 1) { if (!espera) return null; Thread.Sleep(100); }
-            try
+            // Si justo ahora se esta preguntando, esa respuesta puede ser de antes de lo que ha cambiado: al acabar se pregunta otra vez.
+            while (Interlocked.Exchange(ref latiendo, 1) == 1) { if (espera) Thread.Sleep(100); else { otra = true; Thread.MemoryBarrier(); if (latiendo == 1) return null; } }
+            string mal;
+            try { otra = false; ultima = Environment.TickCount; mal = Preguntar(); } finally { Interlocked.Exchange(ref latiendo, 0); }
+            return otra ? Latir(espera) : mal;
+        }
+        static string Preguntar()
+        {
+            string s = Sesion;
+            Dictionary<string, object> r = s == "" ? Pedir("latido", "sesion", s) : Pedir("latido", "sesion", s, "version", Novedades.Version, "sala", Sala.Donde);
+            if (Si(r, "sinred")) return T(r, "mal");
+            if (s == "" || s != Sesion) return null;
+            bool antes = Bloqueada;
+            if (Si(r, "fuera"))
             {
-                string s = Sesion;
-                Dictionary<string, object> r = s == "" ? Pedir("latido", "sesion", s) : Pedir("latido", "sesion", s, "version", Novedades.Version, "en", Sala.Donde);
-                if (Si(r, "sinred")) return T(r, "mal");
-                if (s == "" || s != Sesion) return null;
-                bool antes = Bloqueada;
-                if (Si(r, "fuera"))
-                {
-                    if (!Si(r, "bloqueada")) { Olvidar(); Datos.Anotar("La cuenta ya no está abierta en este equipo: hay que volver a entrar."); Avisar(); return "Hay que volver a entrar."; }
-                    if (antes) return "La cuenta sigue bloqueada.";
-                    lock (candado) { bloqueada = true; Guardar(); }
-                    Sala.Cerrar(); Datos.Anotar("El administrador ha bloqueado esta cuenta."); Avisar();
-                    return "El administrador ha bloqueado esta cuenta.";
-                }
-                if (T(r, "nombre") == null) return "El servidor no ha contestado bien. Hay que probar otra vez.";
-                List<string[]> l = new List<string[]>();
-                object x; object[] todas = r.TryGetValue("salas", out x) ? x as object[] : null;
-                foreach (object o in todas ?? new object[0]) { Dictionary<string, object> q = o as Dictionary<string, object>; if (q != null && T(q, "id") != null) l.Add(new string[] { T(q, "id"), T(q, "nombre") ?? "Sala" }); }
-                string era;
-                lock (candado)
-                {
-                    era = nombre + codigo + admin + bloqueada + avisos + Junta(salas);
-                    nombre = T(r, "nombre"); codigo = T(r, "codigo") ?? codigo; admin = Si(r, "admin"); bloqueada = false; avisos = (int)N(r, "avisos"); salas = l;
-                    if (era == nombre + codigo + admin + bloqueada + avisos + Junta(l)) era = null; else Guardar();
-                }
-                if (antes) Datos.Anotar("La cuenta vuelve a estar permitida.");
-                if (era != null) Avisar();
-                if (Datos.Si("listas por subir" + de, false)) Subir(); else if (N(r, "listas") > Marca) Bajar();
-                return null;
+                if (!Si(r, "bloqueada")) { Olvidar(); Datos.Anotar("La cuenta ya no está abierta en este equipo: hay que volver a entrar."); Avisar(); return "Hay que volver a entrar."; }
+                if (antes) return "La cuenta sigue bloqueada.";
+                lock (candado) { bloqueada = true; Guardar(); }
+                Sala.Cerrar(); Datos.Anotar("El administrador ha bloqueado esta cuenta."); Avisar();
+                return "El administrador ha bloqueado esta cuenta.";
             }
-            finally { latiendo = 0; }
+            if (T(r, "nombre") == null) return "El servidor no ha contestado bien. Hay que probar otra vez.";
+            List<string[]> l = new List<string[]>();
+            object x; object[] todas = r.TryGetValue("salas", out x) ? x as object[] : null;
+            foreach (object o in todas ?? new object[0]) { Dictionary<string, object> q = o as Dictionary<string, object>; if (q != null && T(q, "id") != null) l.Add(new string[] { T(q, "id"), T(q, "nombre") ?? "Sala", Nombres(q, "dentro") }); }
+            string era;
+            lock (candado)
+            {
+                era = nombre + codigo + admin + bloqueada + avisos + Junta(salas);
+                nombre = T(r, "nombre"); codigo = T(r, "codigo") ?? codigo; admin = Si(r, "admin"); bloqueada = false; avisos = (int)N(r, "avisos"); salas = l;
+                if (era == nombre + codigo + admin + bloqueada + avisos + Junta(l)) era = null; else Guardar();
+            }
+            if (antes) Datos.Anotar("La cuenta vuelve a estar permitida.");
+            if (era != null) Avisar();
+            if (Datos.Si("listas por subir" + de, false)) Subir(); else if (N(r, "listas") > Marca) Bajar();
+            return null;
+        }
+        static string Nombres(Dictionary<string, object> r, string k)
+        {
+            object v; object[] l = r.TryGetValue(k, out v) ? v as object[] : null;
+            return l == null ? "" : string.Join("\n", Array.ConvertAll<object, string>(l, delegate(object o) { return o as string ?? ""; }));
         }
         static string Junta(List<string[]> l) { return string.Join("|", l.ConvertAll(delegate(string[] s) { return s[0] + s[1]; }).ToArray()); }
 

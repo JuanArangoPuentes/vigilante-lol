@@ -32,12 +32,12 @@ export class Central {
    */
   constructor(sql, { alta = '', jefe = '' } = {}, ahora = Date.now()) {
     this.sql = sql;
-    for (const t of ['cuentas (id TEXT PRIMARY KEY, codigo TEXT UNIQUE, nombre TEXT, igual TEXT, sal TEXT, clave TEXT, admin INTEGER DEFAULT 0, bloqueada INTEGER DEFAULT 0, creada INTEGER, vista INTEGER, version TEXT, en TEXT)',
-      'sesiones (h TEXT PRIMARY KEY, cuenta TEXT, creada INTEGER)', 'salas (id TEXT PRIMARY KEY, nombre TEXT, codigo TEXT UNIQUE, creada INTEGER)',
+    for (const t of ['cuentas (id TEXT PRIMARY KEY, codigo TEXT UNIQUE, nombre TEXT, igual TEXT, sal TEXT, clave TEXT, admin INTEGER DEFAULT 0, bloqueada INTEGER DEFAULT 0, creada INTEGER, vista INTEGER, version TEXT)',
+      "sesiones (h TEXT PRIMARY KEY, cuenta TEXT, creada INTEGER, en TEXT DEFAULT '', vista INTEGER DEFAULT 0)", 'salas (id TEXT PRIMARY KEY, nombre TEXT, codigo TEXT UNIQUE, creada INTEGER)',
       'miembros (sala TEXT, cuenta TEXT, desde INTEGER, mudo INTEGER DEFAULT 0, sinchat INTEGER DEFAULT 0, fuera INTEGER DEFAULT 0, PRIMARY KEY (sala, cuenta))',
       'enlaces (h TEXT PRIMARY KEY, cuenta TEXT, hasta INTEGER)', 'avisos (cuenta TEXT PRIMARY KEY, cuando INTEGER)', 'intentos (quien TEXT, cuando INTEGER)',
       'altas (h TEXT PRIMARY KEY)', 'casas (cuenta TEXT, red TEXT, PRIMARY KEY (cuenta, red))', 'listas (cuenta TEXT PRIMARY KEY, datos TEXT, cuando INTEGER)']) sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
-    sql.exec('CREATE INDEX IF NOT EXISTS porNombre ON cuentas (igual)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuenta ON sesiones (cuenta)'); sql.exec('CREATE INDEX IF NOT EXISTS porQuien ON intentos (quien, cuando)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuando ON intentos (cuando)');
+    sql.exec('CREATE INDEX IF NOT EXISTS porNombre ON cuentas (igual)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuenta ON sesiones (cuenta)'); sql.exec("CREATE INDEX IF NOT EXISTS porSala ON sesiones (en) WHERE en <> ''"); sql.exec('CREATE INDEX IF NOT EXISTS porQuien ON intentos (quien, cuando)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuando ON intentos (cuando)');
     const nombre = limpio(jefe, 24);
     if (!nombre || !esClave(alta) || this.una('SELECT 1 FROM altas WHERE h = ?', hash(alta))) return;
     const c = this.una('SELECT id FROM cuentas WHERE admin = 1') ?? this.#nueva(nombre, azar(32), 1, ahora);           // con una contraseña que nadie sabe
@@ -67,7 +67,7 @@ export class Central {
   #conocida(c, ip) { return !!this.una('SELECT 1 FROM casas WHERE cuenta = ? AND red = ?', c.id, hash(c.id + ip)); }
   #conoce(c, ip) { this.sql.exec('INSERT OR IGNORE INTO casas VALUES (?, ?)', c.id, hash(c.id + ip)); }
   #perdona(i) { this.sql.exec('DELETE FROM intentos WHERE quien = ?', 'nombre ' + i); }
-  #sesion(c, ahora) { const s = azar(32); this.sql.exec('INSERT INTO sesiones VALUES (?, ?, ?)', hash(s), c.id, ahora); return s; }
+  #sesion(c, ahora) { const s = azar(32); this.sql.exec('INSERT INTO sesiones (h, cuenta, creada) VALUES (?, ?, ?)', hash(s), c.id, ahora); return s; }
   #ficha(c) { return { nombre: c.nombre, codigo: c.codigo, admin: !!c.admin }; }
   /** La clave llega ya estirada por el programa (600.000 vueltas): aqui no se ve nunca la contraseña. */
   #cuadra(c, clave) { return hash(c.sal + clave) === c.clave; }
@@ -97,20 +97,23 @@ export class Central {
     return { sesion: this.#sesion(c, ahora), ...this.#ficha(c) };
   }
 
-  /** La cuenta de una sesion, o null. */
+  /** La cuenta de una sesion, o null. «en» es la sala en la que esta ese equipo. */
   de(sesion) {
     if (!esClave(sesion)) return null;
-    const c = this.una('SELECT c.* FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.h = ?', hash(sesion));
+    const c = this.una('SELECT c.*, s.en FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.h = ?', hash(sesion));
     return c && !c.bloqueada ? c : null;
   }
   salir({ sesion }) { if (typeof sesion === 'string') this.sql.exec('DELETE FROM sesiones WHERE h = ?', hash(sesion)); return {}; }
 
-  /** El programa da señales de vida y se entera de como esta todo. */
-  latido({ sesion, version, en }, ahora = Date.now()) {
+  /** El programa da señales de vida y se entera de como esta todo.
+   *  @param sala en la que esta ese equipo ahora, si esta en alguna */
+  latido({ sesion, version, sala }, ahora = Date.now()) {
     const c = this.de(sesion);
     if (!c) { const b = typeof sesion === 'string' && this.una('SELECT c.bloqueada FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.h = ?', hash(sesion)); return { mal: b?.bloqueada ? 'El administrador ha bloqueado esta cuenta.' : 'Hay que volver a entrar.', bloqueada: !!b?.bloqueada, fuera: true }; }
-    this.sql.exec('UPDATE cuentas SET vista = ?, version = ?, en = ? WHERE id = ?', ahora, limpio(version, 12), limpio(en, 40), c.id);
-    return { ...this.#ficha(c), salas: this.salasDe(c), listas: this.una('SELECT cuando FROM listas WHERE cuenta = ?', c.id)?.cuando ?? 0, ...(c.admin && { avisos: this.una('SELECT COUNT(*) AS n FROM avisos').n }) };
+    const l = this.salasDe(c), en = l.some(s => s.id === sala) ? sala : '';
+    this.sql.exec('UPDATE cuentas SET vista = ?, version = ? WHERE id = ?', ahora, limpio(version, 12), c.id);
+    if (en || c.en) this.sql.exec('UPDATE sesiones SET en = ?, vista = ? WHERE h = ?', en, ahora, hash(sesion));
+    return { ...this.#ficha(c), salas: l.map(s => ({ ...s, dentro: this.#dentro(s.id, c.id, ahora) })), listas: this.una('SELECT cuando FROM listas WHERE cuenta = ?', c.id)?.cuando ?? 0, ...(c.admin && { avisos: this.una('SELECT COUNT(*) AS n FROM avisos').n }) };
   }
 
   /** Sus listas de canciones, para tenerlas en cualquier equipo.
@@ -146,6 +149,8 @@ export class Central {
   }
 
   // ---------------------------------------------------------------- salas
+  /** Quien mas esta en una sala. Lo repite cada equipo con su señal: el que deja de darla, a los siete minutos ya no cuenta. */
+  #dentro(sala, menos, ahora) { return this.todas("SELECT c.nombre FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.en = ? AND s.en <> '' AND s.vista > ? AND c.id <> ? AND c.bloqueada = 0 GROUP BY c.id ORDER BY c.igual, c.codigo", sala, ahora - ACTIVA, menos).map(x => x.nombre); }
   salasDe(c) { return c.admin ? this.todas('SELECT id, nombre FROM salas ORDER BY creada') : this.todas('SELECT s.id, s.nombre FROM miembros m JOIN salas s ON s.id = m.sala WHERE m.cuenta = ? AND m.fuera = 0 ORDER BY m.desde', c.id); }
   unirse({ sesion, codigo, ip }, ahora = Date.now()) {
     const c = this.de(sesion);
@@ -178,10 +183,10 @@ export class Central {
     return f ? this[f](d, ahora) : { mal: 'Eso no existe.' };
   }
   _panel(d, ahora) {
-    const m = this.todas('SELECT * FROM miembros');
+    const m = this.todas('SELECT * FROM miembros'), en = new Map(this.todas("SELECT s.cuenta, s.en, q.nombre FROM sesiones s JOIN salas q ON q.id = s.en WHERE s.en <> '' AND s.vista > ?", ahora - ACTIVA).map(x => [x.cuenta, x]));
     return {
-      cuentas: this.todas('SELECT id, nombre, codigo, admin, bloqueada, creada, vista, version, en FROM cuentas ORDER BY vista DESC').map(({ vista, en, ...c }) => ({ ...c, vista, activa: ahora - vista < ACTIVA && !c.bloqueada, en: ahora - vista < ACTIVA ? en : '' })),
-      salas: this.todas('SELECT * FROM salas ORDER BY creada').map(s => ({ id: s.id, nombre: s.nombre, codigo: s.codigo, creada: s.creada, miembros: m.filter(x => x.sala === s.id).map(({ cuenta, desde, mudo, sinchat, fuera }) => ({ cuenta, desde, mudo: !!mudo, sinchat: !!sinchat, fuera: !!fuera })) })),
+      cuentas: this.todas('SELECT id, nombre, codigo, admin, bloqueada, creada, vista, version FROM cuentas ORDER BY vista DESC').map(c => ({ ...c, activa: ahora - c.vista < ACTIVA && !c.bloqueada, en: en.has(c.id) ? 'la sala ' + en.get(c.id).nombre : '' })),
+      salas: this.todas('SELECT * FROM salas ORDER BY creada').map(s => ({ id: s.id, nombre: s.nombre, codigo: s.codigo, creada: s.creada, dentro: [...en.values()].filter(x => x.en === s.id).length, miembros: m.filter(x => x.sala === s.id).map(({ cuenta, desde, mudo, sinchat, fuera }) => ({ cuenta, desde, mudo: !!mudo, sinchat: !!sinchat, fuera: !!fuera, dentro: en.get(cuenta)?.en === s.id })) })),
       avisos: this.todas('SELECT * FROM avisos ORDER BY cuando')
     };
   }
@@ -193,19 +198,22 @@ export class Central {
   }
   /** Un codigo nuevo: el viejo deja de valer. Quien ya esta dentro sigue. */
   _codigoSala({ sala }) { let n; do { n = letras(8); } while (this.una('SELECT 1 FROM salas WHERE codigo = ?', n)); this.sql.exec('UPDATE salas SET codigo = ? WHERE id = ?', n, T(sala)); return { codigo: n }; }
-  _borrarSala({ sala }) { this.sql.exec('DELETE FROM miembros WHERE sala = ?', T(sala)); this.sql.exec('DELETE FROM salas WHERE id = ?', T(sala)); return { avisa: [{ sala: T(sala), borrada: true }] }; }
+  _borrarSala({ sala }) { this.#saca(T(sala)); this.sql.exec('DELETE FROM miembros WHERE sala = ?', T(sala)); this.sql.exec('DELETE FROM salas WHERE id = ?', T(sala)); return { avisa: [{ sala: T(sala), borrada: true }] }; }
+  /** Deja de contar como que esta en esa sala, sin esperar a su siguiente señal. */
+  #saca(sala, cuenta) { this.sql.exec("UPDATE sesiones SET en = '' WHERE en = ? AND en <> ''" + (cuenta ? ' AND cuenta = ?' : ''), sala, ...(cuenta ? [cuenta] : [])); }
   /** Silenciar, prohibir escribir, sacar o readmitir a alguien en una sala. */
   _miembro({ sala, cuenta, cambio }) {
     const m = this.una('SELECT m.* FROM miembros m JOIN cuentas c ON c.id = m.cuenta WHERE m.sala = ? AND m.cuenta = ? AND c.admin = 0', T(sala), T(cuenta));
     if (!m || !cambio || typeof cambio !== 'object') return { mal: 'Esa persona no está en la sala.' };
     for (const k of ['mudo', 'sinchat', 'fuera']) if (k in cambio) { m[k] = cambio[k] ? 1 : 0; this.sql.exec(`UPDATE miembros SET ${k} = ? WHERE sala = ? AND cuenta = ?`, m[k], m.sala, m.cuenta); }
+    if (m.fuera) this.#saca(m.sala, m.cuenta);
     return { avisa: [{ sala: m.sala, cuenta: m.cuenta, mudo: !!m.mudo, sinchat: !!m.sinchat, fuera: !!m.fuera }] };
   }
   #susSalas(cuenta) { return this.todas('SELECT sala FROM miembros WHERE cuenta = ?', cuenta).map(m => ({ sala: m.sala, cuenta, fuera: true })); }
   /** Bloqueada no puede usar el programa en ningun equipo. */
   _bloquear({ cuenta, si }) {
     const c = this.una('SELECT * FROM cuentas WHERE id = ? AND admin = 0', T(cuenta)); if (!c) return { mal: 'Esa cuenta no existe.' };
-    this.sql.exec('UPDATE cuentas SET bloqueada = ? WHERE id = ?', si ? 1 : 0, c.id); return { avisa: si ? this.#susSalas(c.id) : [] };
+    this.sql.exec('UPDATE cuentas SET bloqueada = ? WHERE id = ?', si ? 1 : 0, c.id); if (si) this.sql.exec("UPDATE sesiones SET en = '' WHERE cuenta = ?", c.id); return { avisa: si ? this.#susSalas(c.id) : [] };
   }
   _eliminar({ cuenta }) {
     const c = this.una('SELECT * FROM cuentas WHERE id = ? AND admin = 0', T(cuenta)); if (!c) return { mal: 'Esa cuenta no existe.' };

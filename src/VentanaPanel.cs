@@ -156,7 +156,9 @@ namespace VigilanteLoL
             if (++segundos >= 43200 && !p) { segundos = 0; Novedades.Mirar(); }
             Abriendo();
             if (p) SoltarMedidor();
-            if (!Visible || WindowState == FormWindowState.Minimized || pagina != "Panel") return;
+            if (!Visible || WindowState == FormWindowState.Minimized) return;
+            if (Sala.Hay) MirarSalas(p);
+            if (pagina != "Panel") return;
 
             bool mueve = e.Fase != faseVista || vigilante.Control != controlVisto, control = vigilante.Control;
             faseVista = e.Fase; controlVisto = control;

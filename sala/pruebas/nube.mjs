@@ -83,7 +83,8 @@ ver('y pone su contraseña con el enlace', (await api('cambiar', { enlace: ALTA,
 const mando = await api('entrar', { nombre: JEFE.toLowerCase(), clave: estira(JEFE, 'una de prueba') }); ver('entra y es administrador', mando.admin === true);
 const sala = await api('admin/crearsala', { sesion: mando.sesion, nombre: 'Los panas' }), ana = await api('registrar', { nombre: 'Ana', clave: estira('Ana', 'abcd') }), beto = await api('registrar', { nombre: 'Beto', clave: estira('Beto', 'abcd') });
 ver('crea una sala, y los demás se unen con el código', !!sala.id && (await api('unirse', { sesion: ana.sesion, codigo: sala.codigo })).sala?.id === sala.id && (await api('unirse', { sesion: beto.sesion, codigo: sala.codigo })).sala?.id === sala.id);
-ver('el programa da señales y recibe sus salas', (await api('latido', { sesion: ana.sesion, version: '2.8', en: '' })).salas?.[0]?.nombre === 'Los panas');
+ver('el programa da señales y recibe sus salas', (await api('latido', { sesion: ana.sesion, version: '2.8', sala: sala.id })).salas?.[0]?.nombre === 'Los panas');
+ver('y ve quién hay dentro', (await api('latido', { sesion: mando.sesion, version: '2.8', sala: '' })).salas[0].dentro.join() === 'Ana' && (await api('latido', { sesion: ana.sesion, version: '2.8', sala: '' })).salas[0].dentro.length === 0 && (await api('latido', { sesion: mando.sesion, version: '2.8', sala: '' })).salas[0].dentro.length === 0);
 const L = JSON.stringify([{ id: '1', nombre: 'Mía', canciones: Array.from({ length: 900 }, (_, i) => ({ ref: 'x' + i, titulo: 'ñ'.repeat(100) })) }]); ver('guarda y devuelve listas largas', (await api('guardar', { sesion: ana.sesion, listas: L })).cuando > 0 && (await api('traer', { sesion: ana.sesion })).listas === L);
 
 ver('lo que se dicen por dentro no se puede pedir desde fuera', (await Promise.all(['pase', 'hay', 'orden'].map(q => api(q, { sesion: ana.sesion, sala: sala.id, borrada: true })))).every(r => /no existe/.test(r.mal)));

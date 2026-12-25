@@ -55,8 +55,8 @@ namespace VigilanteLoL
         // ------------------------------------------------------------------ sala de voz
         TextBox codigoSala;
         Campo campoSala;
-        Label tituloSala, deSala, cuentaSala, tusSalas, sinSalas, pideSala, diceSala, quienDa, comoSeOye, queMusica;
-        readonly List<Boton> salas = new List<Boton>();
+        Label tituloSala, deSala, cuentaSala, tusSalas, sinSalas, diceSalas, pideSala, diceSala, quienDa, comoSeOye, queMusica;
+        readonly List<TarjetaSala> salas = new List<TarjetaSala>();
         Hoja hojaSala;
 
         Hoja PaginaSala()
@@ -66,7 +66,7 @@ namespace VigilanteLoL
             tusSalas = Hoja.Rotulo("Salas"); sinSalas = Hoja.Gris("");
             pideSala = Hoja.Rotulo("Código de una sala"); campoSala = new Campo(20, "Código de una sala"); codigoSala = campoSala.Caja; codigoSala.CharacterCasing = CharacterCasing.Upper;
             Boton unirse = new Boton("Unirse", false), musica = new Boton("Solo música", false); musica.Icono = "\uE8D6";
-            diceSala = Hoja.Texto("", Tema.F(10), Tema.Aviso);
+            diceSala = Hoja.Texto("", Tema.F(10), Tema.Aviso); diceSalas = Hoja.Texto("", Tema.F(10), Tema.Aviso); diceSalas.TextAlign = ContentAlignment.MiddleLeft;
             quienDa = Hoja.Gris("El código lo da el administrador. Solo hay que ponerlo una vez: la sala se queda en esta lista.");
             comoSeOye = Hoja.Gris("Al entrar ya se puede hablar. Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. La supresión de ruido, los volúmenes y la tecla para hablar están en Configuración, dentro de la sala.");
             queMusica = Hoja.Gris("Abre el buscador y las listas de canciones sin entrar en ninguna sala ni usar el micrófono."); queMusica.TextAlign = ContentAlignment.MiddleLeft;
@@ -90,15 +90,10 @@ namespace VigilanteLoL
                 int hueco = Tema.P(14), cuenta = Tema.P(280);
                 cuentaSala.SetBounds(w - cuenta, Tema.P(10), cuenta, Tema.P(24));
                 int y = Hoja.Pon(deSala, 0, Hoja.Pon(tituloSala, 0, 0, w - cuenta - hueco) + Tema.P(2), w) + hueco + Tema.P(4);
-                tusSalas.SetBounds(0, y, w, Tema.P(26)); y += Tema.P(28);
-                int x = 0, alto = Tema.P(48);
-                foreach (Boton b in salas)
-                {
-                    if (x > 0 && x + b.Width > w) { x = 0; y += alto + Tema.P(8); }
-                    b.Location = new Point(x, y); x += b.Width + Tema.P(8);
-                }
-                if (salas.Count > 0) y += alto + hueco; else y = Hoja.Pon(sinSalas, 0, y, w) + hueco;
-                y += Tema.P(8);
+                int junto = Trazo.Ancho(tusSalas.Text, tusSalas.Font) + hueco, linea = Math.Max(Tema.P(26), Hoja.Alto(diceSalas.Text, diceSalas.Font, w - junto));
+                tusSalas.SetBounds(0, y, junto, Tema.P(26)); diceSalas.SetBounds(junto, y - Tema.P(3), w - junto, linea); y += linea + Tema.P(2);
+                foreach (TarjetaSala t in salas) { t.SetBounds(0, y, w, t.Height); y += t.Height + Tema.P(8); }
+                y = (salas.Count > 0 ? y : Hoja.Pon(sinSalas, 0, y, w) + Tema.P(8)) + hueco;
                 pideSala.SetBounds(0, y, w, Tema.P(26)); y += Tema.P(28);
                 campoSala.SetBounds(0, y, Tema.P(280), campoSala.Height); unirse.Location = new Point(campoSala.Right + Tema.P(8), y);
                 diceSala.SetBounds(unirse.Right + Tema.P(12), y + Tema.P(7), Math.Max(0, w - unirse.Right - Tema.P(12)), Hoja.Alto(diceSala.Text, diceSala.Font, Math.Max(Tema.P(60), w - unirse.Right - Tema.P(12))));
@@ -108,10 +103,28 @@ namespace VigilanteLoL
                 musica.Location = new Point(0, y + (fila - musica.Height) / 2); queMusica.SetBounds(boton, y, w - boton, fila); y += fila + hueco + Tema.P(8);
                 return Hoja.Pon(comoSeOye, 0, y, w);
             });
-            hojaSala.Controls.AddRange(new Control[] { tituloSala, deSala, cuentaSala, tusSalas, sinSalas, pideSala, campoSala, unirse, diceSala, quienDa, musica, queMusica, comoSeOye });
+            hojaSala.Controls.AddRange(new Control[] { tituloSala, deSala, cuentaSala, tusSalas, diceSalas, sinSalas, pideSala, campoSala, unirse, diceSala, quienDa, musica, queMusica, comoSeOye });
             return hojaSala;
         }
-        void DiceSala(string t) { if (diceSala.Text == t) return; diceSala.Text = t; hojaSala.Acomodar(); }
+        void DiceSala(string t) { Dice(diceSala, t); }
+        void DiceSalas(string t) { Dice(diceSalas, t); }
+        void Dice(Label donde, string t) { if (donde.Text == t) return; donde.Text = t; hojaSala.Acomodar(); }
+
+        /// <summary>Cada segundo, con la ventana a la vista: quien hay en las salas. Se pregunta mas a menudo en su pagina, menos si la ventana no esta delante, y nunca jugando.</summary>
+        void MirarSalas(bool jugando)
+        {
+            if (!Cuenta.Vale) return;
+            bool aqui = pagina == "Sala de voz";
+            if (!jugando) Cuenta.Pronto(ActiveForm != this ? 120 : aqui ? 30 : 60);
+            List<string[]> l = Cuenta.Salas; string como = Sala.Donde + (Cuenta.Callado ? "|no contesta" : "");
+            if (l == salasVistas && como == comoVistas) return;
+            salasVistas = l; comoVistas = como;
+            int n = 0;
+            if (!Cuenta.Callado) foreach (string[] s in l) n += TarjetaSala.Gente(s).Length;
+            menu["Sala de voz"].Gente = n;
+            if (aqui) LlenarSala();
+        }
+        List<string[]> salasVistas; string comoVistas;
 
         // Abrir la sala puede tardar unos segundos (a veces hay que cerrar antes una ventana que se quedo suelta), y Edge otros tantos.
         DateTime abriendo;
@@ -141,15 +154,17 @@ namespace VigilanteLoL
         void LlenarSala()
         {
             cuentaSala.Text = Cuenta.Nombre + "   " + Cuenta.Codigo;
-            foreach (Boton b in salas) b.Dispose();
-            salas.Clear();
-            foreach (string[] s in Cuenta.Salas)
+            List<string[]> l = Cuenta.Salas; bool iguales = l.Count == salas.Count;
+            for (int i = 0; iguales && i < l.Count; i++) iguales = salas[i].Es(l[i]);
+            if (!iguales)
             {
-                string[] esta = s;
-                Boton b = new Boton("Entrar a " + s[1], salas.Count == 0); b.Alto = 48; b.Icono = "\uE95B"; b.UseMnemonic = false;
-                b.Click += delegate { AbrirSala("", esta, DiceSala); };
-                salas.Add(b); hojaSala.Controls.Add(b);
+                foreach (TarjetaSala t in salas) t.Dispose();
+                salas.Clear();
+                foreach (string[] s in l) { TarjetaSala t = new TarjetaSala(s, delegate(string[] esta) { AbrirSala("", esta, DiceSalas); }); salas.Add(t); hojaSala.Controls.Add(t); t.TabIndex = tusSalas.TabIndex; }
             }
+            // En acento, donde hay alguien con quien hablar; si no hay nadie en ninguna, la primera.
+            string donde = Sala.Donde; bool sabe = !Cuenta.Callado, alguien = donde != "" || (sabe && l.Exists(delegate(string[] s) { return TarjetaSala.Gente(s).Length > 0; }));
+            for (int i = 0; i < l.Count; i++) salas[i].Poner(l[i], donde == l[i][0], sabe, donde != l[i][0] && (alguien ? sabe && TarjetaSala.Gente(l[i]).Length > 0 : i == 0));
             sinSalas.Visible = salas.Count == 0;
             sinSalas.Text = Cuenta.Callado ? "No se han podido ver las salas: no hay conexión con el servidor." : Cuenta.Admin ? "Todavía no hay ninguna sala. Se crean en Administración." : "Todavía no hay ninguna sala.";
             hojaSala.Acomodar();

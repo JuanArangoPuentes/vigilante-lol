@@ -137,12 +137,30 @@ namespace VigilanteLoL
                 if (!(c is ListView) && !(c is ComboBox)) Repasa(donde, c);
             }
         }
+        /// <summary>Con el tabulador se recorre todo en el orden en que se lee: de arriba abajo y de izquierda a derecha, o una columna detras de otra. En una fila de botones, el principal va antes.</summary>
+        static void Teclado(string donde, Control padre)
+        {
+            Control antes = null; Rectangle r = Rectangle.Empty; HashSet<Control> vistos = new HashSet<Control>();
+            for (Control c = padre.GetNextControl(null, true); c != null && vistos.Add(c); c = padre.GetNextControl(c, true))
+            {
+                if (!c.TabStop || !c.CanSelect || !c.Visible || c.Width < 2 || c is Form || c is ScrollableControl) continue;
+                Rectangle b = c.RectangleToScreen(c.ClientRectangle); int medio = Tema.P(6);
+                for (Control p = c.Parent; p != null && p != padre.Parent; p = p.Parent) b.Intersect(p.RectangleToScreen(p.ClientRectangle));
+                if (b.Width < 2 || b.Height < 2) continue;                              // en una lista que se desplaza, mas abajo de lo que se ve
+                b = padre.RectangleToClient(b);
+                bool primero = antes is Boton && ((Boton)antes).Principal && c is Boton;
+                if (antes != null && (b.Bottom <= r.Top + medio && b.Left < r.Right || (!primero && b.Top < r.Bottom - medio && b.Bottom > r.Top + medio && b.Right <= r.Left + medio)))
+                    Mal(donde + ": con el tabulador se vuelve atrás, de " + Nombre(antes) + " " + r.Location + " a " + Nombre(c) + " " + b.Location);
+                antes = c; r = b;
+            }
+        }
         static void Mira(string nombre) { Mira(nombre, w); }
         static void Mira(string nombre, Form f)
         {
             Espera(30); miradas++;
             if (f.Width < f.ClientSize.Width || f.Height < f.ClientSize.Height) Mal(nombre + ": Windows la ha recortado a " + f.Size);
             Repasa(nombre, f);
+            if (f == w) { Teclado(nombre, Campo<Control>(w, "contenido")); Teclado(nombre + ", el menú", Campo<Control>(w, "lado")); } else Teclado(nombre, f);
             if (carpeta == null) return;
             using (Bitmap b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(Path.Combine(carpeta, nombre + ".png"), ImageFormat.Png); }
         }
@@ -289,14 +307,33 @@ namespace VigilanteLoL
             Pon(w, "hayGraficos", true); Campo<Label>(w, "deQuien").Text = "Gráficos de Teamfight Tactics"; Campo<Dictionary<string, Hoja>>(w, "paginas")["Ajustes"].Acomodar(); Mira("ajustes-todo");
             Columna c = Campo<Columna>(w, "columna"); c.AutoScrollPosition = new Point(0, 9999); Mira("ajustes-abajo"); c.AutoScrollPosition = Point.Empty;
         }
-        static void Salas(params string[] n) { List<string[]> l = new List<string[]>(); foreach (string s in n) l.Add(new string[] { "id" + s, s }); PonDe(typeof(Cuenta), "salas", l); Llama(w, "SegunCuenta"); }
+        /// <summary>Cada una, «nombre» o «nombre: quien, quien». Como si lo acabara de contestar el servidor.</summary>
+        static void Salas(params string[] n)
+        {
+            List<string[]> l = new List<string[]>();
+            foreach (string s in n) { string[] q = s.Split(new string[] { ": " }, 2, StringSplitOptions.None); l.Add(new string[] { "id" + q[0], q[0], q.Length > 1 ? q[1].Replace(", ", "\n") : "" }); }
+            PonDe(typeof(Cuenta), "salas", l); Llama(w, "SegunCuenta"); Llama(w, "MirarSalas", false);
+        }
+        /// <summary>Desde este equipo se esta hablando en esa sala, o en ninguna.</summary>
+        static void En(string s) { PonDe(typeof(Sala), "donde", s == null ? "" : "id" + s); }
         static void Sala1()
         {
-            w.Ir("Sala de voz"); Salas(); Mira("sala-ninguna");
-            Salas("Los panas"); Mira("sala-una");
+            // Aqui no hay servidor: se hace como que ya se le esta preguntando, para que nadie mas cambie lo que se ensena.
+            while ((int)Que(typeof(Cuenta), "latiendo").GetValue(null) == 1) Espera(20);
+            PonDe(typeof(Cuenta), "latiendo", 1);
+            w.Ir("Sala de voz"); PonDe(typeof(Cuenta), "callado", true); Salas(); Mira("sala-ninguna"); Salas("Los panas: Beto", "Torneo & amigos"); Mira("sala-sin-conexion");
+            PonDe(typeof(Cuenta), "callado", false); Salas(); Mira("sala-todavia-ninguna"); Salas("Los panas"); Mira("sala-una");
+            Control tarjeta = Campo<List<TarjetaSala>>(w, "salas")[0];
+            Salas("Los panas: Beto, Carla"); Mira("sala-con-gente");
+            if (Campo<List<TarjetaSala>>(w, "salas")[0] != tarjeta) Mal("al entrar alguien se rehace la tarjeta de la sala, con el boton que se esta pulsando");
+            if (tarjeta.Text != "Los panas: Beto, Carla" || Campo<Dictionary<string, Opcion>>(w, "menu")["Sala de voz"].Gente != 2) Mal("no se dice quien hay en la sala: " + tarjeta.Text);
+            En("Los panas"); Salas("Los panas: Beto, Carla", "Torneo & amigos: Dani"); Mira("sala-dentro");
+            if (Campo<List<TarjetaSala>>(w, "salas")[0].Text != "Los panas: Tú, Beto, Carla") Mal("estando dentro no se dice: " + Campo<List<TarjetaSala>>(w, "salas")[0].Text);
+            En(null);
             PonDe(typeof(Cuenta), "admin", true); PonDe(typeof(Cuenta), "avisos", 2); PonDe(typeof(Cuenta), "nombre", "Un nombre de veinticuatro");
-            Salas("Los panas", "Partidas de los viernes por la noche", "Música y nada más", "Torneo & amigos", "Una sala con el nombre más largo posible"); Llama(w, "DiceSala", "No se pudo abrir la sala: no hay conexión con el servidor. Hay que revisar internet y probar otra vez."); Mira("sala-varias");
-            Llama(w, "DiceSala", ""); w.Ir("Ajustes"); Mira("ajustes-administrador"); w.Ir("Panel");
+            Salas("Los panas", "Partidas de los viernes por la noche: Beto, Carla, Un nombre de veinticuatro, Otro nombre de veinticinc, WWWWWWWWWWWWWWWWWWWWWWWW, Dani, Eva, Félix, Gala, Hugo", "Música y nada más: Un nombre de veinticuatro", "Torneo & amigos", "Una sala con el nombre más largo posible: WWWWWWWWWWWWWWWWWWWWWWWW, WWWWWWWWWWWWWWWWWWWWWWWW, WWWWWWWWWWWWWWWWWWWWWWWW, WWWWWWWWWWWWWWWWWWWWWWWW, WWWWWWWWWWWWWWWWWWWWWWWW"); Llama(w, "DiceSala", "No se pudo abrir la sala: no hay conexión con el servidor. Hay que revisar internet y probar otra vez."); Llama(w, "DiceSalas", "Hay una ventana de la sala que no se cierra. Hay que cerrarla y probar otra vez."); Mira("sala-varias");
+            Llama(w, "DiceSala", ""); Llama(w, "DiceSalas", "");
+            Salas("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12: Beto"); Mira("sala-doce"); w.Ir("Ajustes"); Mira("ajustes-administrador"); w.Ir("Panel");
             PonDe(typeof(Cuenta), "admin", false); PonDe(typeof(Cuenta), "avisos", 0); PonDe(typeof(Cuenta), "nombre", "Ana"); Salas("Los panas");
         }
         static void Entrar()

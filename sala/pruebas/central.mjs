@@ -36,13 +36,29 @@ ver('el administrador crea una sala y le da un código', sala.nombre === 'Los pa
 ver('los demás no pueden', !!c.admin('crearsala', { sesion: beto.sesion, nombre: 'x' }, t).mal && !!c.admin('panel', { sesion: beto.sesion }, t).mal && !!c.admin('panel', {}, t).mal && !!c.admin('constructor', { sesion: mando.sesion }, t).mal);
 ver('se sabe qué salas existen', c.hay({ sala: sala.id }).hay && !c.hay({ sala: 'f'.repeat(24) }).hay && !c.hay({}).hay);
 ver('sin código no se entra', c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'expulsado' && !!c.unirse({ sesion: beto.sesion, codigo: 'XXXXXXXX' }, t).mal);
-ver('con él sí, y la sala se queda en su lista', c.unirse({ sesion: beto.sesion, codigo: sala.codigo.slice(0, 4).toLowerCase() + ' - ' + sala.codigo.slice(4) }, t).sala?.id === sala.id && c.latido({ sesion: beto.sesion, version: '2.8', en: 'sala' }, t).salas.length === 1 && c.pase({ sesion: beto.sesion, sala: sala.id }).nombre === 'Beto');
+ver('con él sí, y la sala se queda en su lista', c.unirse({ sesion: beto.sesion, codigo: sala.codigo.slice(0, 4).toLowerCase() + ' - ' + sala.codigo.slice(4) }, t).sala?.id === sala.id && c.latido({ sesion: beto.sesion, version: '2.8' }, t).salas.length === 1 && c.pase({ sesion: beto.sesion, sala: sala.id }).nombre === 'Beto');
 ver('desde otro equipo, con su cuenta, también', c.latido({ sesion: entra('Beto', 'dos').sesion }, t).salas[0]?.nombre === 'Los panas');
-const p = jefe('panel'), B = p.cuentas.find(x => x.codigo === beto.codigo);
+{ // Quien hay en cada sala lo dice cada equipo con su señal.
+  const S = sala.id, otra = jefe('crearsala', { nombre: 'Otra' }), pc2 = entra('Beto', 'dos'), señal = (quien, en, mas = 0) => c.latido({ sesion: quien.sesion, version: '2.9', sala: en }, t + mas);
+  const hay = (mas = 0, id = S, quien = mando) => señal(quien, '', mas).salas.find(x => x.id === id)?.dentro.join(), cuenta = (mas = 0) => jefeEn(mas, 'panel').cuentas.find(x => x.codigo === beto.codigo).en;
+  ver('en una sala vacía no hay nadie', hay() === '' && hay(0, otra.id) === '' && cuenta() === '');
+  const suya = señal(beto, S).salas[0]; ver('al entrar, los demás lo ven, y solo en esa sala', hay() === 'Beto' && hay(0, otra.id) === '' && suya.dentro.length === 0, suya);
+  const q = jefe('panel').salas.find(x => x.id === S); ver('y el administrador, en su panel', cuenta() === 'la sala Los panas' && q.dentro === 1 && q.miembros.find(m => m.dentro)?.cuenta === jefe('panel').cuentas.find(x => x.codigo === beto.codigo).id);
+  señal(pc2, ''); ver('su otro equipo, que no está en la sala, no lo cambia', hay() === 'Beto');
+  señal(pc2, S); ver('con los dos dentro cuenta una vez', hay() === 'Beto' && jefe('panel').salas.find(x => x.id === S).dentro === 1); señal(beto, ''); ver('y sigue dentro hasta que sale el último', hay() === 'Beto' && (señal(pc2, ''), hay()) === '');
+  const ajeno = señal(beto2, S); ver('quien no tiene el código ni la ve ni puede decir que está', ajeno.salas.length === 0 && hay() === '');
+  for (const x of [null, 5, {}, [S], S + "' OR 1=1", 'f'.repeat(24)]) señal(beto, x); ver('ni vale decir cualquier cosa', hay() === '' && cuenta() === '');
+  señal(beto, S); ver('si su equipo se apaga de golpe, deja de contar a los siete minutos', hay(ACTIVA - 1) === 'Beto' && hay(ACTIVA + 1) === '' && cuenta(ACTIVA + 1) === '');
+  c.salir({ sesion: pc2.sesion }); señal(beto, S); c.salir({ sesion: beto.sesion }); ver('y al cerrar la sesión, en el acto', hay() === ''); beto.sesion = entra('Beto', 'dos').sesion;
+  jefe('borrarsala', { sala: otra.id });
+}
+const p = jefe('panel'), B = p.cuentas.find(x => x.codigo === beto.codigo), dentro = () => c.latido({ sesion: mando.sesion }, t).salas[0].dentro.join(), entraEn = () => c.latido({ sesion: beto.sesion, sala: sala.id }, t);
 ver('ve todas las cuentas y cuáles están activas', p.cuentas.length === 4 && B.activa && !jefeEn(ACTIVA + 1, 'panel').cuentas.find(x => x.id === B.id).activa && !('clave' in B) && !('sal' in B));
 function jefeEn(mas, que, d = {}) { return c.admin(que, { sesion: mando.sesion, ...d }, t + mas); }
 let r = jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { mudo: true, sinchat: true } }); ver('puede silenciar y prohibir escribir', r.avisa[0].mudo && r.avisa[0].sinchat && c.pase({ sesion: beto.sesion, sala: sala.id }).mudo);
-jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { fuera: true } }); ver('y sacar de la sala: con el código tampoco vuelve', c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'expulsado' && /sacado/.test(c.unirse({ sesion: beto.sesion, codigo: sala.codigo }, t).mal) && c.latido({ sesion: beto.sesion }, t).salas.length === 0);
+entraEn(); jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { mudo: true } }); ver('silenciado, sigue dentro', dentro() === 'Beto');
+jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { fuera: true } }); ver('al sacarlo se deja de ver enseguida, aunque su equipo diga que sigue', dentro() === '' && (entraEn(), dentro()) === '');
+ver('y sacar de la sala: con el código tampoco vuelve', c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'expulsado' && /sacado/.test(c.unirse({ sesion: beto.sesion, codigo: sala.codigo }, t).mal) && c.latido({ sesion: beto.sesion }, t).salas.length === 0);
 jefe('miembro', { sala: sala.id, cuenta: B.id, cambio: { fuera: false, mudo: false } }); ver('o readmitir', !c.pase({ sesion: beto.sesion, sala: sala.id }).mal && !c.pase({ sesion: beto.sesion, sala: sala.id }).mudo);
 const nuevo = jefe('codigosala', { sala: sala.id }).codigo; ver('puede cambiar el código', nuevo !== sala.codigo && !!c.unirse({ sesion: beto2.sesion, codigo: sala.codigo }, t).mal && !!c.unirse({ sesion: beto2.sesion, codigo: nuevo }, t).sala && !c.pase({ sesion: beto.sesion, sala: sala.id }).mal);
 
@@ -66,13 +82,13 @@ ver('con él se pone otra contraseña y se entra con ella', c.cambiar({ enlace: 
 ver('vale una sola vez, y donde estaba abierta se cierra', !!c.cambiar({ enlace: e.enlace, clave: k('otra') }, t).mal && c.de(vieja) === null && jefe('panel').avisos.length === 0);
 const e2 = jefe('enlace', { cuenta: A.id }); ver('y solo un día', !!c.quien({ enlace: e2.enlace }, t + 86_400_001).mal);
 
-r = jefe('bloquear', { cuenta: B.id, si: true }); ver('una cuenta bloqueada no puede usar el programa', r.avisa.length === 1 && c.latido({ sesion: beto.sesion }, t).bloqueada === true && entra('Beto', 'dos').bloqueada === true && c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'usuario');
+entraEn(); r = jefe('bloquear', { cuenta: B.id, si: true }); ver('al bloquearla deja de estar en la sala', dentro() === ''); ver('una cuenta bloqueada no puede usar el programa', r.avisa.length === 1 && c.latido({ sesion: beto.sesion }, t).bloqueada === true && entra('Beto', 'dos').bloqueada === true && c.pase({ sesion: beto.sesion, sala: sala.id }).mal === 'usuario');
 jefe('bloquear', { cuenta: B.id, si: false }); ver('y al desbloquearla sigue como estaba', c.latido({ sesion: beto.sesion }, t).salas.length === 1);
-jefe('eliminar', { cuenta: B.id }); ver('eliminada, desaparece', c.latido({ sesion: beto.sesion }, t).fuera === true && !!entra('Beto', 'dos').mal && !!entra('Beto', 'tres').sesion);
+ver('al desbloquearla no aparece dentro hasta que entre', dentro() === '' && (entraEn(), dentro()) === 'Beto'); jefe('eliminar', { cuenta: B.id }); ver('al eliminarla tampoco queda dentro', dentro() === ''); ver('eliminada, desaparece', c.latido({ sesion: beto.sesion }, t).fuera === true && !!entra('Beto', 'dos').mal && !!entra('Beto', 'tres').sesion);
 const yo = jefe('panel').cuentas.find(x => x.admin); ver('el administrador no se puede borrar ni bloquear a sí mismo', !!jefe('eliminar', { cuenta: yo.id }).mal && !!jefe('bloquear', { cuenta: yo.id, si: true }).mal);
 for (const x of [null, 5, [], {}, { toString: 1 }]) { c.registrar({ nombre: x, clave: x, alta: undefined, ip: 'raro' }, t); c.entrar({ nombre: x, clave: x, ip: 'raro' }, t); c.latido({ sesion: x }, t); c.unirse({ sesion: mando.sesion, codigo: x }, t); jefe('miembro', { sala: x, cuenta: x, cambio: x }); jefe('enlace', { cuenta: x }); c.quien({ enlace: x }, t); }
 ver('aguanta datos raros', jefe('panel').cuentas.length === 3);
-jefe('borrarsala', { sala: sala.id }); ver('y puede borrar la sala', jefe('panel').salas.length === 0 && c.latido({ sesion: beto2.sesion }, t).salas.length === 0);
+c.latido({ sesion: beto2.sesion, sala: sala.id }, t); jefe('borrarsala', { sala: sala.id }); ver('y puede borrar la sala', jefe('panel').salas.length === 0 && c.todas("SELECT * FROM sesiones WHERE en <> ''").length === 0 && c.latido({ sesion: beto2.sesion }, t).salas.length === 0);
 for (let i = 1; i <= SALAS; i++) jefe('crearsala', { nombre: 'Sala ' + i });
 r = jefe('crearsala', { nombre: 'una más' }); ver('caben doce salas, y al llegar se dice qué hacer', jefe('panel').salas.length === 12 && r.mal === 'Ya hay 12 salas, que es el máximo. Borra alguna antes de crear otra.', r);
 jefe('borrarsala', { sala: jefe('panel').salas[0].id }); ver('al borrar una, cabe otra', !!jefe('crearsala', { nombre: 'una más' }).codigo && jefe('panel').salas.length === 12);

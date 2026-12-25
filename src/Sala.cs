@@ -131,8 +131,11 @@ namespace VigilanteLoL
             return null;
         }
 
-        /// <summary>Lo que ve el administrador: en que sala se esta, o nada.</summary>
-        public static string Donde { get { string[] c = cual; return enSala && c != null ? "la sala " + c[1] : ""; } }
+        static volatile string donde = "";
+        /// <summary>En que sala se esta hablando ahora, o nada: lo dice su ventana. Va en cada señal: asi los demas ven quien hay antes de entrar.</summary>
+        public static string Donde { get { return donde; } }
+        /// <summary>Se acaba de entrar o de salir: se cuenta enseguida, sin esperar a la siguiente señal.</summary>
+        static void Dentro(string sala) { if (donde == sala) return; donde = sala; Cuenta.Pronto(); }
         /// <summary>Se ha elegido otro color en Ajustes: las ventanas abiertas lo toman al momento.</summary>
         public static void Color() { foreach (NetworkStream s in new NetworkStream[] { ventana, panel }) if (s != null) Decir(s, "{\"t\":\"color\",\"color\":" + Comillas(Tema.ColorWeb) + "}"); }
         /// <summary>Se ha salido de la cuenta, o ya no vale: sus ventanas se cierran.</summary>
@@ -280,7 +283,7 @@ namespace VigilanteLoL
             }
             catch (Exception) { }                                       // la ventana se ha cerrado
             if (panel == s) { panel = null; hora = -99999; }
-            if (ventana == s) { ventana = null; enSala = false; tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
+            if (ventana == s) { ventana = null; enSala = false; Dentro(""); tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
         }
 
         const int MUCHO = 1 << 20;                                       // 500 canciones por lista caben de sobra
@@ -343,6 +346,8 @@ namespace VigilanteLoL
                 else if (s != null) ThreadPool.QueueUserWorkItem(delegate { if (m.Groups[1].Value == "suenan") Decir(s, LosQueSuenan()); else Captar(s, n); });
                 return;
             }
+            m = Regex.Match(t, "^\\{\"t\":\"dentro\",\"sala\":\"([0-9a-f]{0,64})\"\\}$");
+            if (m.Success) { if (enSala) Dentro(m.Groups[1].Value); return; }
             // Solo paginas de YouTube y de Spotify, y en el navegador de la persona: esta ventana no abre nada mas.
             m = Regex.Match(t, @"^\{""t"":""(abrir|titulo)"",""url"":""(https://(?:www\.youtube\.com|open\.spotify\.com)/[\w./?=&%+-]{0,1500})""\}$");
             if (m.Success)

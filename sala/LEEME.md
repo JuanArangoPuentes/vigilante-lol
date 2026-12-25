@@ -21,6 +21,8 @@ salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a 
   su propia sal. Las sesiones y los enlaces también se guardan resumidos. En el equipo, Windows cifra la sesión.
 - Quien olvida la contraseña avisa desde el programa, y el administrador le da un enlace que vale un día y una sola vez.
 - El servidor guarda el chat y las fotos. Los archivos no: se bajan del equipo de quien los envió, mientras siga en la sala.
+- Quien tiene el código de una sala ve quién está dentro antes de entrar. Lo cuenta cada programa en su señal, al entrar, al salir y
+  cada cinco minutos: si un equipo se apaga de golpe, a los siete minutos deja de contar.
 - Hay topes para que nadie llene el servidor, que es uno para todos: cada cuenta puede poner 100 MB al día en el chat, y una sala
   guarda 350 MB; al llegar ahí se van las fotos más antiguas y los mensajes se quedan. Caben doce salas y mil cuentas.
 - Las listas de canciones van con la cuenta. Si se cambian en dos equipos a la vez, el servidor las junta: puede volver alguna

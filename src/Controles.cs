@@ -332,7 +332,7 @@ namespace VigilanteLoL
     /// <summary>Un apartado del menu. El abierto lleva el fondo cortado a 60 grados y la marca de acento.</summary>
     class Opcion : Button
     {
-        bool elegida; int cuantos; readonly string icono; readonly Raton raton;
+        bool elegida, gente; int cuantos; readonly string icono; readonly Raton raton;
         public Opcion(string texto, string icono)
         {
             this.icono = icono; raton = new Raton(this); FlatStyle = FlatStyle.Flat; UseVisualStyleBackColor = false; BackColor = Tema.Panel; UseMnemonic = false;
@@ -341,7 +341,9 @@ namespace VigilanteLoL
         public bool Elegida { get { return elegida; } set { if (elegida != value) { elegida = value; Contar(); } } }
         /// <summary>Lo que hay pendiente dentro. Con 0 no se pinta nada.</summary>
         public int Cuantos { get { return cuantos; } set { if (cuantos != value) { cuantos = value; Contar(); } } }
-        void Contar() { AccessibleDescription = (elegida ? "Abierto. " : "") + (cuantos > 0 ? "Pendientes: " + cuantos + "." : ""); Invalidate(); }
+        /// <summary>Lo mismo, en verde: cuantas personas hay dentro ahora.</summary>
+        public int Gente { get { return cuantos; } set { gente = true; Cuantos = value; } }
+        void Contar() { AccessibleDescription = (elegida ? "Abierto. " : "") + (cuantos > 0 ? (gente ? "Personas dentro: " : "Pendientes: ") + cuantos + "." : ""); Invalidate(); }
 
         protected override void OnPaintBackground(PaintEventArgs e) { }
         protected override void OnPaint(PaintEventArgs e) { Trazo.Pintar(this, e, Pintar); }
@@ -366,7 +368,7 @@ namespace VigilanteLoL
             if (w > 0)
             {
                 Rectangle r = new Rectangle(x + Math.Min(Trazo.Ancho(t, l), fin - x) + Tema.P(8), (Height - lado) / 2, w, lado);
-                Trazo.Cara(g, Tema.Texto, r, 0); Trazo.Centro(g, n, f, r, Tema.Negro, 0);
+                Trazo.Cara(g, gente ? Tema.Bien : Tema.Texto, r, 0); Trazo.Centro(g, n, f, r, Tema.Negro, 0);
             }
             if (Focused && ShowFocusCues) using (Pen p = new Pen(Tema.Texto, Tema.P(2))) { p.Alignment = PenAlignment.Inset; g.DrawRectangle(p, Tema.P(2), Tema.P(2), Width - 2 * Tema.P(2), Height - 2 * Tema.P(2)); }
         }
@@ -723,6 +725,64 @@ namespace VigilanteLoL
             Trazo.Cara(g, BackColor, ClientRectangle, 0);
             Rectangle r = new Rectangle(Tema.P(14), titulo.Top + Math.Max(0, (Trazo.Asiento(titulo.Font)[1] - Tema.P(20)) / 2), Columna, Tema.P(20));
             Trazo.Cara(g, Tono, r, 0); Trazo.Centro(g, Etiqueta, Tema.Negrita(9), r, Tema.Negro, 0);
+        }
+    }
+
+    /// <summary>Una sala: como se llama, quien hay dentro ahora y el boton para entrar.</summary>
+    class TarjetaSala : Panel
+    {
+        string[] sala, gente = new string[0]; bool aqui, sabe; readonly Boton boton = new Boton("Entrar", false);
+        public TarjetaSala(string[] sala, Action<string[]> entrar)
+        {
+            this.sala = sala; DoubleBuffered = true; ResizeRedraw = true; BackColor = Tema.Panel; Margin = Padding.Empty; Height = Tema.P(64);
+            boton.Click += delegate { entrar(this.sala); }; Controls.Add(boton);
+        }
+        /// <summary>Si es la misma, se aprovecha la tarjeta: rehacerla quitaria de debajo el boton que se esta pulsando.</summary>
+        public bool Es(string[] s) { return s[0] == sala[0] && s[1] == sala[1]; }
+        /// <param name="aqui">Es en la que se esta hablando desde este equipo.</param>
+        /// <param name="sabe">El servidor contesta: si no, quien habia ya no vale.</param>
+        public void Poner(string[] s, bool aqui, bool sabe, bool principal)
+        {
+            List<string> l = new List<string>();
+            if (aqui) l.Add("Tú");
+            if (sabe) l.AddRange(Gente(s));
+            sala = s; gente = l.ToArray(); this.aqui = aqui; this.sabe = sabe;
+            boton.Text = aqui ? "Ver la sala" : "Entrar"; boton.Principal = principal;
+            string quien = gente.Length > 0 ? string.Join(", ", gente) : sabe ? NADIE : NOSABE;
+            Text = AccessibleName = s[1] + ": " + quien;                                    // lo pintado, para los lectores de pantalla
+            boton.AccessibleName = (aqui ? "Ver la sala " : "Entrar a ") + s[1]; boton.AccessibleDescription = gente.Length > 0 ? "Dentro: " + quien + "." : quien;
+            Invalidate(); PerformLayout();
+        }
+        const string NADIE = "No hay nadie dentro ahora", NOSABE = "Sin conexión con el servidor: no se puede ver quién hay dentro";
+        public static string[] Gente(string[] s) { return s.Length > 2 && s[2] != "" ? s[2].Split('\n') : new string[0]; }
+
+        static int Orilla { get { return Tema.P(14); } }
+        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); Size s = boton.PreferredSize; boton.Bounds = new Rectangle(Width - Orilla - s.Width, (Height - s.Height) / 2, s.Width, s.Height); }
+        protected override void OnPaint(PaintEventArgs e) { Trazo.Pintar(this, e, Pintar); }
+        void Pintar(Graphics g, Rectangle trozo)
+        {
+            float d = Height * Trazo.TAN, k = 76 * Tema.Escala, raya = 7 * Tema.Escala, hueco = 4 * Tema.Escala;
+            g.Clear(BackColor);
+            // la inclinacion de siempre, con su marca: en acento donde se esta, en verde donde hay gente
+            using (SolidBrush b = new SolidBrush(Tema.Boton)) g.FillPolygon(b, new PointF[] { PointF.Empty, new PointF(k, 0), new PointF(k - d, Height), new PointF(0, Height) });
+            if (gente.Length > 0) using (SolidBrush b = new SolidBrush(aqui ? Tema.Acento : Tema.Bien)) g.FillPolygon(b, new PointF[] { new PointF(k + hueco, 0), new PointF(k + hueco + raya, 0), new PointF(k + hueco + raya - d, Height), new PointF(k + hueco - d, Height) });
+            Trazo.Icono(g, "\uE95B", 22, new Rectangle(Tema.P(14), 0, Tema.P(30), Height), gente.Length > 0 ? Tema.Texto : Tema.Tenue);
+
+            Font f = Tema.Negrita(12.75f), chica = Tema.F(10); int[] a = Trazo.Asiento(f), c = Trazo.Asiento(chica);
+            int x = Tema.P(98), fin = boton.Left - Orilla, salto = Tema.P(5), y = (Height - a[2] - salto - c[1]) / 2;                                // las mayusculas de arriba y el renglon de abajo, centrados juntos
+            Trazo.Renglon(g, sala[1], f, x, y + a[2], fin - x, Tema.Texto, -1);
+            Rectangle abajo = new Rectangle(x, y + a[2] + salto, fin - x, c[1]);
+            if (gente.Length == 0) { Trazo.Renglon(g, sabe ? NADIE : NOSABE, chica, x, abajo.Y + c[0], abajo.Width, Tema.Tenue, -1); return; }
+            int punto = Tema.P(7), trasPunto = Tema.P(6), entre = Tema.P(16);
+            for (int i = 0; i < gente.Length; i++)
+            {
+                int quedan = gente.Length - i, mas = quedan > 1 ? entre + Trazo.Ancho("+" + (quedan - 1), chica) : 0, w = punto + trasPunto + Trazo.Ancho(gente[i], chica);
+                if (i > 0 && x + w + mas > fin) { Trazo.Renglon(g, "+" + quedan, chica, x, abajo.Y + c[0], fin - x, Tema.Tenue, -1); return; }
+                using (SolidBrush b = new SolidBrush(Tema.Bien)) g.FillEllipse(b, x, abajo.Y + c[0] - (Trazo.Asiento(chica)[2] + punto) / 2f, punto, punto);
+                x += punto + trasPunto;
+                Trazo.Renglon(g, gente[i], chica, x, abajo.Y + c[0], Math.Min(fin - mas, x + w) - x, Color.FromArgb(0xD0, 0xD0, 0xD0), -1);
+                x += w - punto - trasPunto + entre;
+            }
         }
     }
 
