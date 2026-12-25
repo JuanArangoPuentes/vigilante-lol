@@ -383,7 +383,7 @@ namespace VigilanteLoL
             i.Poner(61.2, 41.4, 77.8, "FPS", "Media de la última", 0, Lecturas(false)); Ver("con los mismos datos no se repinta nada", manchas.Count == 0);
             Lectura[] l = Lecturas(false); l[1] = new Lectura("Gráfica", "4%", "En uso", .04, Tema.Texto); i.Poner(61, 41, 78, "FPS", "Media de la última", 0, l);
             Ver("si cambia una lectura solo se repinta su trozo (" + (manchas.Count == 1 ? manchas[0].ToString() : manchas.Count.ToString()) + ")", manchas.Count == 1 && manchas[0].Left > P(500) && manchas[0].Height < P(70));
-            manchas.Clear(); i.Poner(62, 41, 78, "FPS", "Media de la última", 0, l); Ver("si cambian los FPS se repintan la escala y la cifra, no las lecturas", manchas.Count == 2 && manchas[0].Right <= P(520) && manchas[1].Right <= P(520));
+            manchas.Clear(); i.Poner(62, 41, 78, "FPS", "Media de la última", 0, l); Ver("si cambian los FPS se repintan la escala con su dedo y la cifra, no las lecturas", manchas.Count >= 2 && manchas.TrueForAll(delegate(Rectangle mancha) { return mancha.Right <= P(520); }));
             Ver("un lector de pantalla recibe la cifra y las lecturas", i.AccessibleName == "FPS: 62" && i.AccessibleDescription.Contains("Memoria libre: 8,4 GB (De 16 GB)") && i.AccessibleDescription.Contains("De 41 a 78 FPS"));
             i.Poner(double.NaN, -1, double.PositiveInfinity, null, null, double.NaN, null); Guardar(i, "instrumento-raro"); Ver("con datos imposibles no se cae", i.AccessibleName == ": sin datos");
             i.Size = Size.Empty; i.Refresh(); i.Size = new Size(1, 1); Guardar(i, "x"); i.Size = new Size(P(90), P(40)); Guardar(i, "x"); File.Delete(Path.Combine(carpeta, "x.png")); Ver("ni con la ventana minimizada o diminuta", true);
