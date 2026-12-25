@@ -13,7 +13,7 @@ for (const [f, x] of [['ana', suma(voz, ruido)], ['beto', ruido], ['caro', voz]]
 const s = await arrancar(P), gente = [];
 /** Como oye "quien" a cada persona durante unos segundos: parte del tiempo con sonido, y a que volumen. */
 const oye = (quien, seg) => quien.di(`(async () => {
-  const c = new AudioContext(), l = [...__sala.red.gente.values()].map(p => { const a = new AnalyserNode(c, { fftSize: 1024 }); new MediaStreamAudioSourceNode(c, { mediaStream: p.flujo }).connect(a); return { nombre: p.nombre, a, d: [] }; });
+  const c = new AudioContext(), l = [...__sala.red.gente.values()].map(p => { const a = new AnalyserNode(c, { fftSize: 1024 }); for (const t of p.flujo.getTracks()) new MediaStreamAudioSourceNode(c, { mediaStream: new MediaStream([t]) }).connect(a); return { nombre: p.nombre, a, d: [] }; });
   const x = new Float32Array(1024);
   await new Promise(r => { const t0 = performance.now(), t = setInterval(() => { for (const q of l) { q.a.getFloatTimeDomainData(x); let e = 0; for (const v of x) e += v * v; q.d.push(10 * Math.log10(e / 1024 + 1e-12)); } if (performance.now() - t0 > ${seg * 1000}) { clearInterval(t); r(); } }, 25); });
   c.close();

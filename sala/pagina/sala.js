@@ -68,7 +68,7 @@ async function entrar() {
   Object.assign(estado, { micro: true, sonido: true, pantalla: false, musica: false });
   const quien = { nombre: yo.usuario, codigo: yo.codigo, sesion: yo.sesion };
   red = new Red(`${yo.servidor}/sala/${yo.sala.id}`, quien, voz.pista, estado);
-  red.calidadPantalla = aj.calidad;
+  red.calidadPantalla = aj.calidad; red.hablar(voz.envia); voz.addEventListener('envia', () => red?.hablar(voz.envia));
   charla = new Charla(red, quien); charla.jugando = estado.juego;
   conMusica(red, quien);
   red.addEventListener('sonido', e => { const c = cara(e.dato); c.otro.srcObject = e.dato.otro; alSonido(c.otro); otros(); });
@@ -348,7 +348,7 @@ async function mira() {
   if (document.hidden || !red) return;
   const ya = performance.now();
   for (const p of red.gente.values()) {
-    if ((p.oye?.getSynchronizationSources()[0]?.audioLevel ?? 0) > 0.01) p.sonaba = ya;
+    if (p.oye?.some(r => r.getSynchronizationSources()[0]?.audioLevel > 0.01)) p.sonaba = ya;
     caras.get(p)?.caja.classList.toggle('habla', p.estado.micro && !p.mudo && ya - (p.sonaba ?? -1e9) < 700);         // entre palabra y palabra no se apaga: si no, la fila parpadea
   }
   if (ya - ultima < 5000) return;

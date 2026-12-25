@@ -9,6 +9,7 @@ const HZ = 8000, VENTANA = 256, SALTO = 128, LARGO = Math.round(HZ / 50), CORTO 
 const LEJOS = 18, AGUANTA = 22, IDEAL = -22, INICIAL = -34;
 const SEGUIDAS = 4;                     // 64 ms de tono: medido con teclados, con 3 se cuela casi la mitad de los golpes y con 5 se pierden principios de palabra
 const FLOJAS = 62;                      // 1 s de tono en total, que son unos pocos hablando
+const ANTES = 2, RATO = 500, POCO = 188;   // cuando hace falta poder enviar: desde 32 ms de tono (dos tramos antes de abrir) hasta 8 s despues de la voz, o 3 si al final no era voz
 const db = x => 10 * Math.log10(x + 1e-12);
 
 class Puerta extends AudioWorkletProcessor {
@@ -18,7 +19,7 @@ class Puerta extends AudioWorkletProcessor {
     this.paso = Math.round(sampleRate / HZ); this.suma = 0; this.cuenta = 0;
     this.x = new Float32Array(VENTANA + LARGO); this.nuevas = 0;         // lo ultimo, a 8000 muestras por segundo
     this.g = 0; this.sube = 1 - Math.exp(-1 / (sampleRate * 0.004)); this.baja = 1 - Math.exp(-1 / (sampleRate * 0.06));
-    this.activa = o?.processorOptions?.activa ?? true; this.bajo = false;
+    this.activa = o?.processorOptions?.activa ?? true; this.bajo = false; this.envia = true; this.hace = RATO;
     this.olvidar();
     this.tecla = null;                                                    // null: habla sin tecla; si no, si esta pulsada
     this.port.onmessage = ({ data: m }) => {
@@ -71,6 +72,9 @@ class Puerta extends AudioWorkletProcessor {
     this.volumen += (ideal - this.volumen) * 0.02;
     const abierta = this.tecla ?? (!this.activa || this.queda > 0);         // con la tecla manda la persona
     if (abierta !== this.abierta) { this.abierta = abierta; this.port.postMessage({ abierta }); }
+    // Para enviar la voz hay un codificador en marcha por cada persona de la sala, y gastan lo mismo con silencio que con voz.
+    this.hace = abierta ? RATO : Math.max(this.hace - 1, this.seguidas >= ANTES && nivel > this.voz - LEJOS - 6 ? POCO : 0);
+    if (this.hace > 0 !== this.envia) this.port.postMessage({ envia: this.envia = this.hace > 0 });
     // Se oye hablar y nunca lo bastante alto: con un microfono casi mudo los demas no oyen nada, y si no se dice nadie sabe por que.
     const bajo = this.flojas > FLOJAS && this.activa && this.tecla === null;
     if (bajo !== this.bajo) { this.bajo = bajo; this.port.postMessage({ bajo }); }

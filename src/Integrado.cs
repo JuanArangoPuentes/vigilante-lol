@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
@@ -48,6 +49,7 @@ namespace VigilanteLoL
         delegate int FMarco(IntPtr yo, MARCO m);
         delegate int FDaNumero(IntPtr yo, out int n);
         delegate int FDa(IntPtr yo, out IntPtr p);
+        delegate int FDaUno(IntPtr yo, int cual, out IntPtr p);
         delegate int FOye(IntPtr yo, IntPtr aviso, out long ficha);
         delegate int FHueco(IntPtr yo, IntPtr ventana, IntPtr aviso);
         static T F<T>(IntPtr o, int cual) { return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), cual * IntPtr.Size), typeof(T)); }
@@ -175,6 +177,21 @@ namespace VigilanteLoL
         public void Recargar() { Manda(delegate { Bien(F<FNada>(hoja, 31)(hoja)); }); }
         public bool Entera { get { int n = 0; Manda(delegate { n = Numero(hoja, 54); }); return n != 0; } }
         public int Proceso { get { int n = 0; Manda(delegate { n = Numero(hoja, 37); }); return n; } }
+        /// <summary>Los procesos de este navegador por los que pasan la voz y la musica: todos menos el que pinta.</summary>
+        public List<int> Procesos
+        {
+            get
+            {
+                List<int> l = new List<int>();
+                SiTiene(Hay ? motor : IntPtr.Zero, "D6EB91DD-C3D2-45E5-BD29-6DC2BC4DE9CF", delegate(IntPtr m)
+                {
+                    IntPtr c, p;
+                    Bien(F<FDa>(m, 18)(m, out c));
+                    try { for (int i = 0, n = Numero(c, 3); i < n; i++) { Bien(F<FDaUno>(c, 4)(c, i, out p)); if (Numero(p, 4) != 4) l.Add(Numero(p, 3)); Marshal.Release(p); } } finally { Marshal.Release(c); }
+                });
+                return l;
+            }
+        }
 
         public void Dispose()
         {

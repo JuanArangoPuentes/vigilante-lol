@@ -160,7 +160,7 @@ namespace VigilanteLoL
                 catch (Exception e) { mal = "No se pudo captar el sonido: " + e.Message; }
                 finally { if (c != null) c.Stop(); Marshal.FreeHGlobal(caja); listo.Set(); }
             });
-            h.IsBackground = true; h.Name = "sala: el sonido de un programa"; h.SetApartmentState(ApartmentState.MTA); h.Start();
+            h.IsBackground = true; h.Priority = ThreadPriority.Highest; h.Name = "sala: el sonido de un programa"; h.SetApartmentState(ApartmentState.MTA); h.Start();
             listo.WaitOne(6000);
             return mal;
         }

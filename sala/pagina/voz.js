@@ -7,14 +7,15 @@ const INTENTOS = 5;
 export class Voz extends EventTarget {
   constructor({ fijos = {}, limpieza = 'alta', volumen = 1, conTecla = false } = {}) {
     super();
-    Object.assign(this, { fijos, limpieza, volumen, conTecla, encendido: true, bajo: false, cerrada: false, quedan: INTENTOS });
+    Object.assign(this, { fijos, limpieza, volumen, conTecla, encendido: true, bajo: false, envia: true, cerrada: false, quedan: INTENTOS, rato: 12_000 });
     this.micro = this.sonido = this.fallo = null; this.puesto = false; this.turno = Promise.resolve();
   }
 
   async abrir() {
     // Sin salida de sonido, porque de aqui no suena nada: solo se prepara lo que se envia. Atado a unos audifonos, al
-    // desenchufarlos se para del todo, y los demas dejan de oir a esta persona.
-    this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive', sinkId: { type: 'none' } });
+    // desenchufarlos se para del todo, y los demas dejan de oir a esta persona. De diez en diez milesimas y no de dos en dos: gasta
+    // menos, sin retrasar nada (si el navegador es antiguo, no hace caso).
+    this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive', renderSizeHint: 480, sinkId: { type: 'none' } });
     await this.ctx.audioWorklet.addModule('puerta.js');
     if (this.cerrada) return;
     this.graves = new BiquadFilterNode(this.ctx, { type: 'highpass', frequency: 90 });      // golpes en la mesa y zumbidos
@@ -22,6 +23,7 @@ export class Voz extends EventTarget {
     this.puerta.port.onmessage = ({ data: m }) => {
       if (m.nivel != null) { this.nivel = m.nivel; this.dispatchEvent(new Event('nivel')); }
       else if (m.bajo != null) { this.bajo = m.bajo; this.dispatchEvent(new Event('bajo')); }
+      else if (m.envia != null) { this.envia = m.envia; this.dispatchEvent(new Event('envia')); }
       else { this.hablando = m.abierta; this.dispatchEvent(new Event('hablando')); }
     };
     this.puerta.port.postMessage({ tecla: this.conTecla ? false : null });
@@ -104,6 +106,9 @@ export class Voz extends EventTarget {
   silenciar(si) {
     this.encendido = !si;
     for (const t of this.flujo?.getAudioTracks() ?? []) t.enabled = !si;
+    // Silenciado un buen rato, el motor de sonido no hace falta. Al volver arranca antes de que de tiempo a decir nada.
+    clearTimeout(this.siesta);
+    if (si) this.siesta = setTimeout(() => { if (!this.envia) this.ctx?.suspend(); }, this.rato); else if (this.ctx?.state === 'suspended') this.ctx.resume();
   }
 
   /** Cuanto se le sube o se le baja la voz a esta persona antes de enviarla. */
@@ -124,7 +129,7 @@ export class Voz extends EventTarget {
   /** Se acabo: ni un aparato nuevo ni un aviso que venga de camino vuelven a abrir el microfono. */
   cerrar() {
     if (this.cerrada) return;
-    this.cerrada = true; for (const t of [this.espera, this.otra, this.suelta]) clearTimeout(t);
+    this.cerrada = true; for (const t of [this.espera, this.otra, this.suelta, this.siesta]) clearTimeout(t);
     navigator.mediaDevices.removeEventListener('devicechange', this.alCambiar);
     this.#soltar(); this.ctx?.close();
   }

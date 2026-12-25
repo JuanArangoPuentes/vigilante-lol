@@ -44,7 +44,7 @@ namespace VigilanteLoL
 
         readonly string url, sitio;
         readonly Label espera = new Label();
-        readonly Timer limite = new Timer(), olvido = new Timer(), adios = new Timer();
+        readonly Timer limite = new Timer(), olvido = new Timer(), adios = new Timer(), turno = new Timer();
         Integrado web;
         string viva = "";                                               // lo que se cortaria al cerrar: «sala», «musica» o nada
         bool cierra, lista, entera, antesGrande;
@@ -68,6 +68,7 @@ namespace VigilanteLoL
             limite.Interval = 20000; limite.Tick += delegate { limite.Stop(); if (!lista) Rendirse("el navegador integrado no contesta"); };
             adios.Interval = 900; adios.Tick += delegate { adios.Stop(); Fuera(); };
             olvido.Interval = 600000; olvido.Tick += delegate { olvido.Stop(); if (viva == "" && !Visible) Irse(); };
+            turno.Interval = 5000; turno.Tick += delegate { Turno(true); };
             if (Antes != null) Antes(this);
         }
         /// <summary>En las pruebas, para ponerla fuera de la pantalla y que no le quite el teclado a nadie.</summary>
@@ -157,6 +158,25 @@ namespace VigilanteLoL
             viva = t.Substring(4).Trim();
             olvido.Stop();
             if (viva == "" && !Visible) olvido.Start();                 // escondida y sin nada que oir: al rato, fuera
+            turno.Enabled = viva != ""; Turno(viva != "");
+        }
+
+        /// <summary>
+        /// Con el procesador lleno, un juego (que en partida va un escalon por encima de lo normal) deja sin turno a lo demas, y la
+        /// voz sale a trozos. Mientras se esta en una sala o suena musica, el sonido va a la par del juego: es muy poco trabajo, pero
+        /// tiene que hacerse a su hora. El navegador cambia lo suyo cuando le parece, asi que se repasa cada pocos segundos.
+        /// </summary>
+        void Turno(bool si)
+        {
+            const uint NORMAL = 0x20, SOBRE_NORMAL = 0x8000;
+            foreach (int pid in web.Procesos)
+            {
+                IntPtr h = Nativo.OpenProcess(Nativo.AJUSTAR | Nativo.CONSULTAR, false, pid);
+                if (h == IntPtr.Zero) continue;
+                uint va = Nativo.GetPriorityClass(h);
+                if (si ? va != SOBRE_NORMAL : va == SOBRE_NORMAL) Nativo.SetPriorityClass(h, si ? SOBRE_NORMAL : NORMAL);
+                Nativo.CloseHandle(h);
+            }
         }
 
         // ---------------------------------------------------------------- verse, esconderse y cerrarse
@@ -216,6 +236,6 @@ namespace VigilanteLoL
         protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); Al(); }
         protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Al(); }
         protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (web != null && lista) web.Foco(); }
-        protected override void Dispose(bool d) { if (d) { limite.Dispose(); olvido.Dispose(); adios.Dispose(); if (web != null) web.Dispose(); } base.Dispose(d); }
+        protected override void Dispose(bool d) { if (d) { limite.Dispose(); olvido.Dispose(); adios.Dispose(); turno.Dispose(); if (web != null) web.Dispose(); } base.Dispose(d); }
     }
 }

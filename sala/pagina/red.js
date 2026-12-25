@@ -1,8 +1,14 @@
 // La gente de la sala y las llamadas entre equipos. El servidor solo presenta; la voz va cifrada de equipo a equipo.
 //
-// En cada pareja llama el que llego despues, y la llamada nace con sus tres vias (voz, pantalla y
-// sonido de la pantalla) y con el canal del chat. Compartir la pantalla solo es llenar una via que ya estaba: nunca hay
-// que volver a llamar.
+// En cada pareja llama el que llego despues, y la llamada nace con todas sus vias (voz, pantalla, sonido de la pantalla y
+// otra vez voz) y con el canal del chat. Compartir la pantalla solo es llenar una via que ya estaba: nunca hay que volver a
+// llamar.
+
+/**
+ * Las vias de la voz. Quien lleva un rato callado no envia nada, y al volver a hablar lo hace por la otra: los paquetes no dicen
+ * cuanto ha durado el hueco, y si es corto y por la misma via, quien escucha lo toma por un retraso y arrastra segundos.
+ */
+const VOZ = [0, 3];
 
 /** Como se comparte la pantalla. La primera es la que menos le quita al juego de quien comparte. */
 export const CALIDAD = {
@@ -19,14 +25,14 @@ const paciencia = (p, ms) => Math.min(30_000, ms * 1.5 ** p.fallos);
 /** La voz aguanta paquetes perdidos y no envia nada en los silencios; el sonido de un juego o de una cancion va en estereo y con mas calidad. */
 function afina(sdp) {
   let n = 0;
-  return sdp.split(/(?=^m=)/m).map(s => !s.startsWith('m=audio') ? s : s.replace(/^(a=fmtp:\d+ .*useinbandfec=1[^\r\n]*)/m, n++ ? '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000' : '$1;usedtx=1;maxaveragebitrate=40000;stereo=0')).join('');
+  return sdp.split(/(?=^m=)/m).map(s => !s.startsWith('m=audio') ? s : s.replace(/^(a=fmtp:\d+ .*useinbandfec=1[^\r\n]*)/m, n++ === 1 ? '$1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000' : '$1;usedtx=1;maxaveragebitrate=40000;stereo=0')).join('');
 }
 
 export class Red extends EventTarget {
   /** @param pista la voz ya limpia  @param estado lo que los demas ven de esta persona */
   constructor(direccion, yo, pista, estado) {
     super();
-    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', programa: null, mudo: false, sinchat: false, espera: new Map(), gente: new Map(), id: '', ice: [], llamadas: 0, pantalla: null, vivo: true, unida: false });
+    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', programa: null, habla: true, via: VOZ[0], mudo: false, sinchat: false, espera: new Map(), gente: new Map(), id: '', ice: [], llamadas: 0, pantalla: null, vivo: true, unida: false });
   }
   #avisa(que, dato) { this.dispatchEvent(Object.assign(new Event(que), { dato })); }
 
@@ -114,7 +120,7 @@ export class Red extends EventTarget {
     pc.onicecandidate = e => { if (e.candidate) this.#a(p, { k, c: e.candidate }); };
     pc.ontrack = e => {
       const via = pc.getTransceivers().indexOf(e.transceiver), s = new MediaStream([e.track]);
-      if (via === 0) { p.oye = e.receiver; this.#avisa('voz', Object.assign(p, { flujo: s })); }
+      if (VOZ.includes(via)) { (p.oye ??= []).push(e.receiver); if (p.oye.length === VOZ.length) this.#avisa('voz', Object.assign(p, { flujo: new MediaStream(p.oye.map(r => r.track)) })); }
       else if (via === 1) p.video = s;
       else this.#avisa('sonido', Object.assign(p, { otro: s }));
     };
@@ -161,10 +167,12 @@ export class Red extends EventTarget {
     this.#abre(p, this.id + ' ' + ++this.llamadas, true);
     const pc = p.pc;
     this.#charlar(p, pc.createDataChannel('charla'));
-    pc.addTransceiver(this.pista, { direction: 'sendrecv', sendEncodings: [{ networkPriority: 'high', priority: 'high' }] });
+    const voz = { direction: 'sendrecv', sendEncodings: [{ networkPriority: 'high', priority: 'high' }] };
+    pc.addTransceiver('audio', voz);
     pc.addTransceiver('video', { direction: 'sendrecv' });
     pc.addTransceiver('audio', { direction: 'sendrecv' });
-    this.#prefiere(pc);
+    pc.addTransceiver('audio', voz);
+    this.#prefiere(pc); this.#voz(p);
     this.#cola(p, () => this.#oferta(p, pc));
   }
   async #oferta(p, pc, reinicio = false) {
@@ -177,14 +185,20 @@ export class Red extends EventTarget {
       await pc.setRemoteDescription({ type: 'offer', sdp: afina(s.sdp) });
       if (!p.n) {
         for (const t of pc.getTransceivers()) t.direction = 'sendrecv';
-        await pc.getTransceivers()[0].sender.replaceTrack(this.pista);
-        this.#prefiere(pc);
+        this.#prefiere(pc); this.#voz(p);
       }
       await pc.setLocalDescription(); p.n = n;
       if (pc.connectionState !== 'connected') this.#plazo(p, paciencia(p, 15_000));
     }
     this.#a(p, { k: p.k, n: p.n, s: pc.localDescription });
   }
+  /** Si hay algo que decir o se lleva un rato callado (lo decide puerta.js). Callado, ningun codificador trabaja. */
+  hablar(si) {
+    if (si === this.habla) return;
+    this.habla = si; if (si) this.via = VOZ.find(v => v !== this.via);
+    for (const p of this.gente.values()) this.#voz(p);
+  }
+  #voz(p) { const v = p.pc?.getTransceivers(); for (const n of VOZ) v?.[n]?.sender.replaceTrack(this.habla && n === this.via ? this.pista : null).catch(() => { /* se ha colgado mientras tanto */ }); }
   /** Video por hardware si se puede: es lo que menos le quita al juego. */
   #prefiere(pc) {
     const c = RTCRtpSender.getCapabilities('video')?.codecs ?? [], peso = x => /h264/i.test(x.mimeType) ? 0 : /vp8|rtx|red|ulpfec/i.test(x.mimeType) ? 1 : 2;
@@ -243,16 +257,14 @@ export class Red extends EventTarget {
   /** Como va la llamada con alguien: retraso en ms y paquetes de voz perdidos, en %. */
   async calidad(p) {
     if (!p.pc) return null;
-    const r = { ms: 0, pierde: 0, directa: true };
+    const r = { ms: 0, pierde: 0, directa: true }, antes = p.cuenta ?? { l: 0, r: 0 }, ya = p.cuenta = { l: 0, r: 0 };
     for (const s of (await p.pc.getStats()).values()) {
       if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') r.ms = (s.currentRoundTripTime ?? 0) * 1000;
       if (s.type === 'local-candidate' && s.candidateType === 'relay') r.relevo = true;
-      if (s.type === 'inbound-rtp' && s.kind === 'audio' && s.mid === '0') {
-        const a = p.cuenta ?? { l: 0, r: 0 }, l = s.packetsLost - a.l, n = s.packetsReceived - a.r + l;
-        p.cuenta = { l: s.packetsLost, r: s.packetsReceived };
-        r.pierde = n > 0 ? Math.max(0, 100 * l / n) : 0;
-      }
+      if (s.type === 'inbound-rtp' && VOZ.includes(+s.mid)) { ya.l += s.packetsLost; ya.r += s.packetsReceived; }
     }
+    const l = ya.l - antes.l, n = ya.r - antes.r + l;
+    if (n > 0) r.pierde = Math.max(0, 100 * l / n);
     return r;
   }
 

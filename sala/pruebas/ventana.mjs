@@ -25,11 +25,16 @@ const abre = (nombre, voz, que = '') => Participante.ventana(exe, nombre, dir, j
 
 /** Lo que le llega a q del otro: si suena, y cuanto ha habido que inventarse porque no llegaba a tiempo. */
 const oye = (q, ms) => q.di(`(async () => {
-  const n = async () => { const r = { e: 0, t: 0, c: 0, p: 0 }; for (const p of __sala.red?.gente.values() ?? []) (await p.pc.getStats()).forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'audio') { r.e += x.totalAudioEnergy; r.t += x.totalSamplesReceived; r.c += x.concealedSamples; r.p += x.packetsLost; } }); return r; };
+  const n = async () => { const r = { e: 0, t: 0, c: 0, p: 0 }; for (const p of __sala.red?.gente.values() ?? []) (await p.pc.getStats()).forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'audio') { r.e += x.totalAudioEnergy; r.t += x.totalSamplesReceived; r.c += x.concealedSamples - x.silentConcealedSamples; r.p += x.packetsLost; } }); return r; };
   let v = 0; const reloj = setInterval(() => v++, 100), a = await n(); await new Promise(r => setTimeout(r, ${ms})); const b = await n(); clearInterval(reloj);
   return { suena: b.e - a.e > 1e-4, cortes: (b.c - a.c) / Math.max(1, b.t - a.t) * 100, perdidos: b.p - a.p, vivo: v / (${ms} / 100), junto: [...__sala.red?.gente.values() ?? []].length };
 })()`);
 const dice = o => `cortes ${o.cortes.toFixed(1)} %, perdidos ${o.perdidos}, relojes al ${(o.vivo * 100).toFixed(0)} %`;
+
+/** Con que prioridad van los procesos por los que pasa el sonido: todos los del navegador menos el que pinta. */
+const turno = q => [...new Set(execFileSync('powershell', ['-NoProfile', '-Command', `$l = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"; $n = ($l | ? { $_.ParentProcessId -eq ${q.proceso.pid} }).ProcessId; $l | ? { ($_.ProcessId -eq $n -or $_.ParentProcessId -eq $n) -and $_.CommandLine -notmatch 'crashpad|gpu-process' } | % { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).PriorityClass }; exit 0`], { encoding: 'utf8' }).trim().split(/\s+/))].join(' y ');
+const aLaPar = async (q, que) => { let t; await hasta(async () => (t = turno(q)) === 'AboveNormal', 9000); ver(que, t === 'AboveNormal', t); };
+const comoTodos = async (q, que) => { let t; await hasta(async () => !/Above/.test(t = turno(q)), 9000); ver(que, !!t && !/Above/.test(t), t); };
 
 /** Ana, con la ventana de verdad, y Beto con la suya, en la misma sala. */
 async function dosEnLaSala() {
@@ -47,7 +52,7 @@ async function deSala() {
   const c = await dosEnLaSala(), { sala, suya, beto } = c;
   let t = Date.now(); ver('entra en la sala, con el micrófono y sin preguntar nada', await c.entra('ana') && await c.ana.di(`!__sala.voz.fallo`), Date.now() - t + ' ms'); const ana = c.ana;
   ver('se oyen', await hasta(async () => (await oye(beto, 800)).suena, 15000) && await hasta(async () => (await oye(ana, 800)).suena, 15000));
-  await quieta(SALA, 'a la vista', 'la ventana se ve');
+  await quieta(SALA, 'a la vista', 'la ventana se ve'); await aLaPar(ana, 'el sonido va a la par del juego, para que con el procesador lleno no salga a trozos');
   await ana.di(`void (globalThis.marca = 'la misma')`);
 
   // ---------------------------------------------- la X
@@ -56,7 +61,7 @@ async function deSala() {
   const [b, a] = await mide; await quieta(SALA, 'escondida', 'al cerrarla con la X se esconde');
   ver('y a ella se la sigue oyendo igual', b.suena && b.cortes < Math.max(3, antes[0].cortes * 2), `${dice(b)}; antes, ${antes[0].cortes.toFixed(1)} %`);
   ver('y ella sigue oyendo a los demás', a.suena && a.cortes < Math.max(3, antes[1].cortes * 2) && a.junto === 1, `${dice(a)}; antes, ${antes[1].cortes.toFixed(1)} %`);
-  await espera(1500); const tras = await Promise.all([oye(beto, 5000), oye(ana, 5000)]);
+  await espera(1500); await aLaPar(ana, 'escondida, el sonido sigue a la par del juego'); const tras = await Promise.all([oye(beto, 5000), oye(ana, 5000)]);
   ver('también un rato después, sin que se frene', tras.every(x => x.suena && x.cortes < 3 && x.vivo > 0.8), tras.map(dice).join(' | '));
   let i = await icono(['En la sala Los panas', 'Volver a la sala', 'Salir de la sala']); ver('el icono junto al reloj dice que sigue en la sala', /En la sala Los panas/.test(i) && /Volver a la sala/.test(i) && /Salir de la sala/.test(i), i);
   await pc.ventana('icono', 'Volver a la sala'); await quieta(SALA, 'a la vista', 'desde él se vuelve a la ventana'); ver('que es la misma, sin haber salido', await ana.di(`globalThis.marca === 'la misma' && __sala.red.gente.size === 1`));
@@ -65,6 +70,7 @@ async function deSala() {
   await c.esconde(); const cuenta = (await s.admin('panel')).cuentas.find(x => x.codigo === suya.codigo).id;
   await s.admin('miembro', { sala: sala.id, cuenta, cambio: { fuera: true } });
   await quieta(SALA, 'minimizada', 'si el administrador la saca, la ventana vuelve a la barra de tareas'); ver('y dice por qué', /ha sacado esta cuenta/.test(await ana.di(`document.getElementById('dice').textContent`)));
+  await comoTodos(ana, 'y sin nada que oír, su navegador va como cualquier otro programa');
   i = await icono(['Panas crew'], ['En la sala', 'Volver']); ver('el icono ya no dice que esté en la sala', !/En la sala|Volver/.test(i), i);
   await pc.ventana('equis', SALA); await quieta(SALA, 'no está', 'fuera de la sala, la X la cierra del todo');
 
@@ -99,7 +105,7 @@ async function deMusica() {
   const pon = async nombre => { const q = await abre(nombre, 'limpia.wav', '#musica'); await hasta(() => q.di(`!!globalThis.__sala?.musica`), 20000); await q.responde('https://api.audius.co/*', catalogo); await q.di(`__sala.musica.poner({ tipo: 'audius', ref: 'larga', titulo: 'Canción larga', artista: 'A', dura: 60 })`); return q; };
   const va = q => q.di(`(async () => { const m = __sala.musica.audio, a = m.currentTime; await new Promise(r => setTimeout(r, 1500)); return !m.paused && m.currentTime - a > 1.2 && m.currentTime - a < 1.8; })()`);
   let q = await pon('musica'); ver('suena una canción', await hasta(() => va(q), 12000)); await quieta(MUSICA, 'a la vista', 'con su ventana');
-  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'escondida', 'al cerrarla con la X se esconde'); ver('y la canción sigue, sin saltos', await va(q) && await va(q));
+  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'escondida', 'al cerrarla con la X se esconde'); ver('y la canción sigue, sin saltos', await va(q) && await va(q)); await aLaPar(q, 'a la par del juego');
   let i = await icono(['Suena música', 'Ver la música', 'Parar la música']); ver('el icono junto al reloj lo dice', /Suena música/.test(i) && /Ver la música/.test(i), i);
   await pc.ventana('icono', 'Ver la música'); await quieta(MUSICA, 'a la vista', 'desde él se vuelve a ver');
   await pc.ventana('equis', MUSICA); await como(MUSICA, 'escondida'); await pc.ventana('icono', 'Parar la música'); await quieta(MUSICA, 'no está', '«Parar la música» la quita del todo'); i = await icono(['Panas crew'], ['Suena', 'Parar']); ver('y el icono vuelve a estar como siempre', !/Suena|Parar/.test(i), i);

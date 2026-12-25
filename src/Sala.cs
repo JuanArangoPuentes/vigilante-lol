@@ -479,6 +479,7 @@ namespace VigilanteLoL
         static void Vigilar()
         {
             bool antes = false;
+            Thread.CurrentThread.Priority = ThreadPriority.Highest;     // casi siempre duerme; pero con el procesador lleno, la tecla no puede esperar turno
             while (true)
             {
                 abierta.WaitOne();
