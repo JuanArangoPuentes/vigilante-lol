@@ -10,7 +10,7 @@ namespace VigilanteLoL
     /// <summary>Cambios de Windows que solo duran lo que dura la partida.</summary>
     static class Ajustes
     {
-        const uint SOBRE_NORMAL = 0x8000, BAJO_NORMAL = 0x4000;
+        const uint SOBRE_NORMAL = 0x8000, BAJO_NORMAL = 0x4000, INACTIVO = 0x40;
         static readonly Guid MAXIMO = new Guid("ded574b5-45a0-4f42-8737-46345c09c238");        // "Mejor rendimiento"
         static readonly Guid AHORRADOR = new Guid("a1841308-3541-4fab-bc81-f71556f20b4a");
         static readonly Guid EQUILIBRADO = new Guid("381b4222-f694-41f0-9685-ff5bb260df2e");
@@ -35,7 +35,7 @@ namespace VigilanteLoL
         /// <summary>Se mira en la lista de procesos de Windows: no hace falta abrir el juego para saberlo.</summary>
         public static bool JuegoBajo(Proc juego)
         {
-            return !Datos.Simular && Juegos.DeRiot && juego.Base != BaseBuscada;        // a los demas no les aporta y puede perjudicarles
+            return !Datos.Simular && Juegos.SubePrioridad && juego.Base != BaseBuscada;
         }
 
         /// <summary>Lo unico que se toca del juego, y solo una vez por partida si nadie la cambia: su prioridad.</summary>
@@ -49,7 +49,8 @@ namespace VigilanteLoL
         }
 
         // ---------- programas de fondo ----------
-        public static bool Frenar(Proc p)
+        /// <summary>true si lo ha frenado, false si no se pudo, y null si ya iba mas abajo que eso: ni se toca ni se apunta.</summary>
+        public static bool? Frenar(Proc p)
         {
             if (Datos.Simular) return true;
             IntPtr h = p.Abrir(Nativo.AJUSTAR);
@@ -58,6 +59,7 @@ namespace VigilanteLoL
             {
                 uint antes = Nativo.GetPriorityClass(h);
                 if (antes == 0) return false;
+                if (antes == INACTIVO) return null;             // las pestañas de fondo de un navegador, por ejemplo: esto las subiria
                 if (antes == BAJO_NORMAL) antes = 0x20;         // heredada de un padre ya frenado: lo suyo es Normal
                 Cambios.Apuntar(true, "proceso", p.Pid + ":" + p.Creado, antes.ToString(CultureInfo.InvariantCulture));
                 Nativo.SetPriorityClass(h, BAJO_NORMAL);
@@ -74,6 +76,14 @@ namespace VigilanteLoL
             Nativo.AHORRO a = new Nativo.AHORRO();
             a.Version = 1; a.Control = estado; a.Estado = estado;   // control 0 = que decida Windows, como de fabrica
             Nativo.SetProcessInformation(h, 4, ref a, 12);
+        }
+
+        /// <summary>Devuelve lo suyo a unos procesos frenados sin esperar al final de la partida: hacen falta ahora.</summary>
+        public static void Devolver(HashSet<string> cuales)
+        {
+            List<string[]> l = Cambios.Lista(true).FindAll(delegate(string[] c) { return c[0] == "proceso" && cuales.Contains(c[1]); });
+            foreach (string[] c in l) Soltar(c[1], c[2]);
+            if (l.Count > 0) Cambios.Quitar(true, l);
         }
 
         static void Soltar(string que, string antes)
@@ -277,28 +287,51 @@ namespace VigilanteLoL
         {
             List<string[]> lista = Cambios.Lista(true), quedan = new List<string[]>();
             if (lista.Count == 0) return 0;
+            List<Proc> foto = lista.Exists(delegate(string[] c) { return c[0] == "proceso"; }) ? Foto.Tomar() : null;
             foreach (string[] c in lista)
             {
-                if (dejarEnergia && Queda(c)) { quedan.Add(c); continue; }
-                try
-                {
-                    if (c[0] == "proceso") Soltar(c[1], c[2]);
-                    else if (c[0] == "plan") { Guid g = new Guid(c[2]); if (Nativo.PowerSetActiveScheme(IntPtr.Zero, ref g) != 0) quedan.Add(c); }
-                    else if (c[0] == "modo") { if (!DevolverModo(c[1], c[2])) quedan.Add(c); }
-                    else if (c[0] == "pantalla") { if (!PantallaComoEstaba()) quedan.Add(c); }
-                    else if (c[0] == "servicio" && Array.IndexOf(devolver, c[1]) >= 0)
-                        using (ServiceController s = new ServiceController(c[1]))
-                        {
-                            if (s.Status == ServiceControllerStatus.StopPending) s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
-                            if (s.Status == ServiceControllerStatus.Stopped) s.Start();
-                        }
-                }
+                if ((dejarEnergia && Queda(c)) || DeOtraSesion(c, foto)) { quedan.Add(c); continue; }
+                try { if (!Devuelto(c)) quedan.Add(c); }
                 catch { quedan.Add(c); }
             }
             // Solo se borra lo devuelto: lo que otro hilo apunto o quito mientras tanto se respeta.
             List<string[]> hechos = lista.FindAll(delegate(string[] c) { return !quedan.Contains(c); });
             Cambios.Quitar(true, hechos);
             return hechos.Count;                                // lo que se deja a proposito no cuenta como devuelto
+        }
+
+        /// <summary>Hace la vuelta atras de un apunte. false si no se ha podido.</summary>
+        static bool Devuelto(string[] c)
+        {
+            if (c[0] == "proceso") Soltar(c[1], c[2]);
+            else if (c[0] == "plan") { Guid g = new Guid(c[2]); return Nativo.PowerSetActiveScheme(IntPtr.Zero, ref g) == 0; }
+            else if (c[0] == "modo") return DevolverModo(c[1], c[2]);
+            else if (c[0] == "pantalla") return PantallaComoEstaba();
+            else if (c[0] == "servicio" && Array.IndexOf(devolver, c[1]) >= 0)
+                using (ServiceController s = new ServiceController(c[1]))
+                {
+                    if (s.Status == ServiceControllerStatus.StopPending) s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(20));
+                    if (s.Status == ServiceControllerStatus.Stopped) s.Start();
+                }
+            return true;
+        }
+
+        /// <summary>Un programa frenado por otra persona que tiene su partida en marcha en el mismo equipo, en su propia sesion de Windows.</summary>
+        static bool DeOtraSesion(string[] c, List<Proc> foto)
+        {
+            return c[0] == "proceso" && foto.Exists(delegate(Proc p) { return p.Sesion != Reglas.MiSesion && p.Pid + ":" + p.Creado == c[1]; });
+        }
+
+        /// <summary>
+        /// Windows se esta apagando y puede cortar en cualquier momento. Solo lo que sobrevive al apagado: la energia y la
+        /// pantalla. Los programas se van con el, y los servicios vuelven solos al encender.
+        /// </summary>
+        public static void AlApagar()
+        {
+            List<string[]> hechos = new List<string[]>();
+            foreach (string[] c in Cambios.Lista(true))
+                if (c[0] == "plan" || c[0] == "modo" || c[0] == "pantalla") try { if (Devuelto(c)) hechos.Add(c); } catch (Exception) { }
+            if (hechos.Count > 0) Cambios.Quitar(true, hechos);
         }
 
         /// <summary>

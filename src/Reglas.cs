@@ -20,7 +20,9 @@ namespace VigilanteLoL
         const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
 
         // REGLA DURA: nada de esto se cierra, se frena ni se abre jamas, ni aunque el usuario lo marque.
-        static readonly Regex riot = new Regex(@"riot|^league|^lol|valorant|^lor$|^lion-win64|vanguard|^vg(c|k|m|tray)$", O);
+        static readonly Regex riot = new Regex(@"riot|^league|^lol|valorant|^lor$|^lion-win64|^2xko|^tftclient|^teamfight|vanguard|^vg(c|k|m|tray)$", O);
+        // Sus juegos, sin sus clientes ni sus ayudantes. El de TFT va aparte del de LoL desde noviembre de 2026.
+        static readonly Regex juegoRiot = new Regex(@"^(league of legends|valorant(-win64-shipping)?|tftclient.*|lion(-win64-shipping)?|2xko.*|lor)$", O);
         static readonly Regex rutaRiot = new Regex(@"\\(Riot Games|Riot Vanguard|League of Legends)\\", O);
 
         // Seguridad, red, controladores, escritorio remoto, maquinas virtuales, claves y accesibilidad.
@@ -226,6 +228,9 @@ namespace VigilanteLoL
         }
 
         public static bool EsDeRiot(Proc p) { return riot.IsMatch(p.Nombre); }
+        /// <summary>Un juego de Riot en marcha, sea o no el elegido. Se reconoce por el nombre, sin abrirlo.</summary>
+        public static bool EsJuegoDeRiot(Proc p) { return p.Sesion == MiSesion && juegoRiot.IsMatch(p.Nombre); }
+        public static bool EsRutaDeRiot(string ruta) { return rutaRiot.IsMatch(ruta + "\\"); }
 
         /// <summary>Con que nombre se decide y se agrupa: el programa entero si se sabe cual es.</summary>
         public static string Clave(Proc p)

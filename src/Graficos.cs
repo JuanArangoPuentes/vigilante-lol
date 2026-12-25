@@ -33,14 +33,17 @@ namespace VigilanteLoL
         /// <summary>Ya se decidio una vez, por el programa o por el usuario.</summary>
         public static bool Decidido { get { return Datos.Texto(Juegos.EsLol ? "gráficos" : Llave, "") != ""; } }
 
-        public static bool Estorba() { return Juegos.EsLol ? Config.Estorba() : Juegos.Buscar(Foto.Tomar()) != null; }
+        public static bool Estorba() { return Juegos.EsLol ? Config.Estorba() : Juegos.Buscar(Foto.Tomar()) != null || (Roblox(Juegos.Carpeta) != null && RobloxAbierto()); }
+        /// <summary>Al cerrar su ventana se queda junto al reloj, y al salir de ahi guarda sus ajustes encima.</summary>
+        static bool RobloxAbierto() { return Foto.Tomar().Exists(delegate(Proc p) { return p.Sesion == Reglas.MiSesion && p.Nombre.StartsWith("RobloxPlayer", StringComparison.OrdinalIgnoreCase); }); }
 
         /// <summary>0 como los tenia, 1 rapidos, 2 rapidos y con menos resolucion. Devuelve un mensaje para el usuario.</summary>
         public static string Poner(int nivel)
         {
             if (Juegos.EsLol) return Config.Graficos(nivel);
-            if (Estorba()) return "Ahora no se puede: cierra " + Juegos.Nombre + " primero.";
-            string c = Juegos.Carpeta, tf = Tf2(c), ini = tf == null ? Unreal(c) : null;
+            string c = Juegos.Carpeta;
+            if (Estorba()) return "Ahora no se puede: cierra " + Juegos.Nombre + " primero" + (Roblox(c) != null ? ", también desde su icono junto al reloj." : ".");
+            string tf = Tf2(c), ini = tf == null ? Unreal(c) : null;
             string uni = tf == null && ini == null ? Unity(c) : null, mine = tf == null && ini == null && uni == null ? Mine(c) : null;
             string rbx = tf == null && ini == null && uni == null && mine == null ? Roblox(c) : null;
             string donde = tf ?? ini ?? uni ?? mine ?? rbx;
@@ -332,46 +335,53 @@ namespace VigilanteLoL
         public static bool Deshacer(string solo)
         {
             bool todo = true;
-            List<string[]> quedan = new List<string[]>();
-            HashSet<string> tf2 = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string[] c in Cambios.Lista(false))
+            List<string[]> hechos = new List<string[]>(), mios = Cambios.Lista(false).FindAll(delegate(string[] c)
             {
-                if (c[0] != "cvar" && c[0] != "unreal" && c[0] != "unity" && c[0] != "mine" && c[0] != "roblox") { quedan.Add(c); continue; }
-                int i = c[1].LastIndexOf('|'), j = c[2].IndexOf('|');
-                string donde = c[1].Substring(0, i), k = c[1].Substring(i + 1), era = c[2].Substring(0, j), puse = c[2].Substring(j + 1);
-                if (solo != null && !donde.Equals(solo, StringComparison.OrdinalIgnoreCase)) { quedan.Add(c); continue; }
-                try
-                {
-                    if (c[0] == "unity")
-                    {
-                        using (RegistryKey r = Registry.CurrentUser.OpenSubKey(donde, true))
-                        {
-                            object v = r == null ? null : r.GetValue(k);
-                            if (v is int && (int)v == (int)Lol.Num(puse)) r.SetValue(k, (int)Lol.Num(era), RegistryValueKind.DWord);
-                        }
-                        continue;
-                    }
-                    string f = c[0] == "cvar" ? Path.Combine(donde, @"cfg\config.cfg") : donde;
-                    if (c[0] == "cvar") tf2.Add(donde);
-                    if (!File.Exists(f)) continue;
-                    string t = Leer(f);
-                    Match m = c[0] == "cvar" ? Regex.Match(t, "^" + Regex.Escape(k) + "[ \t]+\"([^\"\r\n]*)\"[^\r\n]*\r?\n?", O)
-                        : c[0] == "mine" ? Regex.Match(t, "^" + Regex.Escape(k) + ":([^\r\n]*)", O)
-                        : c[0] == "roblox" ? Regex.Match(t, "name=\"" + Regex.Escape(k) + "\">([^<]*)<", O)
-                        : Regex.Match(t, "^" + Regex.Escape(k) + "=([^\r\n]*)", O);
-                    // Lo cambio el usuario: manda lo suyo. En las de si o no se compara el texto, que no son numeros.
-                    if (!m.Success) continue;
-                    string ahora = m.Groups[1].Value.Trim();
-                    if (puse == "false" || puse == "true" ? ahora != puse : Lol.Num(ahora) != Lol.Num(puse)) continue;
-                    if (c[0] == "cvar" && era == "") t = t.Remove(m.Index, m.Length);               // no estaba: el juego pone su valor normal
-                    else t = t.Remove(m.Groups[1].Index, m.Groups[1].Length).Insert(m.Groups[1].Index, era);
-                    Escribir(f, t);
-                }
-                catch (Exception) { quedan.Add(c); todo = false; }
+                return (c[0] == "cvar" || c[0] == "unreal" || c[0] == "unity" || c[0] == "mine" || c[0] == "roblox") && (solo == null || Donde(c).Equals(solo, StringComparison.OrdinalIgnoreCase));
+            });
+            // En Unity, el ancho, el alto y «la de la pantalla» van juntos: si la persona ha cambiado uno en el juego, se quedan los tres como estan.
+            HashSet<string> tf2 = new HashSet<string>(StringComparer.OrdinalIgnoreCase), suya = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string[] c in mios) if (DeResolucion(c)) try { using (RegistryKey r = Registry.CurrentUser.OpenSubKey(Donde(c))) if (r != null && !Mio(r, c)) suya.Add(Donde(c)); } catch (Exception) { }
+            foreach (string[] c in mios)
+            {
+                if (c[0] == "cvar") tf2.Add(Donde(c));
+                try { if (!DeResolucion(c) || !suya.Contains(Donde(c))) Devolver(c); hechos.Add(c); }
+                catch (Exception) { todo = false; }                 // queda apuntado, para otra vez
             }
             foreach (string tf in tf2) try { QuitarBloque(tf); } catch (Exception) { todo = false; }
-            Cambios.Quedan(false, quedan);
+            Cambios.Quitar(false, hechos);
             return todo;
+        }
+
+        static string Donde(string[] c) { return c[1].Substring(0, c[1].LastIndexOf('|')); }
+        static string Clave(string[] c) { return c[1].Substring(c[1].LastIndexOf('|') + 1); }
+        static string Puse(string[] c) { return c[2].Substring(c[2].IndexOf('|') + 1); }
+        static bool DeResolucion(string[] c) { return c[0] == "unity" && Regex.IsMatch(Clave(c), "^Screenmanager Resolution (Width|Height|Use Native)", O); }
+        /// <summary>Sigue lo que puso el programa.</summary>
+        static bool Mio(RegistryKey r, string[] c) { object v = r.GetValue(Clave(c)); return v is int && (int)v == (int)Lol.Num(Puse(c)); }
+
+        /// <summary>Devuelve un valor, salvo que lo haya cambiado la persona: entonces manda lo suyo.</summary>
+        static void Devolver(string[] c)
+        {
+            string donde = Donde(c), k = Clave(c), era = c[2].Substring(0, c[2].IndexOf('|')), puse = Puse(c);
+            if (c[0] == "unity")
+            {
+                using (RegistryKey r = Registry.CurrentUser.OpenSubKey(donde, true)) if (r != null && Mio(r, c)) r.SetValue(k, (int)Lol.Num(era), RegistryValueKind.DWord);
+                return;
+            }
+            string f = c[0] == "cvar" ? Path.Combine(donde, @"cfg\config.cfg") : donde;
+            if (!File.Exists(f)) return;
+            string t = Leer(f);
+            Match m = c[0] == "cvar" ? Regex.Match(t, "^" + Regex.Escape(k) + "[ \t]+\"([^\"\r\n]*)\"[^\r\n]*\r?\n?", O)
+                : c[0] == "mine" ? Regex.Match(t, "^" + Regex.Escape(k) + ":([^\r\n]*)", O)
+                : c[0] == "roblox" ? Regex.Match(t, "name=\"" + Regex.Escape(k) + "\">([^<]*)<", O)
+                : Regex.Match(t, "^" + Regex.Escape(k) + "=([^\r\n]*)", O);
+            if (!m.Success) return;
+            string ahora = m.Groups[1].Value.Trim();
+            if (puse == "false" || puse == "true" ? ahora != puse : Lol.Num(ahora) != Lol.Num(puse)) return;       // las de si o no se comparan por el texto: no son numeros
+            if (c[0] == "cvar" && era == "") t = t.Remove(m.Index, m.Length);               // no estaba: el juego pone su valor normal
+            else t = t.Remove(m.Groups[1].Index, m.Groups[1].Length).Insert(m.Groups[1].Index, era);
+            Escribir(f, t);
         }
     }
 }

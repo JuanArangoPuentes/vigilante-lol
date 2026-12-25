@@ -69,8 +69,13 @@ namespace VigilanteLoL
             string f = Archivo("game.cfg");
             if (f == null) return "No se encontró la configuración de LoL. Juega una partida primero.";
             if (Estorba()) return "Ahora no se puede: termina la partida" + (Datos.Si("gráficos con LoL cerrado", false) ? " y cierra el cliente de LoL." : ".");
-            return AplicarGraficos(f, nivel);
+            string r = AplicarGraficos(f, nivel);
+            if (DeLaPersona) Datos.Poner("gráficos de la persona", false);         // se ha pedido a mano: vuelve a mandar el programa
+            return r;
         }
+
+        /// <summary>Los ha devuelto la persona a como los tenia: el programa ya no los baja por su cuenta.</summary>
+        public static bool DeLaPersona { get { return Datos.Si("gráficos de la persona", false); } }
 
         /// <summary>El juego lee sus graficos al abrirse: con el cliente abierto se pueden cambiar, en partida no.</summary>
         public static bool Estorba()
@@ -80,8 +85,7 @@ namespace VigilanteLoL
         }
 
         /// <summary>
-        /// Tras una partida: true si todos los valores han vuelto justo a como estaban. Eso no lo hace una persona:
-        /// es el cliente, que los guardo encima. Desde entonces se cambian solo con LoL cerrado.
+        /// Tras una partida: true si todos los valores han vuelto justo a como estaban.
         /// </summary>
         public static bool LosDeshizo()
         {
@@ -94,6 +98,28 @@ namespace VigilanteLoL
             }
             return todos > 2 && vueltos == todos;
         }
+
+        /// <summary>
+        /// Tras una partida: true si hay que volver a poner los graficos rapidos. La primera vez que vuelven a como estaban suele
+        /// ser el cliente, que guarda los suyos encima: desde entonces se cambian solo con LoL cerrado. Si aun asi vuelven, los
+        /// ha cambiado la persona y mandan los suyos.
+        /// </summary>
+        public static bool Reponer()
+        {
+            if (Nivel == 0 || !LosDeshizo()) return false;
+            if (!Datos.Si("gráficos con LoL cerrado", false))
+            {
+                Datos.Poner("gráficos con LoL cerrado", true);
+                Datos.Anotar("El cliente de LoL deshizo los gráficos rápidos. Se aplicarán con LoL cerrado.");
+                return true;
+            }
+            Cambios.Quitar(false, Apuntados());
+            Datos.Poner("gráficos", 0); Datos.Poner("gráficos de la persona", true);
+            VigilanteLoL.Graficos.Cambio(Juegos.LOL);
+            Datos.Anotar("Los gráficos de LoL han vuelto a como estaban: se quedan así y el programa ya no los baja por su cuenta. Se pueden bajar en Ajustes.");
+            return false;
+        }
+        static List<string[]> Apuntados() { return Cambios.Lista(false).FindAll(delegate(string[] c) { return c[0] == "cfg"; }); }
 
         public static string AplicarGraficos(string f, int nivel)
         {
@@ -135,22 +161,25 @@ namespace VigilanteLoL
         public static bool Deshacer()
         {
             string f = Archivo("game.cfg");
-            List<string[]> quedan = new List<string[]>(), mios = new List<string[]>();
-            foreach (string[] c in Cambios.Lista(false)) (c[0] == "cfg" ? mios : quedan).Add(c);
+            List<string[]> mios = Apuntados();
             if (mios.Count == 0) return true;
             if (f == null) return false;
-            string t = File.ReadAllText(f);
+            string t = File.ReadAllText(f), era = t;
+            // El ancho y el alto van juntos: si la persona ha cambiado uno en el juego, los dos se quedan como estan.
+            bool suya = mios.Exists(delegate(string[] c) { Match m = Linea(c[1]).Match(t); return Medida(c[1]) && m.Success && m.Groups[2].Value.Trim() != c[2].Substring(c[2].IndexOf('|') + 1); });
             foreach (string[] c in mios)
             {
+                if (suya && Medida(c[1])) continue;
                 string v = c[2].Substring(0, c[2].IndexOf('|')), puse = c[2].Substring(c[2].IndexOf('|') + 1);
                 // Si el usuario lo cambio despues en el juego, manda lo suyo.
                 t = Linea(c[1]).Replace(t, delegate(Match x) { return x.Groups[2].Value.Trim() != puse ? x.Value : x.Groups[1].Value + v + x.Groups[3].Value; }, 1);
             }
-            Escribir(f, t);
-            Cambios.Quedan(false, quedan);
+            if (t != era) Escribir(f, t);
+            Cambios.Quitar(false, mios);
             Datos.Poner("gráficos", 0);
             return true;
         }
+        static bool Medida(string clave) { return clave == "Width" || clave == "Height"; }
 
         // ---------------------------------------------------------------- opciones del cliente
         static readonly Regex bloque = new Regex(@"^lol-user-experience:[ \t]*\r?\n(?:[ \t]+[^\r\n]*(?:\r?\n|$))+", RegexOptions.Multiline);

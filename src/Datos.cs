@@ -8,6 +8,12 @@ using Microsoft.Win32;
 
 namespace VigilanteLoL
 {
+    static class Frase
+    {
+        /// <summary>«1 vez», «3 veces».</summary>
+        public static string N(double n, string uno, string varios) { return n + " " + (n == 1 ? uno : varios); }
+    }
+
     /// <summary>Carpeta de datos, ajustes y registro de actividad.</summary>
     static class Datos
     {
@@ -20,6 +26,10 @@ namespace VigilanteLoL
         static readonly HashSet<string> conservar = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // Listas aparte para un juego concreto, cuando el usuario quiere una distinta para cada uno.
         static readonly Dictionary<string, HashSet<string>> suyas = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        // Lo que ha puesto este proceso: los ajustes y, por juego y programa, lo decidido en las listas.
+        static readonly HashSet<string> mios = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, bool?> decidido = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+        static bool leido;                                      // ya se leyo el archivo entero: antes no se escribe encima
         public static event Action<string> Anotado;
         /// <summary>Con true solo se anota lo que se haria; no se cierra ni se cambia nada.</summary>
         public static bool Simular;
@@ -35,14 +45,28 @@ namespace VigilanteLoL
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), NOMBRE + @"\datos");
             Simular = !EsAdmin && Environment.GetEnvironmentVariable("PANAS_SIMULAR") == "1";
             if (!Permisos.PuedeSubir) try { Directory.CreateDirectory(Carpeta); } catch { }       // sin carpeta no se puede apuntar, y sin apuntar no se cambia nada
-            try { Leer(); } catch { }
+            if (!Releer(20) && !Permisos.PuedeSubir) Anotar("No se pudieron leer los ajustes: los tiene cogidos otro programa. Se probará otra vez al guardar.");
         }
 
-        static void Leer()
+        /// <summary>Lo que hay en el disco, con lo de este proceso encima. Puede tenerlo cogido un instante otro programa: se espera.</summary>
+        static bool Releer(int veces)
         {
-            string f = Path.Combine(Carpeta, "ajustes.txt");
-            if (!File.Exists(f)) return;
-            foreach (string l in File.ReadAllLines(f, Encoding.UTF8))
+            for (int i = 0; ; i++)
+            {
+                try { Leer(i >= veces); return leido = true; }
+                catch (Exception) { if (i >= veces) return false; System.Threading.Thread.Sleep(100); }
+            }
+        }
+
+        static void Leer(bool ultima)
+        {
+            string f = Path.Combine(Carpeta, "ajustes.txt"), n = File.Exists(f) ? null : Suelto(f);
+            // Se esta cambiando ahora mismo por el nuevo, o la luz se fue a medio cambiarlo. Si no vuelve, vale el nuevo: se escribio entero antes.
+            if (n != null) { if (!ultima) throw new FileNotFoundException(); File.Move(n, f); }
+            string[] t = File.Exists(f) ? File.ReadAllLines(f, Encoding.UTF8) : new string[0];
+            if (t.Length == 0 && leido) return;                 // se ha borrado con el programa abierto: vale lo que se sabe
+            cerrar.Clear(); conservar.Clear(); suyas.Clear();
+            foreach (string l in t)
             {
                 int i = l.IndexOf('=');
                 if (i <= 0) continue;
@@ -50,24 +74,52 @@ namespace VigilanteLoL
                 if (k == "cerrar") cerrar.Add(v);
                 else if (k == "conservar") conservar.Add(v);
                 else if (k.StartsWith("cerrar ", StringComparison.Ordinal) || k.StartsWith("conservar ", StringComparison.Ordinal)) Lista(k).Add(v);
-                else ajustes[k] = v;
+                else if (!mios.Contains(k)) ajustes[k] = v;
             }
+            foreach (KeyValuePair<string, bool?> d in decidido) { int i = d.Key.IndexOf('\t'); Apuntado(d.Key.Substring(0, i), d.Key.Substring(i + 1), d.Value); }
+        }
+
+        /// <summary>El ultimo archivo nuevo que se quedo sin poner en su sitio, o null.</summary>
+        static string Suelto(string f)
+        {
+            string r = null;
+            if (Directory.Exists(Carpeta)) foreach (string n in Directory.GetFiles(Carpeta, Path.GetFileName(f) + ".*.nuevo")) if (r == null || File.GetLastWriteTimeUtc(n) > File.GetLastWriteTimeUtc(r)) r = n;
+            return r;
+        }
+
+        /// <summary>Lo decidido para un programa, en la lista de todos o, si se dice cual, en la de un juego.</summary>
+        static void Apuntado(string juego, string nombre, bool? valor)
+        {
+            HashSet<string> si = juego == "" ? cerrar : Lista("cerrar " + juego), no = juego == "" ? conservar : Lista("conservar " + juego);
+            si.Remove(nombre); no.Remove(nombre);
+            if (valor.HasValue) (valor.Value ? si : no).Add(nombre);
         }
 
         static void Guardar()
         {
+            // Dos usuarios de Windows pueden tener el programa abierto a la vez, con el mismo archivo: lo que haya puesto el otro se queda.
+            // Si no hay forma de leerlo no se escribe encima: se perderian las listas. Queda para la proxima vez que se guarde algo.
+            if (!Releer(leido ? 3 : 20) && !leido) return;
             List<string> l = new List<string>();
             foreach (KeyValuePair<string, string> a in ajustes) l.Add(a.Key + "=" + a.Value);
             foreach (string c in cerrar) l.Add("cerrar=" + c);
             foreach (string c in conservar) l.Add("conservar=" + c);
             foreach (KeyValuePair<string, HashSet<string>> s in suyas) foreach (string c in s.Value) l.Add(s.Key + "=" + c);
-            string f = Path.Combine(Carpeta, "ajustes.txt");
-            try
-            {
-                File.WriteAllLines(f + ".nuevo", l.ToArray(), Encoding.UTF8);
-                if (File.Exists(f)) File.Replace(f + ".nuevo", f, null); else File.Move(f + ".nuevo", f);
-            }
+            try { Escribir(Path.Combine(Carpeta, "ajustes.txt"), l); }
             catch (Exception e) { Anotar("No se pudieron guardar los ajustes: " + e.Message); }
+        }
+
+        /// <summary>O queda entero el nuevo o queda entero el viejo, tambien si se va la luz: se cambia cuando ya esta en el disco.</summary>
+        public static void Escribir(string f, List<string> lineas)
+        {
+            string n = f + "." + System.Diagnostics.Process.GetCurrentProcess().Id + ".nuevo";
+            byte[] b = Encoding.UTF8.GetBytes(lineas.Count == 0 ? "" : string.Join("\r\n", lineas.ToArray()) + "\r\n");
+            using (FileStream s = new FileStream(n, FileMode.Create, FileAccess.Write, FileShare.None)) { s.Write(b, 0, b.Length); s.Flush(true); }
+            for (int i = 0; ; i++)
+            {
+                try { if (File.Exists(f)) File.Replace(n, f, null); else File.Move(n, f); return; }
+                catch (IOException) { if (i >= 5) { try { File.Delete(n); } catch { } throw; } System.Threading.Thread.Sleep(60); }       // lo tiene cogido otro un instante
+            }
         }
 
         /// <summary>El usuario quiere una lista de programas distinta para cada juego.</summary>
@@ -101,22 +153,15 @@ namespace VigilanteLoL
             }
         }
         /// <param name="valor">true cerrar, false conservar, null lo que diga el programa.</param>
-        public static void Decidir(string nombre, bool? valor)
+        public static void Decidir(string nombre, bool? valor) { Dictionary<string, bool?> uno = new Dictionary<string, bool?>(); uno[nombre] = valor; Decidir(uno); }
+        /// <summary>Varios de una vez, y un solo guardado.</summary>
+        public static void Decidir(Dictionary<string, bool?> cuales)
         {
-            string juego = PorJuego ? Juegos.Clave : null;
+            if (cuales.Count == 0) return;
+            string juego = PorJuego ? Juegos.Clave : "";
             lock (candado)
             {
-                if (juego != null)
-                {
-                    Lista("cerrar " + juego).Remove(nombre); Lista("conservar " + juego).Remove(nombre);
-                    if (valor == true) Lista("cerrar " + juego).Add(nombre);
-                    if (valor == false) Lista("conservar " + juego).Add(nombre);
-                    Guardar();
-                    return;
-                }
-                cerrar.Remove(nombre); conservar.Remove(nombre);
-                if (valor == true) cerrar.Add(nombre);
-                if (valor == false) conservar.Add(nombre);
+                foreach (KeyValuePair<string, bool?> c in cuales) { decidido[juego + "\t" + c.Key] = c.Value; Apuntado(juego, c.Key, c.Value); }
                 Guardar();
             }
         }
@@ -131,7 +176,7 @@ namespace VigilanteLoL
         {
             lock (candado)
             {
-                ajustes[k] = v is bool ? ((bool)v ? "1" : "0") : Convert.ToString(v, CultureInfo.InvariantCulture);
+                ajustes[k] = v is bool ? ((bool)v ? "1" : "0") : Convert.ToString(v, CultureInfo.InvariantCulture); mios.Add(k);
                 Guardar();
             }
         }
@@ -175,12 +220,14 @@ namespace VigilanteLoL
             List<string[]> r = new List<string[]>();
             lock (candado)
             {
-                if (File.Exists(Ruta(temporal)))
-                    foreach (string l in File.ReadAllLines(Ruta(temporal), Encoding.UTF8))
-                    {
-                        string[] c = l.Split('\t');
-                        if (c.Length == 3) r.Add(c);
-                    }
+                if (!File.Exists(Ruta(temporal))) return r;
+                string t = File.ReadAllText(Ruta(temporal), Encoding.UTF8);
+                // Un corte de luz puede dejar la ultima linea a medias. Se apunta antes de cambiar, asi que ese cambio no llego a hacerse.
+                foreach (string l in t.Substring(0, t.LastIndexOf('\n') + 1).Split('\n'))
+                {
+                    string[] c = l.TrimEnd('\r').Split('\t');
+                    if (c.Length == 3) r.Add(c);
+                }
             }
             return r;
         }
@@ -191,7 +238,17 @@ namespace VigilanteLoL
             lock (candado)
             {
                 foreach (string[] c in Lista(temporal)) if (c[0] == tipo && c[1] == que) return;
-                File.AppendAllText(Ruta(temporal), tipo + "\t" + que + "\t" + antes + "\r\n", Encoding.UTF8);
+                string l = tipo + "\t" + que + "\t" + antes + "\r\n";
+                using (FileStream f = new FileStream(Ruta(temporal), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read))
+                {
+                    long fin = f.Length;                    // lo que quedara a medias se quita, para que no se tome por bueno
+                    for (; fin > 0; fin--) { f.Seek(fin - 1, SeekOrigin.Begin); if (f.ReadByte() == '\n') break; }
+                    if (fin < f.Length) f.SetLength(fin);
+                    byte[] b = Encoding.UTF8.GetBytes(l);
+                    f.Seek(0, SeekOrigin.End); f.Write(b, 0, b.Length);
+                    // Los procesos frenados no sobreviven a un apagon: por ellos no se espera al disco, que son muchos y justo al empezar.
+                    f.Flush(tipo != "proceso");
+                }
             }
         }
 
@@ -221,9 +278,7 @@ namespace VigilanteLoL
             lock (candado)
             {
                 if (pendientes.Count == 0) { File.Delete(Ruta(temporal)); return; }
-                List<string> l = new List<string>();
-                foreach (string[] c in pendientes) l.Add(string.Join("\t", c));
-                File.WriteAllLines(Ruta(temporal), l.ToArray(), Encoding.UTF8);
+                Datos.Escribir(Ruta(temporal), pendientes.ConvertAll(delegate(string[] c) { return string.Join("\t", c); }));
             }
         }
 

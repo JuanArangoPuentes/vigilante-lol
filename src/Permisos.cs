@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text.RegularExpressions;
 
 namespace VigilanteLoL
 {
@@ -27,10 +28,16 @@ namespace VigilanteLoL
             }
         }
 
+        /// <summary>Los argumentos en una sola linea. Las barras del final van dobles: una carpeta acabada en «\» se comeria la comilla.</summary>
+        public static string Junta(string[] args)
+        {
+            return string.Join(" ", Array.ConvertAll(args, delegate(string a) { return "\"" + Regex.Replace(a, @"\\+$", "$0$0") + "\""; }));
+        }
+
         /// <summary>Se vuelve a abrir con permiso. false si el usuario dijo que no.</summary>
         public static bool Subir(string[] args)
         {
-            ProcessStartInfo i = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, args.Length == 0 ? "" : "\"" + string.Join("\" \"", args) + "\"");
+            ProcessStartInfo i = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, Junta(args));
             i.Verb = "runas"; i.UseShellExecute = true;
             try { Process.Start(i); return true; }
             catch (Win32Exception) { return false; }

@@ -8,12 +8,16 @@ namespace VigilanteLoL
     /// <summary>El juego al que se le da toda la prioridad. LoL mientras el usuario no elija otro.</summary>
     static class Juegos
     {
-        public const string LOL = "lol", VALORANT = "valorant";
+        public const string LOL = "lol", VALORANT = "valorant", TFT = "tft";
         const RegexOptions O = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
         public static string Clave { get { return Datos.Texto("juego", LOL); } }
         public static bool EsLol { get { return Clave == LOL; } }
-        public static bool DeRiot { get { return EsLol || Clave == VALORANT; } }
+        public static bool DeRiot { get { return nombreRiot != null; } }
+        /// <summary>Si se pueden saber sus FPS: LoL los apunta el mismo; los de los demas los cuenta Windows, y para eso hace falta permiso. A los otros de Riot no se les mide nada.</summary>
+        public static bool SeMide { get { return EsLol || (!DeRiot && Datos.EsAdmin); } }
+        /// <summary>A cuales se les sube la prioridad: solo donde ya esta probado con Vanguard. A los demas no les aporta y puede perjudicarles.</summary>
+        public static bool SubePrioridad { get { return EsLol || Clave == VALORANT; } }
 
         public static void Elegir(string clave)
         {
@@ -44,12 +48,13 @@ namespace VigilanteLoL
             {
                 if (EsLol) return "League of Legends";
                 if (Clave == VALORANT) return "VALORANT";
+                if (Clave == TFT) return "Teamfight Tactics";
                 Programa p = Elegido;
                 return p != null ? p.Nombre : Path.GetFileName(Clave);
             }
         }
         /// <summary>Para frases cortas.</summary>
-        public static string Corto { get { return EsLol ? "LoL" : Nombre; } }
+        public static string Corto { get { return EsLol ? "LoL" : Clave == TFT ? "TFT" : Nombre; } }
 
         /// <summary>Donde esta instalado, o null.</summary>
         public static string Carpeta
@@ -58,6 +63,7 @@ namespace VigilanteLoL
             {
                 if (EsLol) return Lol.Carpeta;
                 if (Clave == VALORANT) return Valorant;
+                if (Clave == TFT) return Tft;
                 Programa p = Elegido;
                 return p != null ? p.Carpeta : Directory.Exists(Clave) ? Clave : null;
             }
@@ -70,21 +76,23 @@ namespace VigilanteLoL
             {
                 if (EsLol) return Lol.Carpeta == null ? null : Path.Combine(Lol.Carpeta, @"Game\League of Legends.exe");
                 if (Clave == VALORANT) return Valorant == null ? null : Path.Combine(Valorant, @"live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe");
+                if (Clave == TFT) return Tft == null ? null : Path.Combine(Tft, @"Live\TFT\Binaries\Win64\TFTClient-Win64-Shipping.exe");
                 return Elegido == null ? null : Elegido.Exe;
             }
         }
 
-        static string valorant;
-        public static string Valorant
+        static string valorant, tft;
+        public static string Valorant { get { return valorant = DondeRiot(valorant, "valorant", @"VALORANT\live", "ShooterGame"); } }
+        public static string Tft { get { return tft = DondeRiot(tft, "teamfighttactics", @"Teamfight Tactics\Live", "TFT"); } }
+
+        /// <summary>La carpeta de un juego de Riot, o null: donde diga su cliente o donde los pone de fabrica.</summary>
+        static string DondeRiot(string ya, string producto, string defecto, string dentro)
         {
-            get
-            {
-                if (valorant != null && Directory.Exists(valorant)) return valorant;
-                List<string> l = Lol.DeRiot("valorant");
-                foreach (string u in new string[] { "C", "D", "E", "F", "G" }) l.Add(u + @":\Riot Games\VALORANT\live");
-                foreach (string c in l) if (Directory.Exists(Path.Combine(c, "ShooterGame"))) return valorant = Path.GetDirectoryName(c.TrimEnd('\\'));
-                return null;
-            }
+            if (ya != null && Directory.Exists(ya)) return ya;
+            List<string> l = Lol.DeRiot(producto);
+            foreach (string u in new string[] { "C", "D", "E", "F", "G" }) l.Add(u + @":\Riot Games\" + defecto);
+            foreach (string c in l) if (Directory.Exists(Path.Combine(c, dentro))) return Path.GetDirectoryName(c.TrimEnd('\\'));
+            return null;
         }
 
         static readonly Regex ayudante = new Regex(@"launcher|crash(report|handler|pad|sender|dump|monitor)|anti-?cheat|_(be|eac)(_eos)?$|^minecraft$|^be(service|launcher)|start_protected|redist|setup|install|unins|helper|^cef|cef(sharp|sub|proc)|webview|report|updat|dxsetup|overlay|^steam(webhelper|service|errorreporter.*)?$|patcher|bootstrap|benchmark", O);
@@ -95,7 +103,8 @@ namespace VigilanteLoL
             return ayudante.IsMatch(Path.GetFileNameWithoutExtension(exe)) || Regex.IsMatch(exe, @"\\(Riot Games|Riot Client|Meta Horizon|Oculus|Windows|WindowsApps\\Microsoft\.[^\\]*)\\", O);
         }
 
-        static string nombreLol { get { return EsLol ? Lol.JUEGO : Clave == VALORANT ? "VALORANT-Win64-Shipping" : null; } }
+        /// <summary>Como se llama el proceso del juego elegido, si es de Riot.</summary>
+        static string nombreRiot { get { string c = Clave; return c == LOL ? Lol.JUEGO : c == VALORANT ? "VALORANT-Win64-Shipping" : c == TFT ? "TFTClient-Win64-Shipping" : null; } }
 
         /// <summary>
         /// El proceso del juego elegido, si se esta jugando. A los de Riot se les reconoce por el nombre, sin
@@ -103,7 +112,7 @@ namespace VigilanteLoL
         /// </summary>
         public static Proc Buscar(List<Proc> foto)
         {
-            string n = nombreLol;
+            string n = nombreRiot;
             if (n != null) return foto.Find(delegate(Proc p) { return p.Sesion == Reglas.MiSesion && p.Nombre.Equals(n, StringComparison.OrdinalIgnoreCase); });
             string c = Carpeta;
             if (c == null) return null;
@@ -140,7 +149,7 @@ namespace VigilanteLoL
         /// <summary>true si el proceso es del juego elegido o le hace falta.</summary>
         public static bool Necesita(string nombre, string ruta)
         {
-            if (nombreLol != null) return false;                    // a lo de Riot ya no se llega: es intocable
+            if (nombreRiot != null) return false;                    // a lo de Riot ya no se llega: es intocable
             string c = Carpeta;
             if (c == null) return false;
             if (Suyo(nombre, ruta, c)) return true;
@@ -156,6 +165,7 @@ namespace VigilanteLoL
             List<string[]> l = new List<string[]>();
             foreach (Programa p in Inventario.Todos) if (p.Tipo == Inventario.JUEGO && p.Sistema == null) l.Add(new string[] { p.Clave, p.Nombre, p.Empresa, p.Exe });
             l.Sort(delegate(string[] a, string[] b) { return string.Compare(a[1], b[1], StringComparison.CurrentCultureIgnoreCase); });
+            if (Tft != null) l.Insert(0, new string[] { TFT, "Teamfight Tactics", "Riot Games", Path.Combine(Tft, @"Live\TFTClient.exe") });
             if (Valorant != null) l.Insert(0, new string[] { VALORANT, "VALORANT", "Riot Games", Path.Combine(Valorant, @"live\VALORANT.exe") });
             l.Insert(0, new string[] { LOL, "League of Legends", Lol.Carpeta == null ? "No está instalado" : "Riot Games", Lol.Carpeta == null ? null : Path.Combine(Lol.Carpeta, "LeagueClient.exe") });
             return l;

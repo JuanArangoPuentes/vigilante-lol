@@ -12,10 +12,16 @@ namespace VigilanteLoL
     {
         public DateTime Fecha;
         public double Fps, Carga, Arranque;     // media de FPS, segundos de pantalla de carga, segundos hasta empezar a cargar
+        public double Minimo;
+        public int Tirones;                     // trozos de 10 segundos que fueron lentos
+        public double[] Serie = new double[0];  // los FPS de cada 10 segundos
         public string Grafica = "", Tamano = "";
+        public string Mapa = "";                // el decorado que apunta LoL. Con el mismo PC, unos dan diez FPS mas que otros
         public string Red = "";
         public int Personas;                    // 10 en una partida normal; 1 o 2 en la herramienta de practica
         public double Minutos;
+        /// <summary>Las de la herramienta de practica no dicen como va el juego de verdad.</summary>
+        public bool DePractica { get { return Personas > 0 && Personas < 6; } }
     }
 
     /// <summary>
@@ -83,12 +89,18 @@ namespace VigilanteLoL
         {
             foreach (string d in CarpetasPartidas())
             {
-                string[] f = Directory.GetFiles(d, "*_netstats.csv");
-                if (f.Length == 0) continue;
-                List<Muestra> l = LectorPartida.Todas(f[0]).FindAll(delegate(Muestra m) { return m.Tiempo > 15; });
+                Partida p = Una(d);
+                if (p != null && p.DePractica) continue;
+                List<Muestra> l = Medidas(d);
                 if (l.Count > 5) return l;
             }
             return new List<Muestra>();
+        }
+
+        static List<Muestra> Medidas(string partida)
+        {
+            string[] f = Directory.GetFiles(partida, "*_netstats.csv");
+            return f.Length == 0 ? new List<Muestra>() : LectorPartida.Todas(f[0]).FindAll(delegate(Muestra m) { return m.Tiempo > 15; });
         }
 
         /// <summary>Lee un archivo aunque el juego lo tenga abierto escribiendo.</summary>
@@ -115,41 +127,74 @@ namespace VigilanteLoL
             return m.Success ? Num(m.Groups[1].Value) : 0;
         }
 
-        /// <summary>Ultimas partidas. Solo se sacan numeros tecnicos: los registros llevan nombres de jugadores.</summary>
+        /// <summary>Ultimas partidas, sin las de practica. Solo se sacan numeros tecnicos: los registros llevan nombres de jugadores.</summary>
         public static List<Partida> Historial(int cuantas)
         {
             List<Partida> l = new List<Partida>();
             foreach (string d in CarpetasPartidas())
             {
                 if (l.Count >= cuantas) break;
-                try
-                {
-                    string[] f = Directory.GetFiles(d, "*_r3dlog.txt");
-                    if (f.Length == 0) continue;
-                    string t = LeerAbierto(f[0], 8 << 20);
-                    Match fps = Regex.Match(t, @"Average FPS:\s*([\d.]+)");
-                    if (!fps.Success) continue;
-                    Partida p = new Partida();
-                    p.Fecha = File.GetCreationTime(f[0]);
-                    p.Fps = Num(fps.Groups[1].Value);
-                    double a = Segundo(t, "Loading Started"), b = Segundo(t, "Loading Ended");
-                    p.Arranque = a;
-                    if (b > a) p.Carga = b - a;
-                    Match m = Regex.Match(t, @"Detected Adapter '([^'\r\n]+)'");
-                    if (m.Success) p.Grafica = m.Groups[1].Value;
-                    m = Regex.Match(t, @"InitDevice\(XRes = (\d+), YRes = (\d+)");
-                    if (m.Success) p.Tamano = m.Groups[1].Value + "x" + m.Groups[2].Value;
-                    HashSet<string> sitios = new HashSet<string>();         // solo se cuentan los puestos, no los nombres
-                    foreach (Match x in Regex.Matches(t, @"ROST\|[^\r\n]*?\b(Team\w+ \d+)\)")) sitios.Add(x.Groups[1].Value);
-                    p.Personas = sitios.Count;
-                    m = Regex.Match(t, @"^(\d+\.\d+)\|", RegexOptions.Multiline | RegexOptions.RightToLeft);
-                    if (m.Success) p.Minutos = Num(m.Groups[1].Value) / 60;
-                    if (p.Personas > 0 && p.Personas < 6) continue;         // las de practica no dicen como va el juego de verdad
-                    if (p.Fps > 0) l.Add(p);
-                }
-                catch { }
+                Partida p = Una(d);
+                if (p != null && p.Fps > 0 && !p.DePractica) l.Add(p);
             }
             return l;
+        }
+
+        static readonly Dictionary<string, Partida> leidas = new Dictionary<string, Partida>();         // una partida acabada ya no cambia: se lee una vez
+
+        /// <summary>Lo que dicen los registros de una partida. Con Fps a cero, no ha terminado; null, no hay registros.</summary>
+        static Partida Una(string carpeta)
+        {
+            try
+            {
+                string[] f = Directory.GetFiles(carpeta, "*_r3dlog.txt");
+                if (f.Length == 0) return null;
+                string clave = f[0] + File.GetLastWriteTimeUtc(f[0]).Ticks;
+                Partida p;
+                lock (leidas) if (leidas.TryGetValue(clave, out p)) return p;
+                p = new Partida();
+                string t = LeerAbierto(f[0], 8 << 20);
+                p.Fecha = File.GetCreationTime(f[0]);
+                HashSet<string> sitios = new HashSet<string>();             // solo se cuentan los puestos, no los nombres
+                foreach (Match x in Regex.Matches(t, @"ROST\|[^\r\n]*?\b(Team\w+ \d+)\)")) sitios.Add(x.Groups[1].Value);
+                p.Personas = sitios.Count;
+                Match m = Regex.Match(t, @"Average FPS:\s*([\d.]+)");
+                if (!m.Success) return p;
+                p.Fps = Num(m.Groups[1].Value);
+                double a = Segundo(t, "Loading Started"), b = Segundo(t, "Loading Ended");
+                p.Arranque = a;
+                if (b > a) p.Carga = b - a;
+                m = Regex.Match(t, @"Detected Adapter '([^'\r\n]+)'");
+                if (m.Success) p.Grafica = m.Groups[1].Value;
+                m = Regex.Match(t, @"InitDevice\(XRes = (\d+), YRes = (\d+)");
+                if (m.Success) p.Tamano = m.Groups[1].Value + "x" + m.Groups[2].Value;
+                m = Regex.Match(t, @"\bmapskin = (\w+)");
+                if (m.Success) p.Mapa = m.Groups[1].Value;
+                m = Regex.Match(t, @"^(\d+\.\d+)\|", RegexOptions.Multiline | RegexOptions.RightToLeft);
+                if (m.Success) p.Minutos = Num(m.Groups[1].Value) / 60;
+                Contar(p, Medidas(carpeta));
+                lock (leidas) leidas[clave] = p;
+                return p;
+            }
+            catch (Exception) { return null; }                      // un registro raro no puede parar el programa
+        }
+
+        /// <summary>
+        /// La media, el minimo y los tirones, con la misma regla que se usa durante la partida: asi una partida da los mismos
+        /// numeros en todas partes, tambien si se jugo con el programa cerrado. La media que apunta LoL cuenta la carga.
+        /// </summary>
+        static void Contar(Partida p, List<Muestra> l)
+        {
+            List<double> v = new List<double>();
+            foreach (Muestra m in l)
+            {
+                double normal = Vigilante.Mediana(v);
+                v.Add(m.Fps);
+                if (p.Minimo == 0 || m.Fps < p.Minimo) p.Minimo = m.Fps;
+                if (Vigilante.VaLento(m, normal, v.Count, true)) p.Tirones++;
+            }
+            p.Serie = v.ToArray();
+            if (v.Count > 5) p.Fps = Vigilante.Promedio(v);
         }
     }
 

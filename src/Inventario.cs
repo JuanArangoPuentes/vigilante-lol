@@ -41,6 +41,8 @@ namespace VigilanteLoL
             HashSet<string> h = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Environment.SpecialFolder f in Enum.GetValues(typeof(Environment.SpecialFolder))) h.Add(Environment.GetFolderPath(f).TrimEnd('\\'));
             h.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"));
+            h.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
+            h.Add((Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders", "{374DE290-123F-4565-9164-39C4925E467B}", null) as string ?? "").TrimEnd('\\'));       // Descargas, si la han llevado a otro sitio
             h.Add(Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
             return h;
         }
@@ -62,6 +64,9 @@ namespace VigilanteLoL
             }
             catch (ArgumentException) { return null; }
         }
+
+        /// <summary>La carpeta de ese .exe es solo suya, y con ella se le puede reconocer. En Descargas o en el Escritorio hay de todo.</summary>
+        public static bool CarpetaPropia(string exe) { return Carpeta(exe) != null; }
 
         static string S(RegistryKey k, string n) { return Convert.ToString(k.GetValue(n, "")).Replace("\0", "").Trim(); }
 
@@ -140,7 +145,7 @@ namespace VigilanteLoL
             if (p.Carpeta != null && p.Tipo == "" && Regex.IsMatch(p.Empresa, "^(blizzard|activision|rockstar games|ubisoft|electronic arts)", O)
                 && !Regex.IsMatch(p.Nombre, @"launcher|battle\.net|connect|social club|\bapp\b|anti-?cheat", O)) p.Tipo = JUEGO;
 
-            if (Regex.IsMatch(p.Empresa, "^riot games", O) || Regex.IsMatch(p.Nombre, "^(riot |league of legends|valorant|teamfight)", O)) p.Sistema = RIOT;
+            if (Regex.IsMatch(p.Empresa, "^riot games", O) || Regex.IsMatch(p.Nombre, "^(riot |league of legends|valorant|teamfight)", O) || (p.Carpeta != null && Reglas.EsRutaDeRiot(p.Carpeta))) p.Sistema = RIOT;
             else if (p.Carpeta != null && p.Carpeta.StartsWith(Reglas.Windows, StringComparison.OrdinalIgnoreCase)) p.Sistema = WINDOWS;
             else if (p.Tipo == "" && (Reglas.EmpresaIntocable(p.Empresa) || Reglas.TraeControlador(p.Carpeta))) p.Sistema = HARDWARE;
             else if (p.Carpeta == null || Regex.IsMatch(p.Nombre, @"redistributable|runtime|\bSDK\b|\bJDK\b|\bJRE\b|\bjava\b|^node\.?js|^python|^git$|driver|controlador|\.NET|build tools|directx|language pack|codec", O)) p.Sistema = COMPONENTE;
@@ -213,7 +218,7 @@ namespace VigilanteLoL
                 Clasificar(p);
                 d[carpeta] = p;
             }
-            if (p.Sistema == RIOT) return;                          // LoL y Valorant van por su cuenta
+            if (p.Sistema == RIOT) return;                          // los de Riot van por su cuenta
             p.Tipo = JUEGO; p.Sistema = null;
             if (exe != null && File.Exists(exe)) p.Exe = exe;
         }

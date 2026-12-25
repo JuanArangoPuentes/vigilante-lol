@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -47,6 +48,7 @@ namespace VigilanteLoL
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint que, IntPtr a, IntPtr b);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int tecla);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
@@ -89,20 +91,34 @@ namespace VigilanteLoL
         public const string LIGERO = " --no-first-run --no-default-browser-check --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling"
             + " --disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msEdgeShoppingAssistant,SpareRendererForSitePerProcess";
 
-        /// <summary>Abre una ventana, o trae la que ya hay. Devuelve por que no, o null.</summary>
+        /// <summary>Cuando se abrio la ultima ventana: la de la sala o la musica, y la del administrador.</summary>
+        static readonly int[] lanzada = { Environment.TickCount - 60000, Environment.TickCount - 60000 };
+        const uint TARDA = 12000;                                       // lo que puede tardar Edge en abrir y la pagina en hablar con el programa
+        static uint Hace(bool esPanel) { return unchecked((uint)(Environment.TickCount - lanzada[esPanel ? 1 : 0])); }
+
+        /// <summary>Abre una ventana, o trae la que ya hay. Puede tardar unos segundos: nunca desde el hilo de la ventana. Devuelve por que no, o null.</summary>
         /// <param name="que">"" la sala; "#musica", solo la musica, sin entrar ni usar el microfono; "#admin", el panel del administrador.</param>
         /// <param name="sala">En cual se entra.</param>
         public static string Abrir(string que, string[] sala)
         {
+            bool esPanel = que == "#admin";
             if (sala != null)
             {
                 bool otra = cual != null && cual[0] != sala[0];
                 cual = sala;
                 if (otra && enSala) Decir(ventana, "{\"t\":\"sala\"}");          // la que esta abierta se cambia a esta
             }
-            IntPtr h = Ventana(que == "#admin" ? PANEL : TITULO);          // en la sala tambien esta la musica
+            IntPtr h = Ventana(esPanel ? PANEL : TITULO);                  // en la sala tambien esta la musica
             if (h == IntPtr.Zero && que == "#musica") h = Ventana(MUSICA);
-            if (h != IntPtr.Zero) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); return null; }
+            if (h != IntPtr.Zero && (que == "#musica" || (esPanel ? panel : ventana) != null || Hace(esPanel) < TARDA)) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); return null; }
+            if (h != IntPtr.Zero)
+            {
+                // La abrio el programa antes de cerrarse o de actualizarse, y ya no puede hablar con el: se cambia por otra.
+                PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero);
+                for (int i = 0; i < 50 && IsWindowVisible(h); i++) Thread.Sleep(100);
+                if (IsWindowVisible(h)) return "Hay una ventana de la sala que no se cierra. Hay que cerrarla y probar otra vez.";
+            }
+            else if (Hace(esPanel) < TARDA) return null;                   // ya se esta abriendo
             string edge = Edge;
             if (edge == null) return "La sala necesita Microsoft Edge y no aparece en este equipo.";
             Servir();
@@ -110,13 +126,15 @@ namespace VigilanteLoL
             string lnk = Path.Combine(Datos.Carpeta, "sala.lnk");
             Instalacion.Acceso(lnk, edge, "--app=\"" + Direccion + que + "\" --user-data-dir=\"" + Carpeta + "\" --window-size=1040,720" + LIGERO);
             Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + lnk + "\"").Dispose();
-            hora = -99999;
+            hora = -99999; lanzada[esPanel ? 1 : 0] = Environment.TickCount;
             ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(8000); try { File.Delete(lnk); } catch (Exception) { } });
             return null;
         }
 
         /// <summary>Lo que ve el administrador: en que sala se esta, o nada.</summary>
         public static string Donde { get { string[] c = cual; return enSala && c != null ? "la sala " + c[1] : ""; } }
+        /// <summary>Se ha elegido otro color en Ajustes: las ventanas abiertas lo toman al momento.</summary>
+        public static void Color() { foreach (NetworkStream s in new NetworkStream[] { ventana, panel }) if (s != null) Decir(s, "{\"t\":\"color\",\"color\":" + Comillas(Tema.ColorWeb) + "}"); }
         /// <summary>Se ha salido de la cuenta, o ya no vale: sus ventanas se cierran.</summary>
         public static void Cerrar() { foreach (NetworkStream s in new NetworkStream[] { ventana, panel }) if (s != null) Decir(s, "{\"t\":\"cierra\"}"); cual = null; }
 
@@ -233,7 +251,7 @@ namespace VigilanteLoL
             if (!esPanel) { jugando = Reglas.EnPartida; tecla = 0; }
             Decir(s, "{\"t\":\"hola\",\"usuario\":" + Comillas(Cuenta.Nombre) + ",\"codigo\":" + Comillas(Cuenta.Codigo) + ",\"admin\":" + (Cuenta.Admin ? "true" : "false") + ",\"sesion\":" + Comillas(Cuenta.Sesion)
                 + ",\"sala\":" + (q == null ? "null" : "{\"id\":" + Comillas(q[0]) + ",\"nombre\":" + Comillas(q[1]) + "}") + ",\"servidor\":" + Comillas(servidor)
-                + ",\"juego\":" + (Reglas.EnPartida ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto("sala ajustes", "")) + "}");
+                + ",\"juego\":" + (Reglas.EnPartida ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto(AJUSTES, "")) + ",\"color\":" + Comillas(Tema.ColorWeb) + "}");
             Decir(s, "{\"t\":\"listas\",\"listas\":" + Listas + "}");
             if (esPanel) panel = s; else { ventana = s; enSala = que == "programa"; abierta.Set(); }
             if (otra != null) { Decir(otra, "{\"t\":\"otra\"}"); try { otra.Close(); } catch (Exception) { } }
@@ -256,7 +274,7 @@ namespace VigilanteLoL
                     junto.Write(d, 0, n);
                     if (junto.Length > MUCHO) break;
                     if (!fin) continue;
-                    if (!esPanel) Oir(Encoding.UTF8.GetString(junto.ToArray()));
+                    if (!esPanel) try { Oir(Encoding.UTF8.GetString(junto.ToArray())); } catch (Exception e) { Datos.Anotar("No se pudo hacer lo que pedía la ventana de la sala: " + e.Message); }
                     junto.SetLength(0);
                 }
             }
@@ -276,23 +294,46 @@ namespace VigilanteLoL
                 catch (IOException) { return "[]"; }
             }
         }
-        static void GuardarListas(string l)
+        static void GuardarListas(string l) { Datos.Escribir(rutaListas, new List<string>(new string[] { l })); }
+        static bool SonListas(string l) { return l.StartsWith("[") && l.EndsWith("]") && l.IndexOfAny(new char[] { '\r', '\n' }) < 0; }
+        static string Apartadas(string codigo) { return Regex.IsMatch(codigo, "^[A-Z0-9-]{4,20}$") ? Path.Combine(Datos.Carpeta, "listas de la cuenta " + codigo + ".txt") : null; }
+        /// <summary>Se sale de una cuenta sin haber podido subir sus listas: se guardan aparte, para cuando vuelva a entrar en este equipo.</summary>
+        /// <param name="marca">Lo ultimo que se supo de las que tiene el servidor.</param>
+        public static void Apartar(string codigo, long marca)
         {
-            File.WriteAllText(rutaListas + ".nuevo", l, Encoding.UTF8);
-            if (File.Exists(rutaListas)) File.Replace(rutaListas + ".nuevo", rutaListas, null); else File.Move(rutaListas + ".nuevo", rutaListas);
+            string f = Apartadas(codigo), l = Listas;
+            if (f == null || l == "[]") return;
+            try { Datos.Escribir(f, new List<string>(new string[] { marca.ToString(CultureInfo.InvariantCulture), l })); }
+            catch (Exception e) { Datos.Anotar("No se pudieron guardar las listas de canciones: " + e.Message); }
+        }
+        /// <summary>Si se apartaron las de esa cuenta, vuelven a su sitio. Devuelve su marca, o -1 si no habia.</summary>
+        public static long Recuperar(string codigo)
+        {
+            string f = Apartadas(codigo);
+            if (f == null || !File.Exists(f)) return -1;
+            try
+            {
+                string[] t = File.ReadAllLines(f, Encoding.UTF8);
+                long n = -1;
+                if (t.Length == 2 && SonListas(t[1]) && long.TryParse(t[0], NumberStyles.None, CultureInfo.InvariantCulture, out n)) GuardarListas(t[1]); else n = -1;
+                File.Delete(f);
+                return n;
+            }
+            catch (Exception e) { Datos.Anotar("No se pudieron recuperar las listas de canciones: " + e.Message); return -1; }
         }
         /// <summary>Las que tenia la cuenta en el servidor. Con null se quitan de este equipo.</summary>
         public static void PonerListas(string l)
         {
-            try { if (l == null) File.Delete(rutaListas); else if (l.StartsWith("[") && l.EndsWith("]") && l.IndexOfAny(new char[] { '\r', '\n' }) < 0) GuardarListas(l); }
+            try { if (l == null) File.Delete(rutaListas); else if (SonListas(l)) GuardarListas(l); }
             catch (Exception e) { Datos.Anotar("No se pudieron guardar las listas de canciones: " + e.Message); return; }
             NetworkStream s = ventana;
             if (s != null) Decir(s, "{\"t\":\"listas\",\"listas\":" + Listas + "}");
         }
 
+        static readonly string AJUSTES = "sala ajustes " + Instalacion.Usuario;          // cada usuario de Windows, los suyos
         static void Oir(string t)
         {
-            const string AJUSTES = "{\"t\":\"ajustes\",\"ajustes\":", LISTAS = "{\"t\":\"listas\",\"listas\":";
+            const string PONE = "{\"t\":\"ajustes\",\"ajustes\":", LISTAS = "{\"t\":\"listas\",\"listas\":";
             Match m = Regex.Match(t, "^\\{\"t\":\"(tecla|capta|suenan)\",\"(?:vk|pid)\":(\\d{1,9})\\}$");
             if (m.Success)
             {
@@ -313,7 +354,7 @@ namespace VigilanteLoL
                 return;
             }
             if (t.IndexOfAny(new char[] { '\r', '\n' }) >= 0) return;
-            if (t.StartsWith(AJUSTES, StringComparison.Ordinal) && t.Length < 16000) Datos.Poner("sala ajustes", t.Substring(AJUSTES.Length, t.Length - AJUSTES.Length - 1));
+            if (t.StartsWith(PONE, StringComparison.Ordinal) && t.Length < 16000) Datos.Poner(AJUSTES, t.Substring(PONE.Length, t.Length - PONE.Length - 1));
             else if (t.StartsWith(LISTAS + "[", StringComparison.Ordinal) && t.EndsWith("]}"))
             {
                 GuardarListas(t.Substring(LISTAS.Length, t.Length - LISTAS.Length - 1));

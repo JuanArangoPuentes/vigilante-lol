@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
@@ -14,6 +15,8 @@ namespace VigilanteLoL
     static class Instalacion
     {
         public const string ID = "PanasCrewGameBoost", EXE = ID + ".exe", UNICO = @"Local\" + ID;
+        /// <summary>Al lado del .exe: el que se va a poner, y el que habia, por si el nuevo no funciona.</summary>
+        public const string NUEVO = ".nuevo", ANTERIOR = ".anterior";
         const string REGISTRO = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + ID;
         static readonly string yo = Assembly.GetExecutingAssembly().Location;
 
@@ -24,19 +27,30 @@ namespace VigilanteLoL
         static readonly string programas = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         public static readonly string Defecto = Path.Combine(Datos.EsAdmin ? programas : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Datos.NOMBRE);
 
-        /// <summary>Carpeta donde esta instalado, o null.</summary>
-        public static string Instalada
+        /// <summary>La misma carpeta, escrita siempre igual: con «/», barras de mas o un espacio al final pareceria otra.</summary>
+        public static string Normal(string carpeta) { return Path.GetFullPath(carpeta.Trim()).TrimEnd('\\'); }
+
+        static RegistryKey Raiz { get { return Datos.EsAdmin ? Registry.LocalMachine : Registry.CurrentUser; } }
+        static string Donde(RegistryKey raiz)
         {
-            get
+            using (RegistryKey k = raiz.OpenSubKey(REGISTRO))
             {
-                foreach (RegistryKey r in new RegistryKey[] { Registry.LocalMachine, Registry.CurrentUser })
-                    using (RegistryKey k = r.OpenSubKey(REGISTRO))
-                    {
-                        string c = k == null ? null : k.GetValue("InstallLocation") as string;
-                        if (!string.IsNullOrEmpty(c)) return c;
-                    }
-                return null;
+                string c = k == null ? null : k.GetValue("InstallLocation") as string;
+                try { return string.IsNullOrEmpty(c) ? null : Normal(c); }
+                catch (Exception) { return null; }                  // lo que hay apuntado no es una carpeta
             }
+        }
+
+        /// <summary>Carpeta donde esta instalado, o null.</summary>
+        public static string Instalada { get { return Donde(Registry.LocalMachine) ?? Donde(Registry.CurrentUser); } }
+        /// <summary>Instalado para todo el equipo: solo un administrador puede cambiarlo.</summary>
+        public static bool ParaTodos { get { return Donde(Registry.LocalMachine) != null; } }
+
+        /// <summary>Los dos primeros numeros de la version de un .exe, o null si no se puede saber.</summary>
+        public static Version VersionDe(string exe)
+        {
+            try { FileVersionInfo v = FileVersionInfo.GetVersionInfo(exe); return new Version(v.FileMajorPart, v.FileMinorPart); }
+            catch (Exception) { return null; }
         }
 
         public static bool SoyLaInstalada
@@ -49,13 +63,21 @@ namespace VigilanteLoL
         {
             try
             {
-                if (!Path.IsPathRooted(carpeta) || carpeta.IndexOfAny(new char[] { '%', '"', '&', '^' }) >= 0 || Path.GetFullPath(carpeta).Length < 5) return "Esa carpeta no vale. Elige otra.";
+                // Con «C:algo» o «\algo» dependeria de la carpeta en la que se este.
+                if (!Regex.IsMatch(carpeta.Trim(), @"^[a-zA-Z]:[\\/]") || carpeta.IndexOfAny(new char[] { '%', '"', '&', '^' }) >= 0 || (carpeta = Normal(carpeta)).Length < 5) return "Esa carpeta no vale. Elige otra.";
                 DriveInfo d = new DriveInfo(carpeta.Substring(0, 1));
                 if (!d.IsReady || d.DriveType != DriveType.Fixed) return "Elige una carpeta de un disco de este PC.";
-                if (Directory.Exists(carpeta) && !File.Exists(Path.Combine(carpeta, EXE)) && !carpeta.Equals(Defecto, StringComparison.OrdinalIgnoreCase) && Directory.GetFileSystemEntries(carpeta).Length > 0) return "Esa carpeta ya tiene otras cosas. Elige una vacía.";
+                if (Directory.Exists(carpeta) && !File.Exists(Path.Combine(carpeta, EXE)) && !carpeta.Equals(Defecto, StringComparison.OrdinalIgnoreCase)
+                    && Array.Exists(Directory.GetFileSystemEntries(carpeta), delegate(string f) { return !Path.GetFileName(f).StartsWith(EXE, StringComparison.OrdinalIgnoreCase); })) return "Esa carpeta ya tiene otras cosas. Elige una vacía.";
                 return null;
             }
             catch (Exception) { return "No se puede usar esa carpeta. Elige otra."; }
+        }
+        /// <summary>La que la contiene, para empezar a buscar por ahi. Si lo escrito no es una carpeta, la de siempre.</summary>
+        public static string Madre(string carpeta)
+        {
+            try { return Path.GetDirectoryName(Normal(carpeta)) ?? Path.GetDirectoryName(Defecto); }
+            catch (Exception) { return Path.GetDirectoryName(Defecto); }
         }
 
         static int Ejecutar(string exe, string args)
@@ -65,55 +87,154 @@ namespace VigilanteLoL
             using (Process p = Process.Start(i)) return p.WaitForExit(20000) ? p.ExitCode : -1;
         }
 
+        /// <summary>El proceso, que no sea este, que tiene abierto ese .exe. O null.</summary>
+        static Proc Abierto(string exe)
+        {
+            int mio = Process.GetCurrentProcess().Id;
+            return Foto.Tomar().Find(delegate(Proc x) { return x.Pid != mio && exe.EndsWith("\\" + x.Nombre + ".exe", StringComparison.OrdinalIgnoreCase) && exe.Equals(x.Ruta, StringComparison.OrdinalIgnoreCase); });
+        }
+
         /// <summary>Pide que se cierre al que este abierto, para que deje Windows como estaba. Si no puede, lo cierra.</summary>
         static void CerrarAbierto(string exe, string unico)
         {
             EventWaitHandle e;
             if (EventWaitHandle.TryOpenExisting(unico + ".ceder", out e)) using (e) e.Set();
-            int mio = Process.GetCurrentProcess().Id;
             for (int i = 0; i < 80; i++)
             {
-                Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid != mio && exe.EndsWith("\\" + x.Nombre + ".exe", StringComparison.OrdinalIgnoreCase) && exe.Equals(x.Ruta, StringComparison.OrdinalIgnoreCase); });
+                Proc p = Abierto(exe);
                 if (p == null) return;
                 if (i == 60) { IntPtr h = p.Abrir(Nativo.TERMINAR); Nativo.TerminateProcess(h, 0); Nativo.CloseHandle(h); }
                 Thread.Sleep(250);
             }
         }
 
-        public static void Instalar(string carpeta, bool escritorio, Action<int, string> paso)
+        // ---------------------------------------------------------------- cambiar el .exe sin quedarse nunca sin el
+        public static void Fuera(string f) { try { File.Delete(f); } catch (Exception) { } }
+
+        /// <summary>El antivirus puede tener cogido un archivo unos segundos, y segun el momento da un error u otro: se insiste.</summary>
+        static void Insistir(int veces, Action que)
         {
-            string antes = Instalada;
-            Directory.CreateDirectory(Datos.Carpeta);
-            paso(5, "Cerrando la versión anterior");
-            if (antes != null) CerrarAbierto(Path.Combine(antes, EXE), UNICO);
-            QuitarVigilante();
-            paso(40, "Copiando el programa");
+            for (int i = 0; ; i++)
+            {
+                try { que(); return; }
+                catch (Exception e) { if (i >= veces || !(e is IOException || e is UnauthorizedAccessException)) throw; }
+                Thread.Sleep(500);
+            }
+        }
+
+        /// <summary>Pone un .exe en el sitio de otro, de un golpe, y guarda el que habia. Si no se puede, sigue el que habia.</summary>
+        static void Poner(string este, string exe, string guarda, int veces)
+        {
+            // Windows puede dejarlo a medias, sin .exe y con el de antes ya guardado: entonces basta con terminar.
+            try { Insistir(veces, delegate { if (File.Exists(exe)) File.Replace(este, exe, guarda, true); else File.Move(este, exe); }); }
+            catch (Exception) { if (!File.Exists(exe) && File.Exists(guarda)) Insistir(veces, delegate { File.Move(guarda, exe); }); throw; }
+        }
+
+        /// <summary>Deja el nuevo al lado, entero y ya en el disco. Sin sitio o sin permiso falla aqui, con el que hay sin tocar.</summary>
+        public static void Preparar(string exe, byte[] b, int veces)
+        {
+            Insistir(veces, delegate { using (FileStream s = new FileStream(exe + NUEVO, FileMode.Create, FileAccess.Write, FileShare.None)) { s.Write(b, 0, b.Length); s.Flush(true); } });
+        }
+        public static void Cambiar(string exe, int veces) { Poner(exe + NUEVO, exe, exe + ANTERIOR, veces); }
+
+        /// <summary>Vuelve el de antes. false si no lo hay.</summary>
+        public static bool Volver(string exe, int veces)
+        {
+            if (!File.Exists(exe + ANTERIOR)) return false;
+            Poner(exe + ANTERIOR, exe, exe + NUEVO, veces);
+            Fuera(exe + NUEVO);
+            return true;
+        }
+
+        /// <summary>Pone el programa en esa carpeta. No llama a «cerrar» hasta tenerlo todo preparado: si algo falla antes, el que hay sigue abierto.</summary>
+        public static void Copiar(string carpeta, byte[] b, int veces, Action cerrar)
+        {
+            string exe = Path.Combine(carpeta, EXE);
             bool nueva = !Directory.Exists(carpeta);
             Directory.CreateDirectory(carpeta);
             // Va a correr con permisos altos: fuera de Archivos de programa hay que impedir que otro lo cambie.
-            if (Datos.EsAdmin && !carpeta.StartsWith(programas, StringComparison.OrdinalIgnoreCase)) Proteger(carpeta, nueva);
-            string exe = Path.Combine(carpeta, EXE);
-            byte[] b = File.ReadAllBytes(yo);
-            for (int i = 0; ; i++)
+            if (Datos.EsAdmin && !carpeta.StartsWith(programas + "\\", StringComparison.OrdinalIgnoreCase)) Proteger(carpeta, nueva);
+            try { Preparar(exe, b, veces); cerrar(); Cambiar(exe, veces); }
+            catch (Exception)
             {
-                try { File.WriteAllBytes(exe, b); break; }
-                catch (IOException) { if (i >= 20) throw; Thread.Sleep(500); }
+                Fuera(exe + NUEVO);
+                if (nueva) try { Directory.Delete(carpeta); } catch (Exception) { }
+                throw;
             }
-            if (antes != null && !antes.Equals(carpeta, StringComparison.OrdinalIgnoreCase)) Vaciar(antes, EXE);
+        }
+
+        /// <summary>El programa se ha mudado: fuera el de antes. Si es el mismo archivo por otro camino (un enlace, otra letra), no se toca.</summary>
+        public static void Dejar(string viejo, string exe)
+        {
+            if (File.GetLastWriteTimeUtc(viejo) != File.GetLastWriteTimeUtc(exe)) Vaciar(Path.GetDirectoryName(viejo), EXE);
+        }
+
+        /// <summary>Lo abre y lo mira un rato. false si no hay forma de abrirlo o si se cierra solo con un error.</summary>
+        static bool Arranca(string exe, int ms)
+        {
+            for (int i = 0; i < 3; i++)
+                // Sale con 0 si la persona le da a Salir o si ya habia otro abierto. El otro numero es Windows, que lo cierra al apagarse.
+                try { using (Process p = Process.Start(exe)) return p == null || !p.WaitForExit(ms) || p.ExitCode == 0 || p.ExitCode == 0x40010004; }
+                catch (Exception) { Thread.Sleep(1000); }           // recien puesto, el antivirus puede tenerlo cogido
+            return false;
+        }
+
+        /// <summary>Abre el recien puesto. Si se cae, vuelve el de antes y esta version ya no se instala sola. true si funciona.</summary>
+        /// <param name="registro">Recibe la version que ha vuelto.</param>
+        public static bool Estrenar(string exe, int ms, int veces, Action<string> registro)
+        {
+            if (Arranca(exe, ms)) return true;
+            string mala = Novedades.Version, mal = "La versión " + mala + " se cierra con un error nada más abrirse";
+            Novedades.Mala = mala;
+            if (!Volver(exe, veces)) { Datos.Anotar(mal + "."); return false; }
+            Version v = VersionDe(exe) ?? new Version(0, 0);
+            registro(v.ToString());
+            Datos.Poner("novedades", v);                            // no es nueva: que no vuelva a contar lo que trajo
+            // Las de antes de la 2.8 no saben que una version puede ser mala y la pondrian otra vez a los tres minutos. Lo quita Novedades.Limpiar.
+            if (v < new Version(2, 8) && Datos.Si("actualizarse", true)) Datos.Poner("actualizarse", "espera");
+            Datos.Anotar(mal + ". Ha vuelto la " + v + ", y la " + mala + " no se instalará sola otra vez.");
+            Reabrir(exe);
+            return false;
+        }
+
+        /// <summary>El que hay, si no esta abierto ya.</summary>
+        public static void Reabrir(string exe)
+        {
+            try { if (File.Exists(exe) && Abierto(exe) == null) using (Process.Start(exe)) { } } catch (Exception) { }
+        }
+
+        /// <param name="escritorio">Que haya un acceso directo en el escritorio.</param>
+        public static void Instalar(string carpeta, bool escritorio, Action<int, string> paso)
+        {
+            string antes = Instalada, exe;
+            carpeta = Normal(carpeta); exe = Path.Combine(carpeta, EXE);
+            paso(5, "Preparando los archivos");
+            Directory.CreateDirectory(Datos.Carpeta);
+            byte[] b = File.ReadAllBytes(yo);
+            Copiar(carpeta, b, 20, delegate
+            {
+                paso(20, "Cerrando la versión anterior");
+                if (antes != null) CerrarAbierto(Path.Combine(antes, EXE), UNICO);
+                CerrarAbierto(exe, UNICO);                          // puede estar ahi sin constar como instalado
+                QuitarVigilante();
+                paso(40, "Copiando el programa");
+            });
             paso(70, "Creando los accesos directos");
-            QuitarAccesos();
-            Acceso(Acceso(false), exe);
-            if (escritorio) Acceso(Acceso(true), exe);
+            Accesos(Acceso(false), Acceso(true), exe, escritorio, !carpeta.Equals(antes, StringComparison.OrdinalIgnoreCase));
             paso(90, "Añadiéndolo a las aplicaciones de Windows");
-            using (RegistryKey k = (Datos.EsAdmin ? Registry.LocalMachine : Registry.CurrentUser).CreateSubKey(REGISTRO))
+            using (RegistryKey k = Raiz.CreateSubKey(REGISTRO))
             {
                 k.SetValue("DisplayName", Datos.NOMBRE); k.SetValue("DisplayVersion", Novedades.Version); k.SetValue("Publisher", "Panas crew");
                 k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", carpeta); k.SetValue("URLInfoAbout", "https://github.com/" + Novedades.REPO);
                 k.SetValue("UninstallString", "\"" + exe + "\" --quitar"); k.SetValue("QuietUninstallString", "\"" + exe + "\" --quitar --silencio");
                 k.SetValue("EstimatedSize", b.Length / 1024, RegistryValueKind.DWord); k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
             }
+            if (antes != null) Dejar(Path.Combine(antes, EXE), exe);          // lo ultimo, cuando ya nada apunta alli
             paso(100, "Listo");
         }
+
+        /// <summary>La version que ensena Windows en «Aplicaciones instaladas».</summary>
+        public static void PonerVersion(string v) { using (RegistryKey k = Raiz.OpenSubKey(REGISTRO, true)) if (k != null) k.SetValue("DisplayVersion", v); }
 
         static void Proteger(string carpeta, bool nueva)
         {
@@ -138,8 +259,16 @@ namespace VigilanteLoL
                 : (Datos.EsAdmin ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs);
             return Path.Combine(Environment.GetFolderPath(f), Datos.NOMBRE + ".lnk");
         }
+        public static bool EnEscritorio { get { return File.Exists(Acceso(true)); } }
 
-        static void Acceso(string lnk, string exe) { Acceso(lnk, exe, ""); }
+        /// <summary>Al actualizar se dejan como esten: solo se hacen los que falten, o todos si el programa ha cambiado de carpeta.</summary>
+        public static void Accesos(string menu, string icono, string exe, bool escritorio, bool otra)
+        {
+            if (!escritorio) Fuera(icono);
+            foreach (string l in escritorio ? new string[] { menu, icono } : new string[] { menu })
+                try { if (otra || !File.Exists(l)) Acceso(l, exe, ""); }
+                catch (Exception) { Datos.Anotar("No se pudo crear el acceso directo del " + (l == menu ? "menú Inicio." : "escritorio.")); }          // el programa funciona igual
+        }
         public static void Acceso(string lnk, string exe, string args)
         {
             object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -151,10 +280,12 @@ namespace VigilanteLoL
         static void QuitarAccesos() { File.Delete(Acceso(true)); File.Delete(Acceso(false)); }
 
         // ---------------------------------------------------------------- quitar
-        /// <summary>Borra el .exe y la carpeta, pero solo si no queda nada mas dentro.</summary>
-        static void Vaciar(string carpeta, string exe)
+        /// <summary>Borra el .exe con sus copias, y la carpeta solo si no queda nada mas dentro.</summary>
+        public static void Vaciar(string carpeta, string exe)
         {
-            try { File.Delete(Path.Combine(carpeta, exe)); if (Directory.Exists(carpeta) && Directory.GetFileSystemEntries(carpeta).Length == 0) Directory.Delete(carpeta); } catch { }
+            exe = Path.Combine(carpeta, exe);
+            foreach (string f in new string[] { exe, exe + NUEVO, exe + ANTERIOR }) Fuera(f);
+            try { Directory.Delete(carpeta); } catch (Exception) { }
         }
 
         /// <summary>La version anterior se llamaba Vigilante LoL y arrancaba sola con Windows. Se hereda lo que guardo.</summary>
@@ -203,16 +334,17 @@ namespace VigilanteLoL
             CerrarAbierto(Path.Combine(c, EXE), UNICO);
             string no = DeshacerTodo();
             QuitarAccesos();
-            (Datos.EsAdmin ? Registry.LocalMachine : Registry.CurrentUser).DeleteSubKeyTree(REGISTRO, false);
+            Raiz.DeleteSubKeyTree(REGISTRO, false);
             return no;
         }
 
         /// <summary>Lo ultimo de todo: un .exe abierto no se puede borrar.</summary>
         public static void Borrar(string c)
         {
+            string f = Path.Combine(c, EXE);
             // rmdir sin /s solo borra carpetas vacias: nada que no sea nuestro se pierde.
             ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                "/d /c ping -n 6 127.0.0.1 >nul & del /f /q \"" + Path.Combine(c, EXE) + "\" & rmdir /s /q \"" + Datos.Carpeta + "\" & rmdir /s /q \"" + Sala.Carpeta + "\" & rmdir \"" + Path.GetDirectoryName(Sala.Carpeta) + "\" & rmdir \"" + c + "\" & rmdir \"" + Defecto + "\"");
+                "/d /c ping -n 6 127.0.0.1 >nul & del /f /q \"" + f + "\" \"" + f + NUEVO + "\" \"" + f + ANTERIOR + "\" & rmdir /s /q \"" + Datos.Carpeta + "\" & rmdir /s /q \"" + Sala.Carpeta + "\" & rmdir \"" + Path.GetDirectoryName(Sala.Carpeta) + "\" & rmdir \"" + c + "\" & rmdir \"" + Defecto + "\"");
             i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = Environment.SystemDirectory;
             Process.Start(i).Dispose();
         }

@@ -1,13 +1,13 @@
 Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque no tiene firma de pago: **Más información > Ejecutar de todas formas**. Si ya la tienes, se actualiza y conserva tus ajustes.
 
-**Novedades de la 2.7**
+**Novedades de la 2.8**
 
-- **Dice si de verdad sirve:** el panel compara los FPS de las partidas jugadas con el programa y sin él. En LoL usa los registros del propio juego, así que cuentan también las que se jugaron con el programa cerrado. Solo compara partidas iguales (cinco contra cinco, misma resolución y mismos gráficos), y si la diferencia puede ser casualidad, lo dice. Si faltan partidas sin el programa, alguna (tres como mucho) se juega sin cerrar nada; se puede apagar en Ajustes.
-- **Resumen de la semana** en el panel, y un aviso al terminar cada partida con la media y lo que más la frenó. Las partidas de práctica ya no cuentan.
-- **Salud del equipo:** el apartado Estado mira también la batería, los controladores con problemas, las actualizaciones de BIOS que Windows no pudo instalar y los archivos temporales, con el paso a paso para cada cosa.
-- **Más juegos:** sabe bajar los gráficos de los juegos hechos con Unity, de Minecraft (Java) y de Roblox.
-- **Una lista para cada juego:** en Ajustes se puede recordar una lista de programas distinta para cada juego.
-- **Volver a abrir lo que se cerró** al terminar de jugar (apagado de fábrica; se activa en Ajustes).
-- Arreglada la lista de «Lo que ha hecho el programa», que en la 2.6 salía aplastada.
+- **Aspecto nuevo** en todo el programa y en el instalador: el panel enseña los FPS en una rueda, la curva de la partida y lo que ocupaba cada cosa que se quitó de segundo plano. En Ajustes se elige entre cinco colores.
+- **Partidas:** un apartado con la media, el mínimo, los tirones y lo que más frenó cada una de las últimas, y su curva de FPS.
+- **La revisión acierta más:** distingue un apagado a medias (casi siempre, el inicio rápido de Windows) de un corte de luz, cuenta los datos que se pierden en internet, no culpa a Vanguard de un fallo que ya se resolvió y habla del juego que se haya elegido.
+- **La comparación** entre jugar con el programa y sin él tiene en cuenta el mapa y pide más diferencia, para no dar por mejora lo que es casualidad.
+- **Actualizarse es más seguro:** se comprueba que lo descargado es lo que se publicó. Si la versión nueva no funciona, vuelve sola la anterior. Ya no se reintenta sin parar ni vuelve a poner el icono del escritorio a quien lo quitó.
+- La ventana ya no se queda parada al abrirla ni al marcar todas las aplicaciones a la vez.
+- Al abrir un instalador más antiguo que lo que ya está puesto, avisa antes de cambiarlo.
 
 `VigilanteLoL.exe` es el mismo instalador, para quien tenga el enlace antiguo.

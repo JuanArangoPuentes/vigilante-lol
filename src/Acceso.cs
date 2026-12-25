@@ -11,76 +11,73 @@ namespace VigilanteLoL
     /// </summary>
     class Acceso : Panel
     {
-        enum Hoja { Crear, Entrar, Olvido, Bloqueada }
-        const TextFormatFlags AJUSTE = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        enum Paso { Crear, Entrar, Olvido, Bloqueada }
 
-        readonly Panel centro = new Panel();
-        readonly Foto1 logo = new Foto1(Tema.P(72), Tema.P(12));
+        readonly Retrato foto = new Retrato();
+        readonly Panel hueco = new Panel(), centro = new Panel();       // el hueco se desplaza si algo no cabe; el centro lleva el formulario
         readonly Label titulo, texto, deNombre, deClave, deOtra, dice, aviso;
-        readonly TextBox nombre = Campo(24, "Nombre de usuario"), clave = Campo(100, "Contraseña"), otra = Campo(100, "Repetir la contraseña");
+        readonly Campo nombre = new Campo(24, "Nombre de usuario"), clave = new Campo(100, "Contraseña"), otra = new Campo(100, "Repetir la contraseña");
         readonly CheckBox ver;
-        readonly Button hace, cambia;
+        readonly Boton hace, cambia;
         readonly LinkLabel olvido = new LinkLabel();
-        Hoja hoja;
-        bool trabajando;
+        Paso paso;
+        bool trabajando, puesto;
 
         public Acceso()
         {
-            Dock = DockStyle.Fill; BackColor = Tema.Fondo; AutoScroll = true; Visible = false;
-            titulo = Texto(Tema.Negrita(18), Tema.Texto); texto = Texto(Tema.F(10), Tema.Tenue); dice = Texto(Tema.F(10), Tema.Aviso); aviso = Texto(Tema.F(8.5f), Tema.Tenue);
-            deNombre = Texto(Tema.F(9.5f), Tema.Tenue); deClave = Texto(Tema.F(9.5f), Tema.Tenue); deOtra = Texto(Tema.F(9.5f), Tema.Tenue);
-            deNombre.Text = "Nombre de usuario"; deClave.Text = "Contraseña"; deOtra.Text = "Repetir la contraseña";
+            Dock = DockStyle.Fill; BackColor = Tema.Fondo; Visible = false; Margin = Padding.Empty;
+            foto.Linea = true;
+            titulo = Hoja.Titulo(""); texto = Hoja.Gris(""); dice = Hoja.Texto("", Tema.F(10), Tema.Aviso); aviso = Hoja.Texto("", Tema.F(9), Tema.Tenue);
+            deNombre = Hoja.Texto("Nombre de usuario", Tema.F(10), Tema.Texto); deClave = Hoja.Texto("Contraseña", Tema.F(10), Tema.Texto); deOtra = Hoja.Texto("Repetir la contraseña", Tema.F(10), Tema.Texto);
             aviso.Text = "El administrador puede ver el nombre de la cuenta, cuándo se usa el programa, qué versión tiene y en qué sala está, y también el chat de las salas. "
                 + "La contraseña no la ve nadie. La voz y la pantalla compartida van cifradas de un equipo a otro y no se guardan.";
-            ver = Tema.Casilla("Mostrar la contraseña", false); ver.Font = Tema.F(9.5f); ver.ForeColor = Tema.Tenue;
-            hace = Tema.Boton1("", true); cambia = Tema.Boton1("", false);
-            olvido.Text = "¿Has olvidado tu contraseña?"; olvido.Font = Tema.F(9.5f); olvido.AutoSize = true; olvido.LinkColor = olvido.ActiveLinkColor = Tema.Texto; olvido.LinkBehavior = LinkBehavior.AlwaysUnderline;
-            clave.UseSystemPasswordChar = otra.UseSystemPasswordChar = true;
-            ver.CheckedChanged += delegate { clave.UseSystemPasswordChar = otra.UseSystemPasswordChar = !ver.Checked; };
-            olvido.LinkClicked += delegate { Poner(Hoja.Olvido); };
-            cambia.Click += delegate { Poner(hoja == Hoja.Entrar ? Hoja.Crear : Hoja.Entrar); };
+            ver = Tema.Casilla("Mostrar la contraseña", false);
+            hace = new Boton("", true); hace.Alto = 40; cambia = new Boton("", false); cambia.Alto = 40;
+            olvido.Text = "¿Has olvidado tu contraseña?"; olvido.Font = Tema.F(10); olvido.AutoSize = true; olvido.LinkColor = olvido.ActiveLinkColor = Tema.Texto; olvido.LinkBehavior = LinkBehavior.AlwaysUnderline;
+            clave.Caja.UseSystemPasswordChar = otra.Caja.UseSystemPasswordChar = true;
+            ver.CheckedChanged += delegate { clave.Caja.UseSystemPasswordChar = otra.Caja.UseSystemPasswordChar = !ver.Checked; };
+            olvido.LinkClicked += delegate { Poner(Paso.Olvido); };
+            cambia.Click += delegate { Poner(paso == Paso.Entrar ? Paso.Crear : Paso.Entrar); };
             hace.Click += delegate { Hacer(); };
-            foreach (TextBox c in new TextBox[] { nombre, clave, otra }) c.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; Hacer(); };
+            foreach (Campo c in new Campo[] { nombre, clave, otra }) c.Caja.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode != Keys.Enter) return; e.SuppressKeyPress = true; Hacer(); };
             // El orden es tambien el del tabulador.
-            centro.Controls.AddRange(new Control[] { logo, titulo, texto, deNombre, nombre, deClave, clave, deOtra, otra, ver, dice, hace, cambia, olvido, aviso });
-            Controls.Add(centro);
+            centro.Controls.AddRange(new Control[] { titulo, texto, deNombre, nombre, deClave, clave, deOtra, otra, ver, dice, hace, cambia, olvido, aviso });
+            hueco.AutoScroll = true; hueco.Controls.Add(centro); Tema.Oscuro(hueco);
+            Controls.Add(hueco); Controls.Add(foto);
         }
 
-        static Label Texto(Font f, Color c) { Label l = new Label(); l.AutoSize = false; l.UseMnemonic = false; l.Font = f; l.ForeColor = c; return l; }
-        static TextBox Campo(int largo, string para)
-        {
-            TextBox c = new TextBox();
-            c.MaxLength = largo; c.Font = Tema.F(12); c.BackColor = Tema.Panel; c.ForeColor = Tema.Texto; c.BorderStyle = BorderStyle.FixedSingle; c.AccessibleName = para;
-            return c;
-        }
-
-        /// <summary>Se ensena. Quien ya habia entrado en este equipo encuentra su nombre puesto.</summary>
+        /// <summary>Se ensena. Quien ya habia entrado en este equipo encuentra su nombre puesto. Lo que se este escribiendo no se toca.</summary>
         public void Mostrar()
         {
             Visible = true; BringToFront();
-            if (Cuenta.Bloqueada) { Poner(Hoja.Bloqueada); return; }
-            if (nombre.Text == "") nombre.Text = Cuenta.Anterior;
-            Poner(Cuenta.Anterior != "" ? Hoja.Entrar : Hoja.Crear);
+            bool igual = puesto && (paso == Paso.Bloqueada) == Cuenta.Bloqueada;
+            puesto = true;
+            if (igual) return;
+            if (Cuenta.Bloqueada) { Poner(Paso.Bloqueada); return; }
+            if (nombre.Caja.Text == "") nombre.Caja.Text = Cuenta.Anterior;
+            Poner(Cuenta.Anterior != "" ? Paso.Entrar : Paso.Crear);
         }
+        /// <summary>Ya se ha entrado: la proxima vez empieza de nuevo.</summary>
+        public void Quitar() { Visible = false; puesto = false; }
 
-        void Poner(Hoja h)
+        void Poner(Paso p)
         {
-            hoja = h;
-            bool claves = h == Hoja.Crear || h == Hoja.Entrar;
-            titulo.Text = h == Hoja.Crear ? "Crear una cuenta" : h == Hoja.Entrar ? "Entrar" : h == Hoja.Olvido ? "Contraseña olvidada" : "Cuenta bloqueada";
-            texto.Text = h == Hoja.Crear ? "Para usar el programa hace falta una cuenta. Se pide una sola vez en este equipo, y con ella se puede entrar también en otros."
-                : h == Hoja.Entrar ? "Con la cuenta creada en este equipo o en cualquier otro."
-                : h == Hoja.Olvido ? "Se avisa al administrador, que dará un enlace para poner una contraseña nueva."
+            paso = p;
+            bool claves = p == Paso.Crear || p == Paso.Entrar;
+            titulo.Text = p == Paso.Crear ? "Crear una cuenta" : p == Paso.Entrar ? "Entrar" : p == Paso.Olvido ? "Contraseña olvidada" : "Cuenta bloqueada";
+            texto.Text = p == Paso.Crear ? "Para usar el programa hace falta una cuenta. Se pide una sola vez en este equipo, y con ella se puede entrar también en otros."
+                : p == Paso.Entrar ? "Con la cuenta creada en este equipo o en cualquier otro."
+                : p == Paso.Olvido ? "Se avisa al administrador, que dará un enlace para poner una contraseña nueva."
                 : "El administrador ha bloqueado la cuenta " + Cuenta.Nombre + " (" + Cuenta.Codigo + "). Mientras siga así, el programa no hace nada en este equipo.";
-            nombre.Visible = deNombre.Visible = h != Hoja.Bloqueada;
+            nombre.Visible = deNombre.Visible = p != Paso.Bloqueada;
             clave.Visible = deClave.Visible = ver.Visible = claves;
-            otra.Visible = deOtra.Visible = h == Hoja.Crear;
-            olvido.Visible = h == Hoja.Entrar; aviso.Visible = claves;
-            hace.Text = h == Hoja.Crear ? "Crear cuenta" : h == Hoja.Entrar ? "Entrar" : h == Hoja.Olvido ? "Avisar al administrador" : "Comprobar otra vez";
-            cambia.Text = h == Hoja.Crear ? "Entrar con una cuenta que ya existe" : h == Hoja.Entrar ? "Crear una cuenta nueva" : "Volver"; cambia.Visible = h != Hoja.Bloqueada;
+            otra.Visible = deOtra.Visible = p == Paso.Crear;
+            olvido.Visible = p == Paso.Entrar; aviso.Visible = claves;
+            hace.Text = p == Paso.Crear ? "Crear cuenta" : p == Paso.Entrar ? "Entrar" : p == Paso.Olvido ? "Avisar al administrador" : "Comprobar otra vez";
+            cambia.Text = p == Paso.Crear ? "Entrar con una cuenta que ya existe" : p == Paso.Entrar ? "Crear una cuenta nueva" : "Volver"; cambia.Visible = p != Paso.Bloqueada;
             Decir("", false);
-            if (h == Hoja.Bloqueada) return;
-            TextBox primero = nombre.Text.Trim() == "" || h == Hoja.Olvido ? nombre : clave;
+            if (p == Paso.Bloqueada) return;
+            TextBox primero = nombre.Caja.Text.Trim() == "" || p == Paso.Olvido ? nombre.Caja : clave.Caja;
             if (IsHandleCreated) BeginInvoke(new MethodInvoker(delegate { primero.Focus(); }));
         }
 
@@ -89,58 +86,66 @@ namespace VigilanteLoL
         void Hacer()
         {
             if (trabajando) return;
-            string n = nombre.Text.Trim(), c = clave.Text;
-            if (hoja != Hoja.Bloqueada && n == "") { Decir("Falta el nombre de usuario.", false); nombre.Focus(); return; }
-            if ((hoja == Hoja.Crear || hoja == Hoja.Entrar) && c == "") { Decir("Falta la contraseña.", false); clave.Focus(); return; }
-            if (hoja == Hoja.Crear && c != otra.Text) { Decir("Las dos contraseñas no son iguales.", false); otra.Focus(); return; }
-            Hoja h = hoja;
+            string n = nombre.Caja.Text.Trim(), c = clave.Caja.Text;
+            if (paso != Paso.Bloqueada && n == "") { Decir("Falta el nombre de usuario.", false); nombre.Caja.Focus(); return; }
+            if ((paso == Paso.Crear || paso == Paso.Entrar) && c == "") { Decir("Falta la contraseña.", false); clave.Caja.Focus(); return; }
+            if (paso == Paso.Crear && c != otra.Caja.Text) { Decir("Las dos contraseñas no son iguales.", false); otra.Caja.Focus(); return; }
+            Paso p = paso;
             trabajando = true; hace.Enabled = cambia.Enabled = olvido.Enabled = false; Decir("Un momento…", true);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string mal;
                 try
                 {
-                    if (h == Hoja.Olvido) mal = Cuenta.Olvido(n);
-                    else if (h == Hoja.Bloqueada) { Cuenta.Latir(); mal = Cuenta.Bloqueada ? "La cuenta sigue bloqueada." : null; }
-                    else mal = Cuenta.Entrar(n, c, h == Hoja.Crear);
+                    if (p == Paso.Olvido) mal = Cuenta.Olvido(n);
+                    else if (p == Paso.Bloqueada) { string m = Cuenta.Latir(true); mal = Cuenta.Bloqueada ? m ?? "La cuenta sigue bloqueada." : null; }
+                    else mal = Cuenta.Entrar(n, c, p == Paso.Crear);
                 }
                 catch (Exception e) { mal = "No se pudo: " + e.Message; Datos.Anotar("Error al entrar con la cuenta: " + e); }
-                try { BeginInvoke(new MethodInvoker(delegate { Fin(h, mal); })); } catch (InvalidOperationException) { }          // el programa se esta cerrando
+                try { BeginInvoke(new MethodInvoker(delegate { Fin(p, mal); })); } catch (InvalidOperationException) { }          // el programa se esta cerrando
             });
         }
-        void Fin(Hoja h, string mal)
+        void Fin(Paso p, string mal)
         {
             trabajando = false; hace.Enabled = cambia.Enabled = olvido.Enabled = true;
             if (mal != null) { Decir(mal, false); return; }
-            if (h == Hoja.Olvido) { Decir("Aviso enviado. El administrador dará un enlace: se abre, se escribe la contraseña nueva y ya se puede entrar aquí.", true); return; }
-            clave.Text = otra.Text = ""; ver.Checked = false; Decir("", false);
+            if (p == Paso.Olvido) { Decir("Si hay una cuenta con ese nombre, el administrador recibirá el aviso y enviará un enlace. Comprueba que el nombre está bien escrito.", true); return; }
+            clave.Caja.Text = otra.Caja.Text = ""; ver.Checked = false; Decir("", false);
         }
 
         protected override void OnResize(EventArgs e) { base.OnResize(e); Acomodar(); }
 
-        /// <summary>Cada cosa debajo de la anterior y todo en el centro. Los textos se miden, asi que nunca salen cortados.</summary>
+        /// <summary>El mago a la izquierda y el formulario a la derecha; en una ventana estrecha, solo el formulario. Los textos se miden: nunca salen cortados.</summary>
         void Acomodar()
         {
-            if (titulo == null || centro.Controls.Count == 0) return;
-            int ancho = Math.Min(Tema.P(430), Math.Max(Tema.P(280), ClientSize.Width - Tema.P(40))), y = 0;
-            logo.Location = new Point((ancho - logo.Width) / 2, y); y = logo.Bottom + Tema.P(12);
-            y = Baja(titulo, y, ancho, 4); y = Baja(texto, y, ancho, 14);
-            foreach (Control[] p in new Control[][] { new Control[] { deNombre, nombre }, new Control[] { deClave, clave }, new Control[] { deOtra, otra } })
-            {
-                if (hoja == Hoja.Bloqueada || (p[1] == clave && hoja == Hoja.Olvido) || (p[1] == otra && hoja != Hoja.Crear)) continue;
-                y = Baja((Label)p[0], y, ancho, 3); p[1].SetBounds(0, y, ancho, p[1].Height); y = p[1].Bottom + Tema.P(10);
-            }
-            if (hoja == Hoja.Crear || hoja == Hoja.Entrar) { ver.Location = new Point(0, y); y = ver.Bottom + Tema.P(8); }
-            if (dice.Text != "") y = Baja(dice, y, ancho, 8); dice.Visible = dice.Text != "";
-            hace.Location = new Point(0, y); cambia.Location = new Point(hace.PreferredSize.Width + Tema.P(8), y); y += hace.PreferredSize.Height + Tema.P(12);
-            if (hoja == Hoja.Entrar) { olvido.Location = new Point(0, y); y = olvido.Bottom + Tema.P(8); }
-            if (hoja == Hoja.Crear || hoja == Hoja.Entrar) y = Baja(aviso, y + Tema.P(6), ancho, 0);
-            centro.SetBounds(Math.Max(Tema.P(20), (ClientSize.Width - ancho) / 2), Math.Max(Tema.P(14), (ClientSize.Height - y) / 2) + AutoScrollPosition.Y, ancho, y + Tema.P(10));
+            int w = ClientSize.Width, a = ClientSize.Height;
+            if (hace == null || centro.Controls.Count == 0 || w < Tema.P(200) || a < Tema.P(120)) return;
+            bool cabe = w >= Tema.P(760);
+            int margen = Tema.P(44), ancho = cabe ? Math.Min(Tema.P(400), w * 46 / 100) : Math.Min(Tema.P(430), w - Tema.P(48)), y = 0, corte = cabe ? w - ancho - margen - Tema.P(4) : 0;
+            foto.Visible = cabe; if (cabe) foto.SetBounds(0, 0, corte, a);
+            hueco.SetBounds(corte, 0, w - corte, a);
+
+            y = Hoja.Pon(titulo, 0, y, ancho) + Tema.P(4); y = Hoja.Pon(texto, 0, y, ancho) + Tema.P(18);
+            bool claves = paso == Paso.Crear || paso == Paso.Entrar;
+            if (paso != Paso.Bloqueada) y = Renglon(deNombre, nombre, y, ancho);
+            if (claves) y = Renglon(deClave, clave, y, ancho);
+            if (paso == Paso.Crear) y = Renglon(deOtra, otra, y, ancho);
+            if (claves) { ver.Location = new Point(0, y); y += ver.PreferredSize.Height + Tema.P(12); }
+            dice.Visible = dice.Text != ""; if (dice.Text != "") y = Hoja.Pon(dice, 0, y, ancho) + Tema.P(12);
+            Size b = hace.PreferredSize, c = cambia.PreferredSize;
+            hace.Location = new Point(0, y);
+            bool juntos = b.Width + Tema.P(8) + c.Width <= ancho;           // si no caben en la misma fila, uno debajo del otro
+            cambia.Location = juntos ? new Point(b.Width + Tema.P(8), y) : new Point(0, y + b.Height + Tema.P(8));
+            y += b.Height + (juntos || paso == Paso.Bloqueada ? 0 : c.Height + Tema.P(8)) + Tema.P(16);
+            if (paso == Paso.Entrar) { olvido.Location = new Point(0, y); y += olvido.PreferredSize.Height + Tema.P(12); }
+            if (claves) y = Hoja.Pon(aviso, 0, y + Tema.P(4), ancho);
+            centro.SetBounds(cabe ? Tema.P(4) : Math.Max(0, (w - ancho) / 2) + hueco.AutoScrollPosition.X, Math.Max(Tema.P(14), (a - y) / 2 - Tema.P(8)) + hueco.AutoScrollPosition.Y, ancho + Tema.P(4), y + Tema.P(12));
         }
-        static int Baja(Label l, int y, int ancho, int hueco)
+        static int Renglon(Label l, Campo c, int y, int ancho)
         {
-            l.SetBounds(0, y, ancho, TextRenderer.MeasureText(l.Text, l.Font, new Size(ancho, 9999), AJUSTE).Height + Tema.P(2));
-            return l.Bottom + Tema.P(hueco);
+            y = Hoja.Pon(l, 0, y, ancho) + Tema.P(3);
+            c.SetBounds(0, y, ancho, Tema.P(34));
+            return c.Bottom + Tema.P(12);
         }
     }
 }

@@ -40,8 +40,16 @@ namespace VigilanteLoL
         public static int Avisos { get { return avisos; } }
         /// <summary>El nombre con el que se entro la ultima vez en este equipo.</summary>
         public static string Anterior { get { return Datos.Texto("cuenta anterior" + de, ""); } }
-        /// <summary>Se puede usar el programa. Mientras no haya servidor publicado no hace falta cuenta.</summary>
-        public static bool Vale { get { if (!Sala.Hay) return true; lock (candado) return sesion != "" && !bloqueada; } }
+        /// <summary>Se puede usar el programa: con una cuenta permitida, o mientras no haya servidor publicado.</summary>
+        public static bool Vale { get { if (!Sala.Hay) return true; lock (candado) if (sesion != "") return !bloqueada; return SinServidor; } }
+        /// <summary>
+        /// El servidor no contesta, y en este equipo ya se usaba el programa sin haber tenido nunca una cuenta: sigue
+        /// funcionando como hasta ahora, y la cuenta se pide en cuanto conteste. Quien salio de la suya tiene que volver a entrar.
+        /// </summary>
+        public static bool SinServidor { get { return callado && Sala.Hay && Sesion == "" && Anterior == "" && Datos.Si("aceptada " + Instalacion.Usuario, false); } }
+        /// <summary>Desde que se abrio el programa, el servidor no ha contestado ni una vez.</summary>
+        public static bool Callado { get { return callado; } }
+        static volatile bool callado;
 
         static Cuenta()
         {
@@ -57,6 +65,15 @@ namespace VigilanteLoL
             Datos.Poner("cuenta" + de, sesion == "" ? "" : string.Join("\t", new string[] { Convert.ToBase64String(ProtectedData.Protect(Encoding.ASCII.GetBytes(sesion), null, DataProtectionScope.CurrentUser)), nombre, codigo, admin ? "1" : "0", bloqueada ? "1" : "0" }));
         }
         static void Avisar() { Action a = Cambio; if (a != null) a(); }
+        /// <summary>Apunta si el servidor contesta. Sin cuenta, de eso puede depender que el programa se use.</summary>
+        static void Contesta(bool si)
+        {
+            bool antes = Vale;
+            callado = !si;
+            if (Vale == antes) return;
+            Datos.Anotar(si ? "El servidor de las cuentas vuelve a contestar: hace falta una cuenta para seguir usando el programa." : "El servidor de las cuentas no contesta. El programa funciona igual; la cuenta se pedirá cuando vuelva.");
+            Avisar();
+        }
 
         // ---------------------------------------------------------------- hablar con el servidor
         static string T(Dictionary<string, object> r, string k) { object v; return r.TryGetValue(k, out v) ? v as string : null; }
@@ -69,6 +86,7 @@ namespace VigilanteLoL
         {
             Dictionary<string, object> m = new Dictionary<string, object>();
             for (int i = 0; i + 1 < d.Length; i += 2) m[(string)d[i]] = d[i + 1];
+            string mal = "No hay conexión con el servidor. Hay que revisar internet y probar otra vez.";
             try
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
@@ -80,11 +98,18 @@ namespace VigilanteLoL
                 using (WebResponse x = r.GetResponse()) using (StreamReader l = new StreamReader(x.GetResponseStream(), Encoding.UTF8))
                 {
                     Dictionary<string, object> o = j.DeserializeObject(l.ReadToEnd()) as Dictionary<string, object>;
-                    if (o != null) return o;
+                    if (o != null) { Contesta(true); return o; }
                 }
             }
-            catch (Exception) { }                                               // sin internet, o el servidor no esta: se dice abajo
-            m.Clear(); m["mal"] = "No hay conexión con el servidor. Hay que revisar internet y probar otra vez."; m["sinred"] = true;
+            catch (WebException e)
+            {
+                if (e.Response != null) e.Response.Close();
+                if (e.Status == WebExceptionStatus.ProtocolError) mal = "El servidor no puede atender ahora mismo. Hay que probar más tarde.";
+                if (e.Status == WebExceptionStatus.TrustFailure) mal = "Windows no da por buena la conexión con el servidor. Casi siempre es porque la fecha o la hora del equipo no están bien.";
+            }
+            catch (Exception) { }                                               // lo que ha llegado no es del servidor: por ejemplo, la pagina de entrada de una wifi publica
+            Contesta(false);
+            m.Clear(); m["mal"] = mal; m["sinred"] = true;
             return m;
         }
 
@@ -124,10 +149,11 @@ namespace VigilanteLoL
             Dictionary<string, object> r = Pedir(nueva ? "registrar" : "entrar", "nombre", n, "clave", Estirar(n, clave));
             if (T(r, "sesion") == null) return T(r, "mal") ?? "El servidor no ha contestado bien. Hay que probar otra vez.";
             Sala.PonerListas(null);                                             // las de quien estuviera antes; las suyas llegan enseguida
+            long marca = Sala.Recuperar(T(r, "codigo") ?? "");                  // o las que no llegaron a subirse la ultima vez que salio
             lock (candado)
             {
                 sesion = T(r, "sesion"); nombre = T(r, "nombre") ?? n; codigo = T(r, "codigo") ?? ""; admin = Si(r, "admin"); bloqueada = false;
-                Guardar(); Datos.Poner("cuenta anterior" + de, nombre); Datos.Poner("listas de" + de, 0); Datos.Poner("listas por subir" + de, false);
+                Guardar(); Datos.Poner("cuenta anterior" + de, nombre); Datos.Poner("listas de" + de, Math.Max(0, marca)); Datos.Poner("listas por subir" + de, marca >= 0);
             }
             Datos.Anotar(nueva ? "Cuenta creada: " + nombre + "." : "Se ha entrado con la cuenta " + nombre + ".");
             Latir();
@@ -149,6 +175,7 @@ namespace VigilanteLoL
         }
         static void Olvidar()
         {
+            if (Datos.Si("listas por subir" + de, false)) { Sala.Apartar(Codigo, Marca); Datos.Poner("listas por subir" + de, false); }
             lock (candado) { sesion = nombre = codigo = ""; admin = bloqueada = false; salas = new List<string[]>(); avisos = 0; Guardar(); }
             Sala.PonerListas(null); Sala.Cerrar();
         }
@@ -160,24 +187,27 @@ namespace VigilanteLoL
         public static void Empezar() { if (Sala.Hay && reloj == null) reloj = new Timer(delegate { Latir(); }, null, 1000, 300000); }
         public static void Pronto() { if (Sala.Hay) ThreadPool.QueueUserWorkItem(delegate { Latir(); }); }
 
-        public static void Latir()
+        /// <summary>Sin cuenta tambien se pregunta: asi se sabe si el servidor contesta. Devuelve null si la cuenta vale, o por que no.</summary>
+        /// <param name="espera">Lo ha pedido la persona: si ya se esta preguntando, se espera y se pregunta otra vez.</param>
+        public static string Latir(bool espera = false)
         {
-            string s = Sesion;
-            if (s == "" || Interlocked.Exchange(ref latiendo, 1) == 1) return;
+            while (Interlocked.Exchange(ref latiendo, 1) == 1) { if (!espera) return null; Thread.Sleep(100); }
             try
             {
-                Dictionary<string, object> r = Pedir("latido", "sesion", s, "version", Novedades.Version, "en", Sala.Donde);
-                if (s != Sesion || Si(r, "sinred")) return;
+                string s = Sesion;
+                Dictionary<string, object> r = s == "" ? Pedir("latido", "sesion", s) : Pedir("latido", "sesion", s, "version", Novedades.Version, "en", Sala.Donde);
+                if (Si(r, "sinred")) return T(r, "mal");
+                if (s == "" || s != Sesion) return null;
                 bool antes = Bloqueada;
                 if (Si(r, "fuera"))
                 {
-                    if (!Si(r, "bloqueada")) { Olvidar(); Datos.Anotar("La cuenta ya no está abierta en este equipo: hay que volver a entrar."); Avisar(); return; }
-                    if (antes) return;
+                    if (!Si(r, "bloqueada")) { Olvidar(); Datos.Anotar("La cuenta ya no está abierta en este equipo: hay que volver a entrar."); Avisar(); return "Hay que volver a entrar."; }
+                    if (antes) return "La cuenta sigue bloqueada.";
                     lock (candado) { bloqueada = true; Guardar(); }
                     Sala.Cerrar(); Datos.Anotar("El administrador ha bloqueado esta cuenta."); Avisar();
-                    return;
+                    return "El administrador ha bloqueado esta cuenta.";
                 }
-                if (T(r, "nombre") == null) return;
+                if (T(r, "nombre") == null) return "El servidor no ha contestado bien. Hay que probar otra vez.";
                 List<string[]> l = new List<string[]>();
                 object x; object[] todas = r.TryGetValue("salas", out x) ? x as object[] : null;
                 foreach (object o in todas ?? new object[0]) { Dictionary<string, object> q = o as Dictionary<string, object>; if (q != null && T(q, "id") != null) l.Add(new string[] { T(q, "id"), T(q, "nombre") ?? "Sala" }); }
@@ -191,6 +221,7 @@ namespace VigilanteLoL
                 if (antes) Datos.Anotar("La cuenta vuelve a estar permitida.");
                 if (era != null) Avisar();
                 if (Datos.Si("listas por subir" + de, false)) Subir(); else if (N(r, "listas") > Marca) Bajar();
+                return null;
             }
             finally { latiendo = 0; }
         }
@@ -221,10 +252,14 @@ namespace VigilanteLoL
         {
             string s = Sesion, l = Sala.Listas;
             if (s == "" || !Datos.Si("listas por subir" + de, false)) return;
-            long n = N(Pedir("guardar", "sesion", s, "listas", l), "cuando");
+            Dictionary<string, object> r = Pedir("guardar", "sesion", s, "listas", l, "desde", Marca);
+            long n = N(r, "cuando"); string juntas = T(r, "listas");
             if (n == 0 || s != Sesion) return;                                  // se vuelve a intentar en la siguiente señal
+            bool quietas = Sala.Listas == l;
+            // Tambien se habian cambiado en otro equipo, y vuelven juntas. Si mientras tanto han cambiado aqui, se juntan a la siguiente.
+            if (juntas != null) { if (!quietas) return; Sala.PonerListas(juntas); }
             Datos.Poner("listas de" + de, n);
-            if (Sala.Listas == l) Datos.Poner("listas por subir" + de, false);
+            if (quietas) Datos.Poner("listas por subir" + de, false);
         }
         static void Bajar()
         {

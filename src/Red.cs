@@ -156,19 +156,25 @@ namespace VigilanteLoL
             return s + (sin > 0 ? ", " + sin + " sin respuesta" : "") + ".";
         }
 
-        /// <summary>Prueba corta para el diagnostico: {router mediana, router peor, fuera mediana, fuera peor}, -1 si no contesta.</summary>
+        /// <summary>
+        /// Prueba corta para el diagnostico: {router mediana, router peor, fuera mediana, fuera peor}, -1 si no contesta nunca, y
+        /// detras cuantos se perdieron hacia fuera, cuantos hacia el router y de cuantos.
+        /// </summary>
         public static double[] Probar()
         {
             List<double> c = new List<double>(), f = new List<double>();
             IPAddress p = Puerta();
-            for (int i = 0; i < 15; i++)
-            {
-                double a = Eco(p), b = Eco(FUERA);
-                if (a >= 0) c.Add(a);
-                if (b >= 0) f.Add(b);
-                Thread.Sleep(150);
-            }
-            return new double[] { c.Count > 0 ? Parte(c, 0.5) : -1, c.Count > 0 ? Parte(c, 1) : -1, f.Count > 0 ? Parte(f, 0.5) : -1, f.Count > 0 ? Parte(f, 1) : -1 };
+            for (int i = 0; i < 15; i++) { c.Add(Eco(p)); f.Add(Eco(FUERA)); Thread.Sleep(150); }
+            return Cuentas(c, f);
+        }
+
+        /// <summary>Las cuentas de esa prueba, con lo que tardo cada intento: -1, sin respuesta. Los perdidos no entran en los tiempos.</summary>
+        public static double[] Cuentas(List<double> c, List<double> f)
+        {
+            Predicate<double> llega = delegate(double ms) { return ms >= 0; };
+            List<double> a = c.FindAll(llega), b = f.FindAll(llega);
+            return new double[] { a.Count > 0 ? Parte(a, 0.5) : -1, a.Count > 0 ? Parte(a, 1) : -1, b.Count > 0 ? Parte(b, 0.5) : -1, b.Count > 0 ? Parte(b, 1) : -1,
+                f.Count - b.Count, c.Count - a.Count, f.Count };
         }
 
         /// <summary>Hay internet aunque el ping este bloqueado.</summary>

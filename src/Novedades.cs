@@ -5,8 +5,10 @@ using System.IO;
 using System.Text;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Web.Script.Serialization;
 
 namespace VigilanteLoL
 {
@@ -14,12 +16,15 @@ namespace VigilanteLoL
     static class Novedades
     {
         public const string REPO = "JuanArangoPuentes/vigilante-lol";
-        public const string DESCARGA = "https://github.com/" + REPO + "/releases/latest/download/Instalar-PanasCrewGameBoost.exe";
+        /// <summary>El archivo que se publica, y como empiezan las carpetas donde se baja.</summary>
+        public const string ARCHIVO = "Instalar-PanasCrewGameBoost.exe", BAJADA = Instalacion.ID + "-";
+        public const string DESCARGA = "https://github.com/" + REPO + "/releases/latest/download/" + ARCHIVO;
 
         static readonly Version mia = Assembly.GetExecutingAssembly().GetName().Version;
         public static string Version { get { return mia.Major + "." + mia.Minor; } }
         /// <summary>La version nueva, o null si esta es la ultima.</summary>
         public static volatile string Nueva;
+        static volatile string huella;                          // la que da GitHub del instalador de esa version, o null
         static int bajando;
 
         /// <summary>
@@ -27,12 +32,12 @@ namespace VigilanteLoL
         /// despues de actualizarse. Al subir una version nueva se cambia esta lista.
         /// </summary>
         public static readonly string[] Cambios = {
-            "El panel dice ahora si el programa sube de verdad los FPS: compara las partidas jugadas con él y sin él. Si faltan para comparar, alguna (tres como mucho) se juega sin cerrar nada. Se puede apagar en Ajustes.",
-            "El panel resume también la semana: media de FPS, cuántas partidas y lo que más frenó el juego. Las partidas de práctica ya no cuentan.",
-            "Al terminar cada partida sale un aviso con la media y con lo que más la frenó.",
-            "La revisión del apartado Estado mira ahora la batería, los controladores del equipo y los archivos temporales, con su paso a paso para cada cosa.",
-            "El programa ya sabe bajar los gráficos de los juegos hechos con Unity, de Minecraft y de Roblox, además de los de League of Legends, Team Fortress 2 y el motor Unreal.",
-            "Dos opciones nuevas en Ajustes: recordar una lista de programas distinta para cada juego, y volver a abrir al terminar de jugar lo que se cerró para la partida.",
+            "Aspecto nuevo en todo el programa. El panel enseña los FPS en una rueda, la curva de la partida y cuánta memoria ocupaba lo que se quitó de segundo plano. En Ajustes se elige entre cinco colores.",
+            "Apartado nuevo, «Partidas»: la media, el mínimo, los tirones y lo que más frenó cada una de las últimas.",
+            "La revisión del apartado Estado acierta más: distingue un apagado a medias de un corte de luz, cuenta los datos que se pierden en internet y no culpa a Vanguard de un fallo que ya se resolvió.",
+            "La comparación entre jugar con el programa y sin él tiene en cuenta el mapa, para no dar por mejora lo que es casualidad.",
+            "Actualizarse es más seguro: se comprueba que lo descargado es lo que se publicó y, si la versión nueva no funciona, vuelve sola la anterior.",
+            "La ventana ya no se queda parada al abrirla ni al marcar todas las aplicaciones a la vez.",
         };
 
         /// <summary>Un fallo que esta version corrige. Solo se le ensena a quien lo padecia en su equipo.</summary>
@@ -44,11 +49,14 @@ namespace VigilanteLoL
         }
 
         /// <summary>
-        /// Fallos corregidos en esta version. Cada uno sabe mirar en el diario del equipo si de verdad le paso aqui:
+        /// Fallos corregidos en esta version. Cada uno sabe mirar en lo que tiene apuntado el programa si de verdad le paso aqui:
         /// al que no le pasaba, no se le ensena, para que la hoja sea corta y hable solo de lo suyo.
         /// </summary>
         public static readonly Arreglo[] Arreglos = {
-            new Arreglo("La lista de «Lo que ha hecho el programa», en Ajustes, salía aplastada y casi no se podía leer.", PanelDeAjustes),
+            new Arreglo("La revisión decía «se apagó de golpe mientras dormía» de cualquier apagado que no terminó bien. Ahora distingue uno de otro y da los pasos de cada caso.", delegate { return Veces("codigo.txt", "mientras dormía") > 0; }),
+            new Arreglo("La revisión daba por grave un fallo de Vanguard aunque después se hubiera jugado con normalidad.", delegate { return Veces("codigo.txt", "Vanguard falló") > 0; }),
+            new Arreglo("Como causa de los tirones salía «" + Historia.RELLENO + "», que no explica nada. Ahora, si no se sabe, no se da ninguna.", delegate { return Veces("registro.txt", Historia.RELLENO) > 0; }),
+            new Arreglo("Una actualización que fallaba se volvía a intentar sin parar y llenaba el registro.", delegate { return Veces("registro.txt", "No se pudo instalar la actualización") > 3; }),
         };
 
         /// <summary>Los que de verdad le pasaron a este equipo.</summary>
@@ -63,79 +71,187 @@ namespace VigilanteLoL
             return l;
         }
 
-        static string[] diario;
+        /// <summary>Cuantas lineas de ese archivo del programa dicen eso. Si no existe, falla: no le paso.</summary>
+        static int Veces(string archivo, string que) { return Array.FindAll(File.ReadAllLines(Path.Combine(Datos.Carpeta, archivo), Encoding.UTF8), delegate(string l) { return l.Contains(que); }).Length; }
 
-        /// <summary>El diario del programa en este equipo: lo que hizo y cuando.</summary>
-        static string[] Diario()
-        {
-            if (diario != null) return diario;
-            try { diario = File.Exists(Datos.RutaRegistro) ? File.ReadAllLines(Datos.RutaRegistro, Encoding.UTF8) : new string[0]; }
-            catch (IOException) { diario = new string[0]; }
-            return diario;
-        }
-
-        /// <summary>Le pasó a todo el que venga de una versión anterior: la lista de Ajustes se quedaba sin sitio.</summary>
-        static bool PanelDeAjustes() { return Diario().Length > 0; }
+        // ---------------------------------------------------------------- actualizarse
+        const string INTENTO = "actualizar intento", LANZADO = "|instalador";
+        static readonly HashSet<string> dichos = new HashSet<string>();
+        /// <summary>La version que no se instala sola: se cerro con un error al abrirla, o la persona volvio a una de antes.</summary>
+        public static string Mala { get { return Datos.Texto("versión mala", ""); } set { Datos.Poner("versión mala", value); } }
 
         /// <summary>
-        /// Baja la version nueva de la pagina del programa y la instala encima. Windows pedira permiso, como en
-        /// cualquier instalacion. Solo se hace con el PC libre, nunca jugando.
+        /// Baja la version nueva de la pagina del programa y la instala encima. Solo se hace con el PC libre, nunca jugando.
+        /// true si acaba de empezar o sigue en ello; false si no hay nada que hacer o aun no toca repetir.
         /// </summary>
-        public static void Actualizarse()
+        public static bool Actualizarse()
         {
-            string nueva = Nueva;
-            if (nueva == null || Instalacion.Instalada == null || Interlocked.Exchange(ref bajando, 1) == 1) return;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                string f = Path.Combine(Path.GetTempPath(), Instalacion.ID + "-" + nueva + ".exe");
-                try
-                {
-                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
-                    using (WebClient w = new WebClient())
-                    {
-                        w.Headers.Add("User-Agent", Instalacion.ID);
-                        File.Delete(f);
-                        w.DownloadFile(DESCARGA, f);                 // siempre la misma direccion, la del repositorio
-                    }
-                    // No se ejecuta nada que no sea este mismo programa y mas nuevo que el que hay puesto.
-                    FileVersionInfo v = FileVersionInfo.GetVersionInfo(f);
-                    Version t = v.FileVersion == null ? new Version(0, 0) : new Version(v.FileVersion);
-                    if (v.ProductName != Datos.NOMBRE || t.Major < mia.Major || (t.Major == mia.Major && t.Minor <= mia.Minor))
-                    {
-                        Datos.Anotar("La descarga no corresponde a la versión nueva: no se instala.");
-                        File.Delete(f);
-                        return;
-                    }
-                    Datos.Anotar("Instalando la versión " + nueva + ". Windows pedirá permiso.");
-                    ProcessStartInfo i = new ProcessStartInfo(f, "--instalar --abrir");
-                    i.UseShellExecute = true;
-                    Process.Start(i).Dispose();
-                }
-                catch (Exception e) { Datos.Anotar("No se pudo instalar la actualización: " + e.Message + ". Se puede descargar a mano desde el panel."); }
-                finally { bajando = 0; }
-            });
+            // Lo que se instalo para todo el equipo solo lo cambia un administrador: sin permiso se cerraria para nada.
+            bool puede = Instalacion.Instalada != null && (Datos.EsAdmin || !Instalacion.ParaTodos);
+            return Empezar(puede ? Nueva : null, DateTime.UtcNow, Traer);
         }
 
-        public static void Mirar()
+        /// <param name="trabajo">Baja e instala esa version. Va en otro hilo.</param>
+        public static bool Empezar(string nueva, DateTime ahora, Action<string> trabajo)
         {
+            string intento = Datos.Texto(INTENTO, "");
+            if (bajando == 1 || Instalando(intento, ahora)) return true;
+            if (!Toca(nueva, Mala, intento, ahora)) return false;
+            if (Interlocked.Exchange(ref bajando, 1) == 1) return true;
+            Datos.Poner(INTENTO, nueva + "|" + ahora.Ticks);         // al empezar: asi cuenta tambien lo que se corte a medias
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try
+                try { trabajo(nueva); }
+                catch (Exception e)
                 {
-                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
-                    HttpWebRequest r = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + REPO + "/releases/latest");
-                    r.UserAgent = Instalacion.ID; r.Timeout = r.ReadWriteTimeout = 15000;
-                    using (WebResponse s = r.GetResponse())
-                    using (StreamReader l = new StreamReader(s.GetResponseStream()))
-                    {
-                        Match m = Regex.Match(l.ReadToEnd(), "\"tag_name\"\\s*:\\s*\"v(\\d+)\\.(\\d+)");
-                        if (!m.Success) return;
-                        int a = int.Parse(m.Groups[1].Value), b = int.Parse(m.Groups[2].Value);
-                        Nueva = a > mia.Major || (a == mia.Major && b > mia.Minor) ? a + "." + b : null;
-                    }
+                    string mal = "No se pudo instalar la actualización: " + e.GetBaseException().Message.TrimEnd('.', ' ') + ". Se probará más tarde; también se puede descargar desde el panel.";
+                    if (dichos.Add(mal)) Datos.Anotar(mal);          // el mismo fallo se cuenta una vez, no cada hora
                 }
-                catch { }                                           // sin internet no pasa nada
+                finally { bajando = 0; }
             });
+            return true;
         }
+
+        /// <summary>Minutos desde el ultimo intento, o -1. Se apunta «version|cuando», y «|instalador» si se llego a abrir.</summary>
+        static double Hace(string intento, DateTime ahora)
+        {
+            string[] t = intento.Split('|');
+            long n;
+            return t.Length > 1 && long.TryParse(t[1], out n) ? (ahora.Ticks - n) / (double)TimeSpan.TicksPerMinute : -1;
+        }
+
+        /// <summary>El instalador se abrio hace nada: estara cerrando este programa.</summary>
+        public static bool Instalando(string intento, DateTime ahora) { double m = Hace(intento, ahora); return intento.EndsWith(LANZADO) && m >= 0 && m < 2; }
+
+        /// <summary>
+        /// Si hay que intentarlo. Lo que no se pudo bajar se repite a la hora. Si el instalador se abrio y seguimos en la version
+        /// vieja, algo le pasa: al dia siguiente, o cada poco se cerraria y se volveria a abrir el programa.
+        /// </summary>
+        public static bool Toca(string nueva, string mala, string intento, DateTime ahora)
+        {
+            if (nueva == null || nueva == mala) return false;
+            double m = Hace(intento, ahora);
+            return !intento.StartsWith(nueva + "|") || m < 0 || m >= (intento.EndsWith(LANZADO) ? 24 * 60 : 60);
+        }
+
+        static void Traer(string nueva)
+        {
+            try { Preguntar(); } catch (Exception) { }               // lo que se sabe puede ser de hace horas
+            nueva = Nueva;
+            if (nueva == null || nueva == Mala) return;              // se ha retirado
+            Lanzar(Bajar(DESCARGA, Raiz, huella), nueva);
+        }
+
+        /// <summary>Abre el instalador recien bajado, que cierra este programa y pone el nuevo.</summary>
+        public static void Lanzar(string f, string nueva)
+        {
+            string cuando = nueva + "|" + DateTime.UtcNow.Ticks;
+            Datos.Anotar("Instalando la versión " + nueva + ".");
+            Datos.Poner(INTENTO, cuando + LANZADO);                  // antes de abrirlo: lo primero que hace es cerrar este programa
+            ProcessStartInfo i = new ProcessStartInfo(f, "--instalar --abrir");
+            i.UseShellExecute = true; i.WorkingDirectory = Environment.SystemDirectory;
+            try { using (Process.Start(i)) { } }
+            catch (Exception) { Datos.Poner(INTENTO, cuando); Tirar(Path.GetDirectoryName(f)); throw; }
+        }
+
+        /// <summary>Con permisos altos, donde solo escribe un administrador: en la temporal, otro programa podria cambiar lo bajado antes de abrirlo.</summary>
+        static string Raiz { get { return Datos.EsAdmin ? Datos.Carpeta : Path.GetTempPath(); } }
+
+        /// <summary>Baja el instalador a una carpeta nueva y da su ruta. Si lo que llega no vale, lo borra y da error.</summary>
+        public static string Bajar(string direccion, string raiz, string huella)
+        {
+            string d = Path.Combine(raiz, BAJADA + Guid.NewGuid().ToString("N")), f = Path.Combine(d, ARCHIVO);
+            try
+            {
+                Directory.CreateDirectory(d);
+                using (WebClient w = new WebClient())
+                {
+                    w.Headers.Add("User-Agent", Instalacion.ID);
+                    w.DownloadFile(direccion, f);
+                }
+                string no = NoVale(f, huella);
+                if (no != null) throw new IOException(no);
+                return f;
+            }
+            catch (Exception) { Tirar(d); throw; }
+        }
+
+        /// <summary>Por que no se puede abrir lo bajado, o null: tiene que ser igual a lo publicado, este mismo programa y mas nuevo que el puesto.</summary>
+        /// <param name="huella">SHA-256 de lo publicado. null si GitHub no la da.</param>
+        public static string NoVale(string f, string huella)
+        {
+            if (huella != null)
+                using (SHA256CryptoServiceProvider s = new SHA256CryptoServiceProvider())
+                using (FileStream l = File.OpenRead(f))
+                    if (!huella.Equals(BitConverter.ToString(s.ComputeHash(l)).Replace("-", ""), StringComparison.OrdinalIgnoreCase)) return "lo que se ha bajado no es igual a lo publicado en GitHub";
+            return FileVersionInfo.GetVersionInfo(f).ProductName != Datos.NOMBRE || MasNueva(f) == null ? "lo que se ha bajado no es la versión nueva de este programa" : null;
+        }
+
+        /// <summary>La version de ese .exe si es mas nueva que esta, o null. Solo cuentan los dos primeros numeros: los otros cambian en cada compilacion.</summary>
+        public static string MasNueva(string exe)
+        {
+            Version v = Instalacion.VersionDe(exe);
+            return v != null && v > mia ? v.ToString() : null;
+        }
+
+        static void Tirar(string d) { try { Directory.Delete(d, true); } catch (Exception) { } }
+
+        /// <summary>Al abrir el programa: fuera lo que quedo de la ultima actualizacion.</summary>
+        public static void Limpiar()
+        {
+            // Lo puso el instalador para que una version de antes no se actualizase sola. Con esta ya hay a donde seguir.
+            if (Datos.Texto("actualizarse", "") == "espera") Datos.Poner("actualizarse", true);
+            // El instalador sigue vivo un rato, mirando si esta version funciona. El .exe de antes, cuando ya se ve que si.
+            new Thread(delegate() { Limpiar(Raiz, Assembly.GetExecutingAssembly().Location, 30000, 300000); }) { IsBackground = true }.Start();
+        }
+
+        /// <param name="esperas">Lo que se espera antes de cada pasada. El .exe de antes se borra tras la ultima.</param>
+        public static void Limpiar(string raiz, string exe, params int[] esperas)
+        {
+            try
+            {
+                string[] viejas = Directory.GetDirectories(raiz, BAJADA + "*");          // las de ahora: la que se baje luego no se toca
+                foreach (int ms in esperas) { Thread.Sleep(ms); foreach (string d in viejas) Tirar(d); }
+                Instalacion.Fuera(exe + Instalacion.ANTERIOR);
+            }
+            catch (Exception) { }
+        }
+
+        // ---------------------------------------------------------------- mirar si hay otra
+        public static void Mirar() { ThreadPool.QueueUserWorkItem(delegate { try { Preguntar(); } catch (Exception) { } }); }       // sin internet no pasa nada
+
+        static void Preguntar()
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
+            HttpWebRequest r = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/" + REPO + "/releases/latest");
+            r.UserAgent = Instalacion.ID; r.Timeout = r.ReadWriteTimeout = 15000;
+            using (WebResponse s = r.GetResponse())
+            using (StreamReader l = new StreamReader(s.GetResponseStream()))
+            {
+                string h;
+                Version v = Leer(l.ReadToEnd(), out h);
+                if (v == null) return;
+                huella = h; Nueva = v > mia ? v.ToString() : null;
+            }
+        }
+
+        /// <summary>De la respuesta de GitHub, la version publicada (o null) y la huella del instalador, si la trae.</summary>
+        public static Version Leer(string json, out string huella)
+        {
+            huella = null;
+            Dictionary<string, object> r = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+            Match m = Regex.Match(T(r, "tag_name"), @"^v(\d{1,5})\.(\d{1,5})");
+            if (!m.Success) return null;
+            object l;
+            if (r.TryGetValue("assets", out l) && l is object[])
+                foreach (object a in (object[])l)
+                {
+                    Dictionary<string, object> x = a as Dictionary<string, object>;
+                    Match h = Regex.Match(T(x, "digest"), "^sha256:([0-9a-fA-F]{64})$");
+                    if (T(x, "name") == ARCHIVO && h.Success) huella = h.Groups[1].Value;
+                }
+            return new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
+        }
+        static string T(Dictionary<string, object> r, string k) { object v; return r != null && r.TryGetValue(k, out v) ? v as string ?? "" : ""; }
     }
 }

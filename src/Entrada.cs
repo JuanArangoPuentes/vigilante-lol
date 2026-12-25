@@ -6,7 +6,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Panas crew game boost")]
 [assembly: AssemblyProduct("Panas crew game boost")]
-[assembly: AssemblyVersion("2.7.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
+[assembly: AssemblyVersion("2.8.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
 // Las DLL de Windows solo se cargan de System32, nunca de la carpeta de Descargas.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
@@ -20,6 +20,12 @@ namespace VigilanteLoL
         [STAThread]
         static int Main(string[] args)
         {
+            // Si se cae, que termine en el acto y con error: recien actualizado, el instalador lo ve y vuelve a poner la version de antes.
+            AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e)
+            {
+                try { Datos.Anotar("El programa se cerró por un error: " + e.ExceptionObject); } catch (Exception) { }
+                Environment.Exit(1);
+            };
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             // El programa instalado y el desinstalador necesitan el permiso desde el principio; el instalador lo pide en su paso.
@@ -28,7 +34,7 @@ namespace VigilanteLoL
                 if (Pide(args, "--quitar") || Pide(args, "--instalar") || Instalacion.SoyLaInstalada)
                 {
                     if (Permisos.Subir(args)) return 0;
-                    if (!Pide(args, "--silencio")) MessageBox.Show("Hace falta el permiso de administrador. Ábrelo otra vez y pulsa «Sí».", Datos.NOMBRE);
+                    if (!Pide(args, "--silencio")) Cuadro.Decir(null, "Hace falta el permiso de administrador. Ábrelo otra vez y pulsa «Sí».");
                     return 1;
                 }
             }
@@ -46,6 +52,7 @@ namespace VigilanteLoL
                 ceder.Reset();
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Datos.Anotar("Error en la ventana: " + e.Exception); };
+                Novedades.Limpiar();
                 Vigilante v = new Vigilante();
                 using (Ventana w = new Ventana(v))
                 {
