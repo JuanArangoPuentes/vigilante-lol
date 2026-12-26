@@ -102,7 +102,7 @@ try {
   repite('beto'); await dice(beto, 'dice', OTRA); await espera(600); let r = await solo(beto); ver('si la sala se abre en otra ventana, esta la deja y no dice que el programa se haya cerrado', r.ok && await beto.di(`!__sala.red`), r.dato);
   await beto.orden('Page.navigate', { url: `${U}/beto/?tarda=2500` }); await hasta(() => beto.di(`__x.veces > 0`)); repite('beto'); await espera(3500); r = await solo(beto);
   ver('y si aún estaba entrando, no entra', r.ok && await beto.di(`!__sala.red`) && await cerrados(beto) && await motores(beto) === 0, r.dato);
-  await beto.ir(`${U}/beto/?m#musica`); repite('beto'); await dice(beto, 'dice', OTRA); await espera(600); r = await solo(beto); ver('lo mismo con la de la música', r.ok, r.dato);
+  s.negar(2); const entra = await beto.ir(`${U}/beto/?m#musica`); ver('si el programa no contesta a la primera, se le llama otra vez', entra, entra ? undefined : await texto(beto, 'dice')); repite('beto'); await dice(beto, 'dice', OTRA); await espera(600); r = await solo(beto); ver('lo mismo con la de la música', r.ok, r.dato);
   await ana.ir(`${U}/jefe/?2#admin`); repite('jefe panel'); await dice(ana, 'dice', OTRA); await espera(600); r = await solo(ana); ver('y con la del administrador', r.ok, r.dato);
   const f = gente.flatMap(q => q.fallos.filter(x => !/WebSocket connection to|al preparar el sonido/.test(x)).map(x => q.nombre + ': ' + x)); ver('sin errores en las páginas', f.length === 0, f.slice(0, 4).join(' | ') || undefined);
 } catch (e) { console.log(e); mal++; }

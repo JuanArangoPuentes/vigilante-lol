@@ -492,7 +492,12 @@ for (const e of document.querySelectorAll('input[type=range]')) desliza(e);
 
 // ---------------------------------------------------------------- empezar
 (async () => {
-  try { yo = await programa.conectar({ '#musica': 'musica', '#admin': 'panel' }[location.hash] ?? 'programa'); } catch { $('dice').textContent = 'Esta ventana se abre desde Panas crew game boost, en el apartado «Sala de voz».'; return; }
+  // La abre el programa, asi que esta ahi: si no contesta a la primera se le llama otra vez.
+  for (const ms of [300, 1500, 0]) {
+    try { yo = await programa.conectar({ '#musica': 'musica', '#admin': 'panel' }[location.hash] ?? 'programa'); break; } catch { if (repetida) return; }
+    if (!ms) { $('dice').textContent = 'Esta ventana se abre desde Panas crew game boost, en el apartado «Sala de voz».'; return; }
+    await new Promise(r => setTimeout(r, ms));
+  }
   const tinta = c => { if (/^#[0-9a-f]{6}$/i.test(c)) document.documentElement.style.setProperty('--ac', c); };       // el color del programa, tambien si se cambia con esto abierto
   tinta(yo.color); programa.addEventListener('color', e => tinta(e.dato.color));
   programa.addEventListener('listas', e => listas?.poner(e.dato.listas));

@@ -81,7 +81,12 @@ export class Participante {
     return r.result?.result?.value;
   }
   async foto(f) { const r = await this.orden('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(f, Buffer.from(r.result.data, 'base64')); }
-  async ir(url) { await this.orden('Page.navigate', { url }); return hasta(() => this.di(`location.hash === '#admin' ? !!document.querySelector('#admin h1') : location.hash === '#musica' ? !!globalThis.__sala?.musica : !!globalThis.__sala?.red?.unida`)); }
+  async ir(url) {
+    await this.orden('Page.navigate', { url });
+    const llega = await hasta(() => this.di(`location.hash === '#admin' ? !!document.querySelector('#admin h1') : location.hash === '#musica' ? !!globalThis.__sala?.musica : !!globalThis.__sala?.red?.unida`));
+    if (!llega) console.log(`         (${this.nombre} no llega a ${url}: ${this.fallos.slice(-2).join(' | ') || 'sin errores'})`);          // a veces es a proposito; si no, aqui se ve por que
+    return llega;
+  }
   pulsa(id) { return this.di(`document.getElementById(${JSON.stringify(id)}).click()`); }
   /** «Salir» cierra la ventana, a veces antes de que llegue a contestar. */
   sal() { return this.pulsa('salir').catch(() => {}); }

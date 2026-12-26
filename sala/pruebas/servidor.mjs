@@ -50,7 +50,7 @@ export function arrancar(puerto) {
   const youtube = { clave: 'de mentira', pide: async u => Response.json({ items: [1, 2, 3].map(n => ({ id: { videoId: 'video' + n + 'abcde' }, snippet: { title: decodeURIComponent(/&q=([^&]*)/.exec(u)[1]) + ' &amp; n&#250;mero ' + n, channelTitle: 'Cantante - Topic' } })) }) };
   const sala = id => { let s = salas.get(id); if (!s) salas.set(id, s = { sala: new Sala(memoria()), gente: new Set() }); return s; };
   const mundo = { central, buscar: (c, q) => buscar(sql, c, q, youtube.clave, Date.now(), youtube.pide), avisar: async o => { const s = sala(o.sala); s.sala.orden(o, [...s.gente]); } };
-  let cortado = false, sordo = 0, camino = {}, semilla = 7;
+  let cortado = false, sordo = 0, niega = 0, camino = {}, semilla = 7;
   const azar = () => { semilla = semilla + 0x6D2B79F5 | 0; let x = Math.imul(semilla ^ semilla >>> 15, 1 | semilla); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };      // siempre los mismos numeros, para poder repetir un fallo
   const s = createServer(async (q, r) => {
     const ruta = q.url.split('?')[0], origen = q.headers.origin;
@@ -73,7 +73,7 @@ export function arrancar(puerto) {
     const p = q.url.match(/^\/([a-z]+)\/(programa|musica|panel)$/);
     if (p) {
       const u = usuarios.get(p[1]), cual = p[1] + (p[2] === 'panel' ? ' panel' : '');
-      if (!u || idos.has(cual)) return h.destroy();
+      if (!u || idos.has(cual) || niega-- > 0) return h.destroy();
       const c = acepta(q, h, t => {
         const m = lee(t); u.dicho.push(m);
         if (m?.t === 'ajustes') u.ajustes = JSON.stringify(m.ajustes);
@@ -122,6 +122,8 @@ export function arrancar(puerto) {
     programa(ruta, o) { programas.get(ruta)?.envia(JSON.stringify(o)); },
     /** Se cierra, y ya no contesta hasta que se abra otra vez su ventana. */
     cerrarPrograma(ruta) { idos.add(ruta); programas.get(ruta)?.adios(); },
+    /** A las siguientes n ventanas que llamen, el programa no les contesta. */
+    negar(n) { niega = n; },
     /** Solo se corta: el programa sigue ahi. */
     cortarPrograma(ruta) { programas.get(ruta)?.adios(); },
     /** Se cae el servidor de la sala: corta a todos y no deja volver hasta levantar(). */
