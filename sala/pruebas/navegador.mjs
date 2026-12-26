@@ -12,8 +12,10 @@ export async function hasta(que, ms = 15000) {
 }
 const abiertos = new Set();
 export const cerrarTodos = () => Promise.all([...abiertos].map(p => p.cerrar()));
-// Si quien lanza las pruebas se corta o se cansa de esperar, no se quedan navegadores abiertos.
-if (process.channel) { process.once('disconnect', async () => { await Promise.race([cerrarTodos(), espera(8000)]); process.exit(1); }); process.channel.unref(); }
+// Si quien lanza las pruebas se corta o se cansa de esperar, o algo falla donde nadie lo mira, no se quedan navegadores abiertos.
+const acaba = async () => { await Promise.race([cerrarTodos(), espera(8000)]); process.exit(1); };
+if (process.channel) { process.once('disconnect', acaba); process.channel.unref(); }
+process.once('unhandledRejection', e => { console.log('  FALLO  ' + (e?.stack ?? e)); acaba(); });
 export class Participante {
   static async abrir(nombre, carpeta, sonido, url, extra = [], antes = null, otra = '') {
     const p = new Participante(), d = join(carpeta, 'edge-' + nombre + otra + '-' + process.pid);
@@ -50,11 +52,13 @@ export class Participante {
     if (!hoja) throw new Error('sin ninguna página: ' + p.nombre);
     p.ws = new WebSocket(hoja.webSocketDebuggerUrl);
     await new Promise((r, x) => { p.ws.onopen = r; p.ws.onerror = x; });
+    const suyas = p.espera = new Map();                          // si se cierra la pagina, lo que se le hubiera pedido ya no lo contesta nadie
+    p.ws.onclose = () => { for (const { x } of suyas.values()) x(new Error(p.nombre + ': se ha cerrado sin contestar')); suyas.clear(); };
     p.fallos = [];
     p.ws.onmessage = e => {
       const m = JSON.parse(e.data);
-      if (m.id) { p.espera.get(m.id)?.(m); p.espera.delete(m.id); }
-      else if (m.method === 'Fetch.requestPaused') p.alPedir(m);
+      if (m.id) { suyas.get(m.id)?.r(m); suyas.delete(m.id); }
+      else if (m.method === 'Fetch.requestPaused') p.alPedir(m).catch(() => {});
       else if (m.method === 'Runtime.exceptionThrown') p.fallos.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) p.fallos.push(m.params.args.map(a => a.value ?? a.description).join(' '));
       else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') p.fallos.push(m.params.entry.text);
@@ -69,7 +73,7 @@ export class Participante {
     };
     await this.orden('Fetch.enable', { patterns: [{ urlPattern: patron }] });
   }
-  orden(method, params = {}) { return new Promise(r => { const id = ++this.n; this.espera.set(id, r); this.ws.send(JSON.stringify({ id, method, params })); }); }
+  orden(method, params = {}) { return new Promise((r, x) => { if (this.ws.readyState !== 1) return x(new Error(this.nombre + ': ya está cerrada')); const id = ++this.n; this.espera.set(id, { r, x }); this.ws.send(JSON.stringify({ id, method, params })); }); }
   /** Ejecuta algo en su pagina, como si lo hiciera la persona. */
   async di(expression) {
     const r = await this.orden('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
@@ -79,10 +83,12 @@ export class Participante {
   async foto(f) { const r = await this.orden('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(f, Buffer.from(r.result.data, 'base64')); }
   async ir(url) { await this.orden('Page.navigate', { url }); return hasta(() => this.di(`location.hash === '#admin' ? !!document.querySelector('#admin h1') : location.hash === '#musica' ? !!globalThis.__sala?.musica : !!globalThis.__sala?.red?.unida`)); }
   pulsa(id) { return this.di(`document.getElementById(${JSON.stringify(id)}).click()`); }
+  /** «Salir» cierra la ventana, a veces antes de que llegue a contestar. */
+  sal() { return this.pulsa('salir').catch(() => {}); }
   /** Cierra solo lo que abrio esta prueba. */
   async cerrar() {
     abiertos.delete(this);
-    if (this.ws?.readyState === 1 && !this.propia) await Promise.race([this.orden('Browser.close'), espera(1500)]);          // la ventana propia volveria a abrir el suyo: se va con ella
+    if (this.ws?.readyState === 1 && !this.propia) await Promise.race([this.orden('Browser.close').catch(() => {}), espera(1500)]);          // la ventana propia volveria a abrir el suyo: se va con ella
     if (!this.propia) await espera(400);
     // Solo su proceso; los demas de ese Edge se van con el. Con «taskkill /t» caeria cualquier programa que tuviera por padre a uno ya cerrado con el mismo numero.
     if (this.proceso.exitCode === null) { const fuera = new Promise(r => this.proceso.once('exit', r)); this.proceso.kill(); await Promise.race([fuera, espera(3000)]); }

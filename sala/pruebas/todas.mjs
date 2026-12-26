@@ -12,9 +12,9 @@ const fila = async cola => {
   for (let p; (p = cola.shift());) {
     const t = Date.now(), [cual, ...con] = p, nombre = [cual, con.length > 1 && con.at(-1) !== exe && con.at(-1)].filter(Boolean).join(' ');
     const { codigo, texto } = await new Promise(r => {
-      let texto = ''; const h = spawn(process.execPath, ['--no-warnings', join(aqui, cual + '.mjs'), ...con], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] }), reloj = setTimeout(() => { texto += '\n  FALLO  no termina'; h.disconnect(); setTimeout(() => h.kill(), 10_000).unref(); }, 240_000);
+      let texto = ''; const acaba = codigo => { clearTimeout(reloj); r({ codigo, texto }); }, h = spawn(process.execPath, ['--no-warnings', join(aqui, cual + '.mjs'), ...con], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] }), reloj = setTimeout(() => { texto += '\n  FALLO  no termina'; if (h.connected) h.disconnect(); setTimeout(() => h.kill(), 10_000); }, 240_000);
       for (const s of [h.stdout, h.stderr]) s.setEncoding('utf8').on('data', x => texto += x);
-      h.on('close', codigo => { clearTimeout(reloj); r({ codigo, texto }); });
+      h.on('close', acaba); h.on('exit', codigo => setTimeout(acaba, 2000, codigo ?? 1));        // a la que se corta, Node no le da «close»: sin esto se acababa todo ahi, sin decir por que
     });
     bien += (texto.match(/^ {2}ok /gm) ?? []).length; if (codigo !== 0) malas.push(nombre);
     console.log(`== ${nombre} (${segundos(t)})${codigo === 0 ? '' : '  CON FALLOS'}\n${texto.trimEnd()}`);

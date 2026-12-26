@@ -21,12 +21,13 @@ const s = await arrancar(P), equipos = [];
 const pc = await equipo(exe, dir, 'ventana-' + parte, `ws://127.0.0.1:${P}`); equipos.push(pc);
 /** Lo que la persona haria o veria. Lo hace un ayudante que con el procesador lleno se queda sin turno (en GitHub, mas de un minuto): mientras tanto va por encima del juego. */
 let jugando = false; const { PRIORITY_HIGH: ALTA, PRIORITY_NORMAL: NORMAL, PRIORITY_ABOVE_NORMAL: SOBRE } = constants.priority;
-const persona = async (...o) => { if (jugando) setPriority(pc.p.pid, ALTA); try { return await pc.ventana(...o); } finally { if (jugando) setPriority(pc.p.pid, NORMAL); } };
+const conTurno = async f => { if (jugando) setPriority(pc.p.pid, ALTA); try { return await f(); } finally { if (jugando) setPriority(pc.p.pid, NORMAL); } };
+const persona = (...o) => conTurno(() => pc.ventana(...o));
 const como = async (titulo, debe) => { let c; await hasta(async () => (c = await persona('como', titulo)) === debe, 6000); return c; };
 const quieta = async (titulo, debe, que) => { const c = await como(titulo, debe); ver(que, c === debe, c); };
 /** El menu del icono junto al reloj, y lo que dice al pasar por encima. */
 const icono = async (tiene, no) => { let t; await hasta(async () => { t = await persona('icono'); return tiene.every(x => t.includes(x)) && !no?.some(x => t.includes(x)); }, 4000); return t; };
-const pide = async (que = '') => (await pc.manda('abre', que)).mal;               // como al pulsar «Entrar»: si no hay ventana, el programa lanza una
+const pide = async (que = '') => (await conTurno(() => pc.manda('abre', que))).mal;               // como al pulsar «Entrar»: si no hay ventana, el programa lanza una
 // Que pantalla compartir se elige por un trozo de su nombre, que va en el idioma de Windows: «Toda la pantalla», «Entire screen».
 const ventanas = [], opciones = parte === 'cuadros' ? '--auto-select-desktop-capture-source=' + (/^es/.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'pantalla' : 'creen') : '';
 const abre = async (nombre, voz, que = '') => { const r = await pide(que); if (r !== 'lanza') ver('el programa abre su ventana', false, r); const p = await Participante.ventana(exe, nombre, dir, join(dir, voz), pc.url.trim() + que, opciones); ventanas.push(p); return p; };
@@ -51,8 +52,12 @@ async function dosEnLaSala() {
   const limpia = leer(join(dir, 'limpia.wav')), voz = por(limpia, -22 - nivel(limpia)); for (const q of ['ana', 'beto']) escribir(join(dir, q + '-' + parte + '.wav'), voz);
   const r = { sala: await s.admin('crearsala', { nombre: 'Los panas' }), suya: await pc.manda('crear', 'Ana', 'cuatro') }; await pc.manda('unirse', r.sala.codigo); await pc.manda('ventana'); await s.usuario('beto', 'Beto', 'Los panas');
   r.beto = await Participante.abrir('beto-' + parte, dir, join(dir, 'beto-' + parte + '.wav'), `http://127.0.0.1:${P}/beto/`); r.solos = () => r.beto.di(`__sala.red.gente.size`);
-  /** Abre la ventana y espera a que los dos se vean. */
-  r.entra = async nombre => { r.ana = await abre(nombre + parte, 'ana-' + parte + '.wav'); return await hasta(() => r.ana.di(`__sala.red?.unida && __sala.red.gente.size === 1 && document.body.className === 'dentro'`), 20000) && await hasta(async () => await r.solos() === 1, 8000); };
+  /** Abre la ventana y espera a que los dos se vean. En r.pasos queda cuando paso cada cosa. */
+  r.entra = async (nombre, ms = 20000) => {
+    const t = Date.now(), pasos = [], paso = (que, bien) => { pasos.push(que + ' ' + (bien ? ((Date.now() - t) / 1000).toFixed(1) + ' s' : 'nunca')); r.pasos = pasos.join(', '); return bien; };
+    r.ana = await abre(nombre + parte, 'ana-' + parte + '.wav'); paso('ventana', true);
+    return paso('dentro', await hasta(() => r.ana.di(`__sala.red?.unida && __sala.red.gente.size === 1 && document.body.className === 'dentro'`), ms)) && paso('se ven', await hasta(async () => await r.solos() === 1, Math.max(8000, ms / 2)));
+  };
   r.esconde = async () => { await persona('equis', SALA); return await como(SALA, 'escondida'); };
   r.limpio = () => { const f = r.beto.fallos.filter(x => !/WebSocket connection to/.test(x)); ver('sin errores en las páginas', f.length === 0, f.slice(0, 3).join(' | ') || undefined); sinErrores(); };
   return r;
@@ -72,8 +77,9 @@ async function deOir() {
   const lleno = await juego();
   const mira = async (que, hace) => { const mide = Promise.all([oye(c.beto, 6000), oye(c.ana, 6000)]); await espera(700); await hace(); const [b, a] = await mide; ver(que, [a, b].every(x => x.suena && x.cortes < 3), `a ella se la oye con ${dice(b)}; ella oye con ${dice(a)}`); };
   await mira('con el procesador lleno se oyen sin cortes', () => {}); await mira('también al cerrar la ventana con la X', () => persona('equis', SALA)); await mira('y al volver a verla', () => persona('icono', 'Volver a la sala'));
-  await quieta(SALA, 'a la vista', 'que se ve'); await c.ana.di(`document.getElementById('salir').click()`); await quieta(SALA, 'no está', 'al salir, se cierra');
-  const t = Date.now(); ver('y se puede volver a entrar sin esperar a que acabe la partida', await c.entra('otra'), `${((Date.now() - t) / 1000).toFixed(1)} s con el procesador lleno`);
+  await quieta(SALA, 'a la vista', 'que se ve'); await c.ana.sal(); await quieta(SALA, 'no está', 'al salir, se cierra');
+  // Tarda, porque parte del trabajo es de servicios de Windows que si se quedan sin turno. Pero no hasta que acabe el juego.
+  const otra = await c.entra('otra', 40000); ver('y se puede volver a entrar sin esperar a que acabe la partida', otra && jugando, `${c.pasos}, con el procesador lleno${jugando ? '' : ', pero el juego ya había acabado'}`);
   lleno.kill(); c.limpio();
 }
 
@@ -111,7 +117,7 @@ async function deSala() {
   ver('«Salir de la sala» la saca, y los demás lo ven enseguida', ido && t < 3000, t + ' ms'); await quieta(SALA, 'no está', 'y su ventana se cierra');
 
   // ---------------------------------------------- entra, sale y vuelve a entrar, todo seguido
-  t = Date.now(); const breve = await abre('breve' + parte, 'ana-' + parte + '.wav'); await hasta(() => breve.di(`document.body.className === 'dentro'`), 20000); await breve.di(`document.getElementById('salir').click()`); await quieta(SALA, 'no está', 'entra y sale en un momento');
+  t = Date.now(); const breve = await abre('breve' + parte, 'ana-' + parte + '.wav'); await hasta(() => breve.di(`document.body.className === 'dentro'`), 20000); await breve.sal(); await quieta(SALA, 'no está', 'entra y sale en un momento');
   r = await pide(); ver('y se puede volver a entrar enseguida', r === 'lanza', `${r}, a los ${((Date.now() - t) / 1000).toFixed(1)} s de haberla abierto`); r = await pide(); ver('pero mientras se abre no se abre otra', r === 'ya está', r);
   c.limpio();
 }

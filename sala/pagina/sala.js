@@ -60,6 +60,8 @@ const porque = e => e?.name === 'NotAllowedError' ? 'No hay permiso para usar el
 function noentra(texto) { voz?.cerrar(); if (!programa.abierto) { sigue('programa', ''); texto = CERRADO; } $('dice').textContent = texto; $('volver').hidden = false; ensena(); }
 async function entrar() {
   avisa(''); if (!programa.abierto) return noentra();
+  // La primera llamada espera, con la pagina parada, a que la tarjeta grafica diga que video sabe codificar. Se le pregunta ya: mientras se prepara el microfono, eso que se adelanta.
+  globalThis.VideoEncoder?.isConfigSupported({ codec: 'avc1.42e01f', width: 1280, height: 720, hardwareAcceleration: 'prefer-hardware' }).catch(() => {});
   $('volver').hidden = true; $('dice').textContent = 'Entrando en la sala…';
   voz = new Voz({ fijos: { micro: aj.micro, sonido: aj.sonido }, limpieza: aj.ruido, volumen: aj.miVoz / 100, conTecla: aj.modo === 'tecla' });
   try { await voz.abrir(); } catch (e) { voz.fallo = e; }
