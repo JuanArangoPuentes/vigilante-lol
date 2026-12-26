@@ -1,10 +1,9 @@
 // La ventana de verdad, la que abre el programa con el navegador integrado de Windows. Lo que importa: cerrarla con la X no corta
 // nada, se puede volver a ella, y salir es salir. Va fuera de la pantalla, sin quitarle el teclado a nadie.
 //   node ventana.mjs <carpeta corta, con las voces> <prueba.exe> sala|oir|caidas|musica : no dependen unas de otras
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, readFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
-import { Worker } from 'node:worker_threads';
+import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
 import { equipo } from './equipo.mjs';
 import { arrancar } from './servidor.mjs';
@@ -23,7 +22,8 @@ const como = async (titulo, debe) => { let c; await hasta(async () => (c = await
 const quieta = async (titulo, debe, que) => { const c = await como(titulo, debe); ver(que, c === debe, c); };
 /** El menu del icono junto al reloj, y lo que dice al pasar por encima. */
 const icono = async (tiene, no) => { let t; await hasta(async () => { t = await pc.ventana('icono'); return tiene.every(x => t.includes(x)) && !no?.some(x => t.includes(x)); }, 4000); return t; };
-const abre = (nombre, voz, que = '') => Participante.ventana(exe, nombre, dir, join(dir, voz), pc.url.trim() + que);
+const pide = async (que = '') => (await pc.manda('abre', que)).mal;               // como al pulsar «Entrar»: si no hay ventana, el programa lanza una
+const abre = async (nombre, voz, que = '') => { const r = await pide(que); if (r !== 'lanza') ver('el programa abre su ventana', false, r); return Participante.ventana(exe, nombre, dir, join(dir, voz), pc.url.trim() + que); };
 
 /** Lo que le llega a q del otro: si suena, y cuanto ha habido que inventarse porque no llegaba a tiempo. */
 const oye = (q, ms) => q.di(`(async () => {
@@ -50,22 +50,30 @@ async function dosEnLaSala() {
   return r;
 }
 
-/** Sola y con el procesador lleno, que es como lo deja un juego: lo que oye cada uno mientras la ventana se esconde y vuelve. */
+/** Un juego que llena el procesador, con la prioridad que el programa le da en partida. La prueba va por encima de el: si no, mediria su propia espera. */
+async function juego() {
+  setPriority(0, constants.priority.PRIORITY_HIGH);
+  const j = spawn(process.execPath, ['-e', `process.on('disconnect', () => process.exit()); setTimeout(() => process.exit(), 120_000); for (let i = require('node:os').availableParallelism(); i--;) new (require('node:worker_threads').Worker)('for (;;);', { eval: true });`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  setPriority(j.pid, constants.priority.PRIORITY_ABOVE_NORMAL); await espera(1500); return j;
+}
+/** Sola y con el procesador lleno: lo que oye cada uno mientras la ventana se esconde y vuelve, y si se puede entrar en la sala a mitad de partida. */
 async function deOir() {
   const c = await dosEnLaSala(); ver('entra en la sala', await c.entra('ana')); ver('se oyen', await hasta(async () => (await oye(c.beto, 800)).suena, 15000) && await hasta(async () => (await oye(c.ana, 800)).suena, 15000)); await aLaPar(c.ana, 'a la par del juego');
   // Beto va en un Edge de prueba, que no tiene quien le de su turno: se le da, para que lo que se mida sea la ventana.
   execFileSync('powershell', ['-NoProfile', '-Command', `$ErrorActionPreference = 'SilentlyContinue'; Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ? { $_.ProcessId -eq ${c.beto.proceso.pid} -or $_.ParentProcessId -eq ${c.beto.proceso.pid} } | % { (Get-Process -Id $_.ProcessId).PriorityClass = 'AboveNormal' }; exit 0`]);
-  const juego = Array.from({ length: 2 * availableParallelism() }, () => new Worker('for (;;);', { eval: true })); await espera(1500);
+  const lleno = await juego();
   const mira = async (que, hace) => { const mide = Promise.all([oye(c.beto, 6000), oye(c.ana, 6000)]); await espera(700); await hace(); const [b, a] = await mide; ver(que, [a, b].every(x => x.suena && x.cortes < 3), `a ella se la oye con ${dice(b)}; ella oye con ${dice(a)}`); };
   await mira('con el procesador lleno se oyen sin cortes', () => {}); await mira('también al cerrar la ventana con la X', () => pc.ventana('equis', SALA)); await mira('y al volver a verla', () => pc.ventana('icono', 'Volver a la sala'));
-  await Promise.all(juego.map(w => w.terminate())); await quieta(SALA, 'a la vista', 'que se ve'); c.limpio();
+  await quieta(SALA, 'a la vista', 'que se ve'); await c.ana.di(`document.getElementById('salir').click()`); await quieta(SALA, 'no está', 'al salir, se cierra');
+  const t = Date.now(); ver('y se puede volver a entrar sin esperar a que acabe la partida', await c.entra('otra'), `${((Date.now() - t) / 1000).toFixed(1)} s con el procesador lleno`);
+  lleno.kill(); c.limpio();
 }
 
 async function deSala() {
   const c = await dosEnLaSala(), { sala, suya, beto } = c;
   let t = Date.now(); ver('entra en la sala, con el micrófono y sin preguntar nada', await c.entra('ana') && await c.ana.di(`!__sala.voz.fallo`), Date.now() - t + ' ms'); const ana = c.ana;
   ver('se oyen', await hasta(async () => (await oye(beto, 800)).suena, 15000) && await hasta(async () => (await oye(ana, 800)).suena, 15000));
-  await quieta(SALA, 'a la vista', 'la ventana se ve'); await aLaPar(ana, 'el sonido va a la par del juego, para que con el procesador lleno no salga a trozos');
+  await quieta(SALA, 'a la vista', 'la ventana se ve'); let r = await pide(); ver('pulsar «Entrar» otra vez no abre otra', r === 'ya está', r); await aLaPar(ana, 'el sonido va a la par del juego, para que con el procesador lleno no salga a trozos');
   await ana.di(`void (globalThis.marca = 'la misma')`);
 
   // ---------------------------------------------- la X
@@ -92,6 +100,10 @@ async function deSala() {
   ver('si el administrador lo permite, vuelve a entrar', await c.entra('otra')); await c.esconde(); await icono(['Salir de la sala']);
   t = Date.now(); await pc.ventana('icono', 'Salir de la sala'); const ido = await hasta(async () => await c.solos() === 0, 6000); t = Date.now() - t;
   ver('«Salir de la sala» la saca, y los demás lo ven enseguida', ido && t < 3000, t + ' ms'); await quieta(SALA, 'no está', 'y su ventana se cierra');
+
+  // ---------------------------------------------- entra, sale y vuelve a entrar, todo seguido
+  t = Date.now(); const breve = await abre('breve' + parte, 'ana-' + parte + '.wav'); await hasta(() => breve.di(`document.body.className === 'dentro'`), 20000); await breve.di(`document.getElementById('salir').click()`); await quieta(SALA, 'no está', 'entra y sale en un momento');
+  r = await pide(); ver('y se puede volver a entrar enseguida', r === 'lanza', `${r}, a los ${((Date.now() - t) / 1000).toFixed(1)} s de haberla abierto`); r = await pide(); ver('pero mientras se abre no se abre otra', r === 'ya está', r);
   c.limpio();
 }
 
@@ -125,9 +137,9 @@ async function deMusica() {
   let q = await pon('musica'); ver('suena una canción', await hasta(() => va(q), 12000)); await quieta(MUSICA, 'a la vista', 'con su ventana');
   await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'escondida', 'al cerrarla con la X se esconde'); ver('y la canción sigue, sin saltos', await va(q) && await va(q), cuanto); await aLaPar(q, 'a la par del juego');
   // Lo mismo con el procesador lleno, que es como lo deja un juego: se esconde, y no se puede notar.
-  await pc.ventana('icono', 'Ver la música'); await como(MUSICA, 'a la vista'); const juego = Array.from({ length: 2 * availableParallelism() }, () => new Worker('for (;;);', { eval: true })); await espera(800);
+  await pc.ventana('icono', 'Ver la música'); await como(MUSICA, 'a la vista'); const lleno = await juego();
   const salto = q.di(`(async () => { const m = __sala.musica.audio, t0 = performance.now(); let salta = 0, a = m.currentTime, t = t0; while (performance.now() - t0 < 5000) { await new Promise(r => setTimeout(r, 50)); const ya = performance.now(), v = m.currentTime; salta = Math.max(salta, Math.abs((v - a) * 1000 - (ya - t))); a = v; t = ya; } return m.paused ? 9999 : Math.round(salta); })()`);
-  await espera(1000); await pc.ventana('equis', MUSICA); const s1 = await salto; await Promise.all(juego.map(w => w.terminate())); await quieta(MUSICA, 'escondida', 'con el procesador lleno también se esconde'); ver('sin que la canción se corte', s1 < 300, s1 + ' ms');
+  await espera(1000); await pc.ventana('equis', MUSICA); const s1 = await salto; lleno.kill(); await quieta(MUSICA, 'escondida', 'con el procesador lleno también se esconde'); ver('sin que la canción se corte', s1 < 300, s1 + ' ms');
   let i = await icono(['Suena música', 'Ver la música', 'Parar la música']); ver('el icono junto al reloj lo dice', /Suena música/.test(i) && /Ver la música/.test(i), i);
   await pc.ventana('icono', 'Ver la música'); await quieta(MUSICA, 'a la vista', 'desde él se vuelve a ver');
   await pc.ventana('equis', MUSICA); await como(MUSICA, 'escondida'); await pc.ventana('icono', 'Parar la música'); await quieta(MUSICA, 'no está', '«Parar la música» la quita del todo'); i = await icono(['Panas crew'], ['Suena', 'Parar']); ver('y el icono vuelve a estar como siempre', !/Suena|Parar/.test(i), i);

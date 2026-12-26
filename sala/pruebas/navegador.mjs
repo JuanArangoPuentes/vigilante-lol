@@ -37,9 +37,9 @@ export class Participante {
   async engancha(f) {
     const p = this;
     abiertos.add(p);                                            // desde ya: si algo falla, tambien hay que cerrarlo
-    if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'))) throw new Error('no arranca: ' + p.nombre + ' (' + f + ')');
+    if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'), 30_000)) throw new Error('no arranca: ' + p.nombre + ' (' + f + ')');
     const puerto = readFileSync(f, 'utf8').split('\n')[0];
-    const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page'));
+    const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page'), 30_000);
     p.ws = new WebSocket(hoja.webSocketDebuggerUrl);
     await new Promise((r, x) => { p.ws.onopen = r; p.ws.onerror = x; });
     p.fallos = [];

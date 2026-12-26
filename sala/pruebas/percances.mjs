@@ -11,17 +11,18 @@ const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + 
 const CERRADO = 'El programa se ha cerrado o se ha actualizado. Lo que se cambie aquí no se guarda: cierra esta ventana y vuelve a entrar desde el programa.', OTRA = 'Se ha abierto en otra ventana.';
 const voz = leer(join(dir, 'limpia.wav')); escribir(join(dir, 'floja.wav'), suma(por(voz, -42), ventilador(voz.length, -90)));        // hablando, a unos -60
 
-// Lo que pasa dentro de cada pagina y no se ve desde fuera, y con que se le estropea el microfono.
+// Lo que pasa dentro de cada pagina y no se ve desde fuera, y con que se le estropea el microfono. Los quince segundos cuentan desde que intenta entrar: con el equipo cargado, abrir la pagina tarda lo suyo.
 const DENTRO = `(() => {
-  const m = navigator.mediaDevices, lista = m.enumerateDevices.bind(m), da = m.getUserMedia.bind(m), x = globalThis.__x = { motores: [], abiertos: [], veces: 0, falla: {}, tarda: +new URLSearchParams(location.search).get('tarda') || 0, tarde: 0, lista: l => l };
+  const m = navigator.mediaDevices, lista = m.enumerateDevices.bind(m), da = m.getUserMedia.bind(m), x = globalThis.__x = { motores: [], abiertos: [], veces: 0, falla: {}, tarda: +new URLSearchParams(location.search).get('tarda') || 0, intenta: 0, tarde: 0, lista: l => l };
   globalThis.AudioContext = class extends AudioContext { constructor(...a) { super(...a); x.motores.push(this); } };
+  globalThis.WebSocket = class extends WebSocket { constructor(u, ...a) { super(u, ...a); if (u.includes('/sala/')) x.intenta ||= performance.now() / 1000; } };
   m.enumerateDevices = async () => x.lista(await lista());
   m.getUserMedia = async c => {
     x.veces++; if (x.tarda) await new Promise(r => setTimeout(r, x.tarda));
     const id = c.audio.deviceId?.exact, por = x.falla[id] ?? x.falla.todos; if (por) throw new DOMException('de prueba', por);
     const f = await da(/^prueba/.test(id) ? { audio: { ...c.audio, deviceId: undefined } } : c); x.abiertos.push(f); return f;
   };
-  addEventListener('DOMContentLoaded', () => { const a = document.getElementById('aviso'); if (a) new MutationObserver(() => { if (!x.tarde && a.textContent.includes('No se consigue entrar')) x.tarde = performance.now() / 1000; }).observe(a, { childList: true }); });
+  addEventListener('DOMContentLoaded', () => { const a = document.getElementById('aviso'); if (a) new MutationObserver(() => { if (!x.tarde && a.textContent.includes('No se consigue entrar')) x.tarde = performance.now() / 1000 - x.intenta; }).observe(a, { childList: true }); });
 })()`;
 const s = await arrancar(P), gente = [];
 const abre = async (q, wav, ruta) => { const p = await Participante.abrir(q, dir, join(dir, wav), ruta && `${U}/${ruta}`, [], p => p.orden('Page.addScriptToEvaluateOnNewDocument', { source: DENTRO })); gente.push(p); return p; };
@@ -39,7 +40,7 @@ try {
   // ---------------------------------------------------------------- no se consigue entrar
   Object.assign(await s.usuario('ana', 'Ana', SALA), { color: '#12aB9f' }); Object.assign(await s.usuario('beto', 'Beto', SALA), { color: 'red' });
   s.caer(); const [ana, beto] = await Promise.all([abre('ana', 'floja.wav', 'ana/'), abre('beto', 'limpia.wav', 'beto/')]);
-  ver('si no se consigue entrar en la sala, a los quince segundos se dice', await dice(ana, 'aviso', 'No se consigue entrar en la sala. Puede ser la conexión, el servidor o que esta red no lo permita. Se sigue intentando.') && await ana.di(`__x.tarde > 15 && __x.tarde < 25`), (await ana.di(`__x.tarde`)).toFixed(1) + ' s');
+  ver('si no se consigue entrar en la sala, a los quince segundos se dice', await hasta(async () => (await texto(ana, 'aviso')).includes('No se consigue entrar en la sala. Puede ser la conexión, el servidor o que esta red no lo permita. Se sigue intentando.'), 30_000) && await ana.di(`__x.intenta && __x.tarde > 14.9 && __x.tarde < 20`), (await ana.di(`__x.tarde`)).toFixed(1) + ' s');
   ver('el color lo pone el programa, y si no es un color no se toca', await ana.di(`document.documentElement.style.getPropertyValue('--ac')`) === '#12aB9f' && await beto.di(`document.documentElement.style.getPropertyValue('--ac')`) === '');
   ver('con el micrófono casi mudo, se dice junto a su nombre', await dice(ana, 'usando', 'Se oye muy bajo: sube su volumen en Windows o pon la supresión de ruido en «Normal».'), await texto(ana, 'usando')); ver('y a quien se le oye bien, no', !(await texto(beto, 'usando')).includes('muy bajo'));
   s.levantar(); ver('al entrar, el aviso se quita', await hasta(async () => (await Promise.all([ana, beto].map(q => q.di(`__sala.red.unida && __sala.red.gente.size === 1 && [...__sala.red.gente.values()][0].pc?.connectionState === 'connected'`)))).every(Boolean), 25_000) && await texto(ana, 'aviso') === '', await texto(ana, 'aviso') || undefined);

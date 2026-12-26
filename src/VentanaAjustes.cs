@@ -141,7 +141,7 @@ namespace VigilanteLoL
                 catch (Exception e) { mal = "No se pudo abrir: " + e.Message; Datos.Anotar("No se pudo abrir la sala: " + e); }
                 EnVentana(delegate { if (mal == null) return; abriendo = DateTime.MinValue; abriendoDice = null; dice(mal); });
             });
-            h.IsBackground = true; h.SetApartmentState(ApartmentState.STA); h.Start();
+            h.IsBackground = true; h.Priority = ThreadPriority.Highest; h.SetApartmentState(ApartmentState.STA); h.Start();
         }
         /// <summary>Cada segundo: cuando la ventana ya se ve, sobra el «Abriendo».</summary>
         void Abriendo()

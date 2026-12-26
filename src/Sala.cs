@@ -99,7 +99,7 @@ namespace VigilanteLoL
 
         /// <summary>Cuando se abrio la ultima ventana: la de la sala o la musica, y la del administrador.</summary>
         static readonly int[] lanzada = { Environment.TickCount - 60000, Environment.TickCount - 60000 };
-        const uint TARDA = 12000;                                       // lo que puede tardar Edge en abrir y la pagina en hablar con el programa
+        const uint TARDA = 12000, PACIENCIA = 30000;                    // lo que puede tardar en verse la ventana; y ya abierta, la pagina en hablar con el programa
         static uint Hace(bool esPanel) { return unchecked((uint)(Environment.TickCount - lanzada[esPanel ? 1 : 0])); }
 
         /// <summary>Abre una ventana, o trae la que ya hay. Puede tardar unos segundos: nunca desde el hilo de la ventana. Devuelve por que no, o null.</summary>
@@ -116,7 +116,7 @@ namespace VigilanteLoL
             }
             IntPtr h = Ventana(esPanel ? VentanaWeb.PANEL : VentanaWeb.SALA);                  // en la sala tambien esta la musica
             if (h == IntPtr.Zero && que == "#musica") h = Ventana(VentanaWeb.MUSICA);
-            if (h != IntPtr.Zero && (que == "#musica" || (esPanel ? panel : ventana) != null || Hace(esPanel) < TARDA)) { Traer(h); return null; }
+            if (h != IntPtr.Zero && (que == "#musica" || (esPanel ? panel : ventana) != null || Hace(esPanel) < PACIENCIA)) { Traer(h); return null; }
             if (h != IntPtr.Zero)
             {
                 // La abrio el programa antes de cerrarse o de actualizarse, y ya no puede hablar con el: se cambia por otra.
@@ -127,13 +127,32 @@ namespace VigilanteLoL
             else if (Hace(esPanel) < TARDA) return null;                   // ya se esta abriendo
             if (Integrado.Motor == null && Edge == null) return "La sala necesita Microsoft Edge y no aparece en este equipo.";
             Servir();
-            // Por un acceso directo y a traves del Explorador: asi la ventana corre como el usuario, sin permisos de administrador.
-            string lnk = Path.Combine(Datos.Carpeta, "sala.lnk");
-            Instalacion.Acceso(lnk, Assembly.GetExecutingAssembly().Location, ORDEN + " \"" + Direccion + que + "\"");
-            Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + lnk + "\"").Dispose();
+            long ahora = DateTime.UtcNow.ToFileTimeUtc();
+            Lanzar(Direccion + que);
             hora = -99999; lanzada[esPanel ? 1 : 0] = Environment.TickCount;
-            ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(8000); try { File.Delete(lnk); } catch (Exception) { } });
+            Hilo("sala: que se abra", delegate { DarTurno(ahora, esPanel); });
             return null;
+        }
+        /// <summary>Por un acceso directo y a traves del Explorador: asi la ventana corre como el usuario, sin permisos de administrador. Las pruebas la abren ellas.</summary>
+        internal static Action<string> Lanzar = delegate(string url)
+        {
+            string lnk = Path.Combine(Datos.Carpeta, "sala.lnk");
+            Instalacion.Acceso(lnk, Assembly.GetExecutingAssembly().Location, ORDEN + " \"" + url + "\"");
+            using (Process p = Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + lnk + "\"")) try { p.PriorityClass = ProcessPriorityClass.AboveNormal; } catch (Exception) { }
+            ThreadPool.QueueUserWorkItem(delegate { Thread.Sleep(8000); try { File.Delete(lnk); } catch (Exception) { } });
+        };
+
+        /// <summary>
+        /// Con el procesador lleno por un juego, a Windows se le van mas de diez segundos solo en arrancar la ventana, antes de que
+        /// ella pueda hacer nada: en cuanto aparece se le da turno. El que lleva luego lo decide ella.
+        /// </summary>
+        static void DarTurno(long desde, bool esPanel)
+        {
+            string nombre = Path.GetFileNameWithoutExtension(Assembly.GetExecutingAssembly().Location); HashSet<int> ya = new HashSet<int>();
+            using (Process yo = Process.GetCurrentProcess()) ya.Add(yo.Id);
+            NetworkStream era = esPanel ? panel : ventana, va;              // la que se acaba de cerrar puede no haberse ido del todo
+            for (int i = 0; i < 120 && ((va = esPanel ? panel : ventana) == null || va == era); i++, Thread.Sleep(100))
+                foreach (Proc p in Foto.Tomar()) if (p.Creado >= desde && p.Nombre == nombre && ya.Add(p.Pid)) VentanaWeb.Turno(p.Pid, true);
         }
 
         /// <summary>Con esto delante, el mismo .exe es solo la ventana: no pide permisos ni vigila nada.</summary>
@@ -197,7 +216,8 @@ namespace VigilanteLoL
             Hilo("sala", delegate { while (true) { TcpClient c; try { c = oido.AcceptTcpClient(); } catch (Exception) { return; } Hilo("sala: una conexión", delegate { using (c) try { Atender(c); } catch (Exception) { } }); } });
             Hilo("sala: la tecla", Vigilar);
         }
-        static void Hilo(string nombre, ThreadStart que) { Thread h = new Thread(que); h.IsBackground = true; h.Name = nombre; h.Start(); }
+        /// <summary>Casi siempre duermen. Pero si un juego llena el procesador, ni la pagina ni la tecla de hablar pueden esperar turno.</summary>
+        static void Hilo(string nombre, ThreadStart que) { Thread h = new Thread(que); h.IsBackground = true; h.Name = nombre; h.Priority = ThreadPriority.Highest; h.Start(); }
 
         static string Campo(string cabecera, string nombre)
         {
@@ -293,6 +313,7 @@ namespace VigilanteLoL
                 + ",\"juego\":" + (Reglas.EnPartida ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto(AJUSTES, "")) + ",\"color\":" + Comillas(Tema.ColorWeb) + "}");
             Decir(s, "{\"t\":\"listas\",\"listas\":" + Listas + "}");
             if (esPanel) panel = s; else { ventana = s; enSala = que == "programa"; abierta.Set(); }
+            lanzada[esPanel ? 1 : 0] = Environment.TickCount - 60000;           // ya se abrio: si la cierran, se puede abrir otra enseguida
             if (otra != null) { Decir(otra, "{\"t\":\"otra\"}"); try { otra.Close(); } catch (Exception) { } }
             try
             {
@@ -482,7 +503,6 @@ namespace VigilanteLoL
         static void Vigilar()
         {
             bool antes = false;
-            Thread.CurrentThread.Priority = ThreadPriority.Highest;     // casi siempre duerme; pero con el procesador lleno, la tecla no puede esperar turno
             while (true)
             {
                 abierta.WaitOne();

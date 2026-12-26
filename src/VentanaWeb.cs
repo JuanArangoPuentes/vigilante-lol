@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -30,6 +31,7 @@ namespace VigilanteLoL
         public static int Correr(string url)
         {
             if (!Vale(url)) return 1;
+            Turno(YO, true);                                            // cuanto antes: abrirse es lo que mas le cuesta
             if (Integrado.Motor == null) return PorEdge(url) ? 0 : 1;
             Application.Run(new VentanaWeb(url));
             return 0;
@@ -48,7 +50,7 @@ namespace VigilanteLoL
         Integrado web;
         string viva = "";                                               // lo que se cortaria al cerrar: «sala», «musica» o nada
         bool cierra, lista, entera, antesGrande;
-        int caidas;
+        int caidas, abre;                                               // cuantas veces se ha caido, y cuando se empezo a abrir: 0 si ya esta
 
         VentanaWeb(string url)
         {
@@ -68,7 +70,7 @@ namespace VigilanteLoL
             limite.Interval = 20000; limite.Tick += delegate { limite.Stop(); if (!lista) Rendirse("el navegador integrado no contesta"); };
             adios.Interval = 900; adios.Tick += delegate { adios.Stop(); Fuera(); };
             olvido.Interval = 600000; olvido.Tick += delegate { olvido.Stop(); if (viva == "" && !Visible) Irse(); };
-            turno.Interval = 5000; turno.Tick += delegate { Turno(true); };
+            turno.Tick += delegate { Turno(); };
             if (Antes != null) Antes(this);
         }
         /// <summary>En las pruebas, para ponerla fuera de la pantalla y que no le quite el teclado a nadie.</summary>
@@ -105,7 +107,7 @@ namespace VigilanteLoL
 
         void Empezar()
         {
-            lista = false; limite.Start();
+            lista = false; limite.Start(); abre = Environment.TickCount | 1; Turno();
             try
             {
                 string perfil = Path.Combine(Sala.Carpeta, "ventana");
@@ -158,25 +160,40 @@ namespace VigilanteLoL
             viva = t.Substring(4).Trim();
             olvido.Stop();
             if (viva == "" && !Visible) olvido.Start();                 // escondida y sin nada que oir: al rato, fuera
-            turno.Enabled = viva != ""; Turno(viva != "");
+            abre = 0; Turno();
         }
 
         /// <summary>
-        /// Con el procesador lleno, un juego (que en partida va un escalon por encima de lo normal) deja sin turno a lo demas, y la
-        /// voz sale a trozos. Mientras se esta en una sala o suena musica, el sonido va a la par del juego: es muy poco trabajo, pero
-        /// tiene que hacerse a su hora. El navegador cambia lo suyo cuando le parece, asi que se repasa cada pocos segundos.
+        /// Con el procesador lleno, un juego (que en partida va un escalon por encima de lo normal) deja sin turno a lo demas: la
+        /// ventana no se abriria nunca y la voz saldria a trozos. Mientras se abre va entera a la par del juego, y despues, si se esta
+        /// en una sala o suena musica, solo el sonido: es muy poco trabajo, pero tiene que hacerse a su hora. El navegador cambia lo
+        /// suyo cuando le parece, asi que se repasa.
         /// </summary>
-        void Turno(bool si)
+        void Turno()
+        {
+            bool abriendo = abre != 0 && unchecked(Environment.TickCount - abre) < 20000, si = abriendo || viva != "";
+            turno.Interval = abriendo ? 250 : 5000; turno.Enabled = si;
+            List<int> l = abriendo ? Cuelgan() : web.Procesos; l.Add(YO);
+            foreach (int pid in l) Turno(pid, si);
+        }
+        internal static void Turno(int pid, bool si)
         {
             const uint NORMAL = 0x20, SOBRE_NORMAL = 0x8000;
-            foreach (int pid in web.Procesos)
-            {
-                IntPtr h = Nativo.OpenProcess(Nativo.AJUSTAR | Nativo.CONSULTAR, false, pid);
-                if (h == IntPtr.Zero) continue;
-                uint va = Nativo.GetPriorityClass(h);
-                if (si ? va != SOBRE_NORMAL : va == SOBRE_NORMAL) Nativo.SetPriorityClass(h, si ? SOBRE_NORMAL : NORMAL);
-                Nativo.CloseHandle(h);
-            }
+            IntPtr h = Nativo.OpenProcess(Nativo.AJUSTAR | Nativo.CONSULTAR, false, pid);
+            if (h == IntPtr.Zero) return;
+            uint va = Nativo.GetPriorityClass(h);
+            if (si ? va != SOBRE_NORMAL : va == SOBRE_NORMAL) Nativo.SetPriorityClass(h, si ? SOBRE_NORMAL : NORMAL);
+            Nativo.CloseHandle(h);
+        }
+
+        static readonly int YO = Process.GetCurrentProcess().Id;
+        /// <summary>El navegador de esta ventana y lo que el abre. Mientras se abre todavia no se le puede preguntar.</summary>
+        static List<int> Cuelgan()
+        {
+            List<Proc> foto = Foto.Tomar(), l = foto.FindAll(delegate(Proc p) { return p.Pid == YO; });
+            foto = foto.FindAll(delegate(Proc p) { return p.Nombre == "msedgewebview2"; });
+            for (int i = 0; i < l.Count; i++) { Proc padre = l[i]; l.AddRange(foto.FindAll(delegate(Proc p) { return p.Padre == padre.Pid && p.Creado >= padre.Creado; })); }
+            return l.ConvertAll(delegate(Proc p) { return p.Pid; });
         }
 
         // ---------------------------------------------------------------- verse, esconderse y cerrarse

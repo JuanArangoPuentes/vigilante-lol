@@ -28,7 +28,7 @@ try {
   const ocupa = (q, ms) => q.di(`void setTimeout(() => { const t = performance.now(); while (performance.now() - t < ${ms}); }, 30)`);       // como un equipo atareado con un juego
   await ocupa(beto, 900); await espera(60); await boton(ana, '#halladas', 'Poner');
   let x; ver('lo que pone una persona lo oyen todos', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.titulos === 1, 9000));
-  ver('a la vez, aunque a uno le llegue tarde el aviso', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.dif < 0.08, 14000) && x.entre < 0.08, `${(x.entre * 1000).toFixed(0)} ms entre los dos, y cada uno a ${(x.dif * 1000).toFixed(0)} ms de donde toca`);
+  const t0 = Date.now(); ver('a la vez, aunque a uno le llegue tarde el aviso', await hasta(async () => (x = await aLaVez([ana, beto])).va && x.dif < 0.08 && x.entre < 0.08, 14000), `${(x.entre * 1000).toFixed(0)} ms entre los dos, y cada uno a ${(x.dif * 1000).toFixed(0)} ms de donde toca; en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await ana.foto(join(dir, 'sala-musica.png'));
   await beto.pulsa('pausa'); ver('cualquiera la pausa para todos', await hasta(async () => (await Promise.all([ana, beto].map(suena))).every(r => !r.va), 4000));
   await ana.pulsa('pausa'); ver('y cualquiera la sigue', await hasta(async () => (await aLaVez([ana, beto])).va, 5000));

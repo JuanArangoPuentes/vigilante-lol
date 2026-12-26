@@ -13,7 +13,7 @@ export async function equipo(exe, dir, nombre, servidor) {
   const url = await linea(), ligero = await linea(), guarda = (await linea())?.trim(); if (guarda !== datos.replaceAll('/', '\\') && guarda !== datos) throw new Error('usa otra carpeta: ' + guarda);
   return {
     p, url, ligero, guarda,
-    /** crear, entrar, unirse, latir, olvido, salir, ventana: devuelve como queda la cuenta. */
+    /** crear, entrar, unirse, latir, olvido, salir, ventana, abre: devuelve como queda la cuenta. */
     async manda(...o) { const [mal, vale, nombre, codigo, bloqueada, salas, listas, ...cuenta] = (await pide(...o)).split('\t'); return { mal, vale: vale === 'True', nombre, codigo, bloqueada: bloqueada === 'True', salas: +salas, listas, cuenta }; },
     /** Su ventana: textos, pulsa <boton>, escribe <campo> <texto>, foto <archivo>. */
     ventana: pide,

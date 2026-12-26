@@ -377,6 +377,7 @@ namespace VigilanteLoL
                 else if (o[0] == "olvido") r = Cuenta.Olvido(o[1]);
                 else if (o[0] == "salir") Cuenta.Salir();
                 else if (o[0] == "ventana") AbrirVentana();
+                else if (o[0] == "abre") r = PideVentana(o.Length > 1 ? o[1] : "");
                 else if (o[0] == "equis" || o[0] == "como") { Console.WriteLine(DeFuera(o[0], o[1])); continue; }
                 else if (o[0] == "icono") { Console.WriteLine(((string)laVentana.Invoke(new Func<string>(delegate { return ElIcono(o.Length > 1 ? o[1] : null); }))).Replace("\n", " / ")); continue; }
                 else if (" textos pulsa escribe foto ".Contains(" " + o[0] + " ")) { try { r = (string)laVentana.Invoke(new Func<string>(delegate { return EnLaVentana(o); })); } catch (Exception e) { r = "ERROR " + e.Message; } Console.WriteLine(r.Replace("\t", " ").Replace("\r", "").Replace("\n", " ")); continue; }
@@ -384,6 +385,12 @@ namespace VigilanteLoL
             }
             return 0;
         }
+        /// <summary>
+        /// Como al pulsar «Entrar». Si contesta «lanza», la ventana la abre la prueba. Va aparte porque, con solo nombrar un campo de Sala
+        /// en SalaViva, .NET la prepara antes de que se le cambie la carpeta, y sus archivos irian a otra.
+        /// </summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static string PideVentana(string que) { bool lanza = false; Sala.Lanzar = delegate { lanza = true; }; return Sala.Abrir(que, null) ?? (lanza ? "lanza" : "ya está"); }
         /// <summary>La ventana de verdad de la sala. Con PANAS_LEJOS se abre fuera de la pantalla y sin ponerse delante: no molesta a quien use el equipo.</summary>
         static int LaVentana(string url)
         {
