@@ -25,7 +25,7 @@ const DENTRO = `(() => {
   addEventListener('DOMContentLoaded', () => { const a = document.getElementById('aviso'); if (a) new MutationObserver(() => { if (!x.tarde && a.textContent.includes('No se consigue entrar')) x.tarde = performance.now() / 1000 - x.intenta; }).observe(a, { childList: true }); });
 })()`;
 const s = await arrancar(P), gente = [];
-const abre = async (q, wav, ruta) => { const p = await Participante.abrir(q, dir, join(dir, wav), ruta && `${U}/${ruta}`, [], p => p.orden('Page.addScriptToEvaluateOnNewDocument', { source: DENTRO })); gente.push(p); return p; };
+const abre = async (q, wav, ruta) => { const p = await Participante.abrir(q, dir, join(dir, wav), ruta && `${U}/${ruta}`, [], async p => { await p.orden('Page.addScriptToEvaluateOnNewDocument', { source: DENTRO }); await p.responde('https://api.github.com/*', () => ({ tipo: 'application/json', cuerpo: Buffer.from('[]') })); }); gente.push(p); return p; };
 const texto = (q, id) => q.di(`document.getElementById('${id}').textContent`), dice = (q, id, t) => hasta(async () => (await texto(q, id)).includes(t), 9000);
 const cambian = (q, f) => q.di(`(__x.lista = ${f}, navigator.mediaDevices.dispatchEvent(new Event('devicechange')))`);      // se enchufa o se desenchufa algo
 const corta = q => q.di(`(t => { t.stop(); t.dispatchEvent(new Event('ended')); })(__sala.voz.flujo.getAudioTracks()[0])`);      // el microfono deja de ir

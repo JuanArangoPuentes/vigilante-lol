@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+// Las pruebas no salen a internet: lo que no se conteste aqui falla siempre, y no solo el dia en que el de fuera no quiera contestar.
+const SOLA = 'MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost , EXCLUDE *.local';
 export const espera = ms => new Promise(r => setTimeout(r, ms));
 export async function hasta(que, ms = 15000) {
   for (const t = Date.now(); Date.now() - t < ms; await espera(150)) { const v = await que().catch(() => false); if (v) return v; }
@@ -19,7 +21,7 @@ export class Participante {
     Object.assign(p, { nombre, carpeta: d, n: 0, espera: new Map() });
     // Sin esto, cada Edge invisible le deja al Explorador de Windows una ventanita de Alt+Tab que no se va hasta reiniciar. Solo vale la ultima lista que se le da, asi que va en la misma.
     const NO = '--disable-features=', sin = extra.findLast(x => x.startsWith(NO)) ?? NO; extra = [...extra.filter(x => !x.startsWith(NO)), sin + (sin === NO ? '' : ',') + 'msWindowTabManagerPublic'];
-    p.proceso = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + d, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--disable-background-networking',
+    p.proceso = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + d, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--disable-background-networking', '--host-resolver-rules=' + SOLA,
       '--mute-audio', '--window-size=980,680', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + sonido, ...extra, 'about:blank'], { stdio: 'ignore' });
     // Muy de vez en cuando un Edge invisible arranca sin ninguna pagina. No es lo que se prueba: se abre otro, una sola vez.
     try { await p.engancha(join(d, 'DevToolsActivePort')); }
@@ -34,7 +36,7 @@ export class Participante {
     const p = new Participante(), d = join(carpeta, 'ventana-' + nombre + '-' + process.pid), datos = join(d, 'sala', 'ventana');
     mkdirSync(datos, { recursive: true });
     Object.assign(p, { nombre, propia: true, carpeta: d, n: 0, espera: new Map() });
-    p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: opciones ? '0' : '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido + ' ' + opciones } });
+    p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: opciones ? '0' : '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--host-resolver-rules="${SOLA}"` + ' --remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido + ' ' + opciones } });
     try { await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort')); }
     catch (e) { const f = join(d, 'registro.txt'); throw new Error(`${e.message}; ${existsSync(join(datos, 'EBWebView')) ? 'el navegador se abrió' : 'sin navegador'}; la ventana ${p.proceso.exitCode === null ? 'sigue' : 'salió con ' + p.proceso.exitCode}; dice: ${existsSync(f) ? readFileSync(f, 'utf8').trim().slice(-800) : 'nada'}`); }
     return p;
