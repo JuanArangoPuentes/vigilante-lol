@@ -55,22 +55,20 @@ namespace VigilanteLoL
         // ------------------------------------------------------------------ sala de voz
         TextBox codigoSala;
         Campo campoSala;
-        Label tituloSala, deSala, cuentaSala, tusSalas, sinSalas, diceSalas, pideSala, diceSala, quienDa, comoSeOye, queMusica;
+        Label tituloSala, deSala, cuentaSala, tusSalas, sinSalas, diceSalas, pideSala, diceSala, quienDa, comoSeOye;
         readonly List<TarjetaSala> salas = new List<TarjetaSala>();
         Hoja hojaSala;
 
         Hoja PaginaSala()
         {
-            tituloSala = Hoja.Titulo("Sala de voz"); deSala = Hoja.Gris("Para hablar, compartir la pantalla, escribir y enviar archivos a otras personas que tengan el programa.");
+            tituloSala = Hoja.Titulo("Sala de voz"); deSala = Hoja.Gris("Para hablar, oír música a la vez, compartir la pantalla, escribir y enviar archivos a otras personas que tengan el programa.");
             cuentaSala = Hoja.Texto("", Tema.Negrita(12), Tema.Texto); cuentaSala.TextAlign = ContentAlignment.TopRight;
             tusSalas = Hoja.Rotulo("Salas"); sinSalas = Hoja.Gris("");
             pideSala = Hoja.Rotulo("Código de una sala"); campoSala = new Campo(20, "Código de una sala"); codigoSala = campoSala.Caja; codigoSala.CharacterCasing = CharacterCasing.Upper;
-            Boton unirse = new Boton("Unirse", false), musica = new Boton("Solo música", false); musica.Icono = "\uE8D6";
+            Boton unirse = new Boton("Unirse", false);
             diceSala = Hoja.Texto("", Tema.F(10), Tema.Aviso); diceSalas = Hoja.Texto("", Tema.F(10), Tema.Aviso); diceSalas.TextAlign = ContentAlignment.MiddleLeft;
             quienDa = Hoja.Gris("El código lo da el administrador. Solo hay que ponerlo una vez: la sala se queda en esta lista.");
             comoSeOye = Hoja.Gris("Al entrar ya se puede hablar. Se usan los audífonos si hay unos conectados, y el micrófono y los altavoces del equipo solo si no los hay. La supresión de ruido, los volúmenes y la tecla para hablar están en Configuración, dentro de la sala.");
-            queMusica = Hoja.Gris("Abre el buscador y las listas de canciones sin entrar en ninguna sala ni usar el micrófono."); queMusica.TextAlign = ContentAlignment.MiddleLeft;
-            musica.Click += delegate { AbrirSala("#musica", null, DiceSala); };
             unirse.Click += delegate
             {
                 string c = codigoSala.Text.Trim();
@@ -99,11 +97,9 @@ namespace VigilanteLoL
                 diceSala.SetBounds(unirse.Right + Tema.P(12), y + Tema.P(7), Math.Max(0, w - unirse.Right - Tema.P(12)), Hoja.Alto(diceSala.Text, diceSala.Font, Math.Max(Tema.P(60), w - unirse.Right - Tema.P(12))));
                 y = Math.Max(campoSala.Bottom, diceSala.Bottom) + Tema.P(8);
                 y = Hoja.Pon(quienDa, 0, y, w) + hueco + Tema.P(8);
-                int boton = musica.PreferredSize.Width + hueco, fila = Math.Max(musica.Height, Hoja.Alto(queMusica.Text, queMusica.Font, w - boton));
-                musica.Location = new Point(0, y + (fila - musica.Height) / 2); queMusica.SetBounds(boton, y, w - boton, fila); y += fila + hueco + Tema.P(8);
                 return Hoja.Pon(comoSeOye, 0, y, w);
             });
-            hojaSala.Controls.AddRange(new Control[] { tituloSala, deSala, cuentaSala, tusSalas, diceSalas, sinSalas, pideSala, campoSala, unirse, diceSala, quienDa, musica, queMusica, comoSeOye });
+            hojaSala.Controls.AddRange(new Control[] { tituloSala, deSala, cuentaSala, tusSalas, diceSalas, sinSalas, pideSala, campoSala, unirse, diceSala, quienDa, comoSeOye });
             return hojaSala;
         }
         void DiceSala(string t) { Dice(diceSala, t); }
@@ -133,13 +129,13 @@ namespace VigilanteLoL
         {
             if ((DateTime.UtcNow - abriendo).TotalSeconds < 10) return;
             abriendo = DateTime.UtcNow; abriendoDice = dice;
-            if (que != "#admin") dice(que == "" ? "Abriendo la sala…" : "Abriendo la música…");
+            if (que == "") dice("Abriendo la sala…");
             Thread h = new Thread(delegate()
             {
                 string mal;
                 try { mal = Sala.Abrir(que, sala); }
                 catch (Exception e) { mal = "No se pudo abrir: " + e.Message; Datos.Anotar("No se pudo abrir la sala: " + e); }
-                EnVentana(delegate { if (mal == null) return; abriendo = DateTime.MinValue; abriendoDice = null; dice(mal); });
+                EnVentana(delegate { if (mal == null && !Sala.Abierta) return; abriendo = DateTime.MinValue; abriendoDice = null; dice(mal ?? ""); });          // si ya habia ventana, no hay nada que esperar
             });
             h.IsBackground = true; h.Priority = ThreadPriority.Highest; h.SetApartmentState(ApartmentState.STA); h.Start();
         }

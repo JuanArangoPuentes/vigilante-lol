@@ -3,11 +3,13 @@
 Una ventana de Edge que sirve el propio programa desde el equipo (`src/Sala.cs`) y un servidor pequeño con las cuentas, las
 salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a otro (WebRTC) y no pasan por el servidor.
 
-- `servidor/`: `central.js` son las cuentas y los permisos, `logica.js` una sala con su chat, `buscador.js` busca en YouTube,
-  `puertas.js` lo que se puede pedir y la página para cambiar la contraseña, y `worker.js` su envoltorio para Cloudflare.
+- `servidor/`: `central.js` son las cuentas y los permisos, `logica.js` una sala con su chat, `buscador.js` la búsqueda de reserva en
+  YouTube, `puertas.js` lo que se puede pedir y sus dos páginas (cambiar la contraseña y el marco del reproductor), y `worker.js` su
+  envoltorio para Cloudflare.
 - `pagina/`: la ventana. `aparatos.js` elige los audífonos, `puerta.js` deja pasar solo la voz, `red.js` son las llamadas,
   `charla.js` el chat y los archivos, `ritmo.js` a qué velocidad se envían para no subir el ping, `musica.js` lo que suena
-  a la vez para todos, `listas.js` las listas y `admin.js` la administración.
+  a la vez para todos, `tele.js` el reproductor de YouTube, `catalogo.js` qué canciones hay en un enlace o con un nombre,
+  `pestana.js` la pestaña de la música, `listas.js` las listas y `admin.js` la administración.
 - `pruebas/`: sin micrófono y sin que suene nada.
 - En el programa: `src/Cuenta.cs` es la sesión, y `src/Acceso.cs`, la pantalla para entrar.
 
@@ -30,8 +32,22 @@ salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a 
 - Los intentos de entrar se cuentan por nombre, y aparte en las redes desde las que ya se ha entrado: quien falle a propósito desde
   otro sitio no deja a nadie sin poder entrar en su casa.
 
-La música suena aquí si es del catálogo libre de Audius o un archivo propio. De YouTube y de Spotify no se saca nada: sus
-canciones se abren en su sitio, y `src/Sonido.cs` capta el sonido de ese programa para compartirlo con la sala.
+## De dónde sale la música
+
+- Suena en cada equipo, y entre ellos solo se dicen qué canción es y por dónde va. Son archivos propios o vídeos de YouTube.
+- YouTube va con su reproductor oficial, que solo se deja poner en una página con dirección en internet. Como la ventana la sirve cada
+  equipo, lo lleva dentro una página del servidor, `/reproductor`. Los programas ya instalados también la usan: lo que se dicen
+  esa página y la ventana puede crecer, pero no cambiar.
+- A ese reproductor no se le quita ni se le tapa nada, porque lo piden sus normas. Por eso está siempre a la vista, puede salir un
+  anuncio y, al cerrar la ventana mientras suena, se queda en la barra de tareas en vez de desaparecer.
+- De Spotify solo se lee qué canciones hay en un enlace (de una lista enseña cien). Cada una se busca en YouTube cuando le va a
+  tocar: si se buscasen todas de golpe, dejaría de contestar.
+- Las preguntas a los dos las hace el programa (`src/Recado.cs`), sin claves ni cuentas. Si un día cambian sus páginas,
+  `node sala/pruebas/youtube-de-verdad.mjs` dice qué ha dejado de entenderse. Hace muy pocas preguntas, y no conviene repetirlo
+  sin parar: YouTube deja de contestar a las búsquedas durante un rato.
+- YouTube corta a los sesenta segundos en un navegador invisible o con depuración remota. No es un fallo de la ventana: así, eso
+  no se puede probar.
+- De ninguno de los dos se baja nada. `src/Sonido.cs` capta el sonido de otro programa, para compartirlo con la sala.
 
 ## Probar
 
@@ -72,7 +88,8 @@ opcionales y se escriben con `wrangler secret put <NOMBRE> --name sala`:
   `https://<servidor>/cambiar#<ADMIN_ALTA>` se le pone la contraseña. Vale 30 días y una sola vez.
 - `ADMIN_NOMBRE`: cómo se llama esa cuenta. Hacen falta las dos: con una sola, no nace.
 - `TURN_ID` y `TURN_CLAVE` (Cloudflare > Realtime > TURN): para las redes que no dejan conectar de equipo a equipo.
-- `YOUTUBE_CLAVE` (Google Cloud > YouTube Data API v3): para buscar canciones por su nombre. Sin ella se busca en su página.
+- `YOUTUBE_CLAVE` (Google Cloud > YouTube Data API v3): la búsqueda oficial, de reserva para cuando YouTube no contesta a la de
+  siempre. Es gratuita y da cien búsquedas al día para todos.
 
 Antes de publicar se puede probar con el motor de Cloudflare en este equipo, sin cuenta:
 

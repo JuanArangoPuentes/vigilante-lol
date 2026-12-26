@@ -9,6 +9,7 @@ import { GUION } from '../servidor/puertas.js';
 import { equipo } from './equipo.mjs';
 import { arrancar, estira } from './servidor.mjs';
 import { Participante, cerrarTodos, hasta } from './navegador.mjs';
+import { REPRODUCTOR } from './mentira.mjs';
 import { escribir, ventilador } from './sonidos.mjs';
 const dir = process.argv[2], P = 8778, CLAVE = 'Contraseña de Ana ñ 1';
 let mal = 0;
@@ -40,6 +41,20 @@ try {
   await ana.di(`__sala.charla.decir('hola desde el programa')`); ver('el chat llega', await hasta(() => beto.di(`document.querySelector('#mensajes .dicho')?.textContent === 'hola desde el programa'`)));
   await ana.di(`(e => { e.value = 150; e.dispatchEvent(new Event('input')); })(document.getElementById('mi-voz'))`);
   ver('los ajustes de la ventana los guarda el programa', await hasta(async () => /"miVoz":150/.test(readFileSync(join(pc.guarda.trim(), 'ajustes.txt'), 'utf8')), 4000));
+  // La musica, con el programa de verdad leyendo los enlaces. YouTube y Spotify son de mentira.
+  await pc.manda('desvio', `http://127.0.0.1:${P}/fuera/`); for (const q of [ana, beto]) await q.responde('https://www.youtube.com/iframe_api', () => ({ tipo: 'text/javascript', cuerpo: Buffer.from(REPRODUCTOR + ';(() => { const c = new AudioContext(), o = new OscillatorNode(c); o.connect(new GainNode(c, { gain: 0.001 })).connect(c.destination); o.start(); })();') }));          // con un pitido, para ver por donde sale
+  const suena = q => q.di(`(m => ({ titulo: m.ahora?.titulo, va: m.tele.anda && m.tele.e === 1, t: m.tele.va, cola: m.e.cola.length }))(__sala.musica)`), los = async titulo => { let l; const ok = await hasta(async () => (l = await Promise.all([ana, beto].map(suena))).every(x => x.va && x.titulo === titulo), 9000); return { ok, dato: l.map(x => `${x.titulo} ${x.va ? x.t?.toFixed(1) + ' s' : 'callada'}`).join(' | ') }; };
+  const pega = t => ana.di(`(e => { const d = new DataTransfer(); d.setData('text', ${JSON.stringify(t)}); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })(document.getElementById('que'))`), pista = () => ana.di(`document.getElementById('pista').textContent`);
+  await ana.pulsa('ver-musica'); await pega('https://youtu.be/larga000001?si=x'); let l = await los('Canción <b>larga</b>'); ver('se pega un enlace de YouTube y suena para los dos', l.ok, l.dato);
+  // El aparato de mentira que elige el programa no es el de Windows. A Beto le falta la opcion con la que se abre la ventana de verdad.
+  const por = async q => [...new Set(await q.salidas())].join(); let x = [await por(ana), await por(beto)]; ver('sale por el aparato que ha elegido el programa, y no por el de Windows', x[0] === 'fake_audio_output_1', x.join(' | '));
+  ver('y si el navegador no sabe hacerlo, se avisa', /no suenan por Fake Audio Output 1/.test(await beto.di(`document.getElementById('aviso').textContent`)) && !/no suenan por/.test(await ana.di(`document.getElementById('aviso').textContent`)));
+  await pega('https://spotify.link/Corto1'); ver('y uno corto de Spotify añade el disco entero', await hasta(async () => (await suena(beto)).cola === 3, 6000), await pista()); await ana.pulsa('otra'); l = await los('Perro andaluz - Remastered 2011'); ver('que se encuentra en YouTube y suena', l.ok, l.dato);
+  await ana.di(`(() => { document.getElementById('que').value = 'gato montés'; document.getElementById('buscar').requestSubmit(); })()`); ver('también se busca por el nombre', await hasta(() => ana.di(`document.querySelector('#halladas .titulo')?.textContent === 'Gato montés'`), 5000));
+  await pega('https://spotify.link/Malo1'); ver('un enlace que lleva a otro sitio no se sigue', await hasta(async () => /no lleva a ninguna canción/.test(await pista()), 4000) && !s.pedidos.some(x => /malo/.test(new URL(x.u).host)), await pista());
+  s.fuera.caido = true; await pega('https://www.youtube.com/playlist?list=PLtres'); ver('y si no hay conexión lo dice', await hasta(async () => /No se ha podido llegar a YouTube/.test(await pista()), 5000), await pista()); s.fuera.caido = false;
+  ver('preguntando con su nombre, y sin ninguna cuenta', s.pedidos.length > 4 && s.pedidos.every(x => x.quien === 'Mozilla/5.0 (compatible; PanasCrewGameBoost)' && !x.galletas), `${s.pedidos.length} preguntas`);
+  await ana.di(`__sala.musica.vaciar(); __sala.musica.quitar(__sala.musica.ahora.id)`);
   // El programa lo cuenta en cuanto la ventana entra, sin esperar a su siguiente señal.
   const suya = await s.usuario('caro', 'Caro', 'Los "panas"'), hay = async () => (await api('latido', { sesion: suya.sesion })).salas[0].dentro.join();
   ver('al entrar, los demás ven que está dentro', await hasta(async () => (await hay()) === 'Ána María', 4000)); ver('y el administrador, en su panel', (await s.admin('panel')).cuentas.find(c => c.codigo === codigo).en === 'la sala Los "panas"');

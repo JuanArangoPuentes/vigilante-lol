@@ -8,6 +8,8 @@ import { Central } from '../servidor/central.js';
 import { Sala, lee, TOPE } from '../servidor/logica.js';
 import { buscar } from '../servidor/buscador.js';
 import { atender, deCasa, pagina, LARGO } from '../servidor/puertas.js';
+import { gzipSync } from 'node:zlib';
+import { contesta, deFuera } from './mentira.mjs';
 const TIPO = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg' };
 export const memoria = () => { const d = new DatabaseSync(':memory:'); return { exec: (o, ...v) => { const s = d.prepare(o), r = /^SELECT/.test(o) ? s.all(...v) : (s.run(...v), []); return { toArray: () => r }; } }; };
 /** Lo que el programa hace con la contraseña antes de enviarla. */
@@ -47,7 +49,7 @@ function acepta(q, h, alMensaje, alCerrar) {
 export const ALTA = 'a1b2c3d4'.repeat(8);
 export function arrancar(puerto) {
   const sql = memoria(), central = new Central(sql, { alta: ALTA, jefe: 'Jefe' }), salas = new Map(), abiertos = new Set(), programas = new Map(), idos = new Set(), usuarios = new Map(), propio = `http://127.0.0.1:${puerto}`;
-  const youtube = { clave: 'de mentira', pide: async u => Response.json({ items: [1, 2, 3].map(n => ({ id: { videoId: 'video' + n + 'abcde' }, snippet: { title: decodeURIComponent(/&q=([^&]*)/.exec(u)[1]) + ' &amp; n&#250;mero ' + n, channelTitle: 'Cantante - Topic' } })) }) };
+  const youtube = { clave: 'de mentira', pide: async u => { const d = new URL(u).searchParams; return Response.json({ items: d.has('q') ? [1, 2, 3].map(n => ({ id: { videoId: 'video' + n + 'abcde' }, snippet: { title: d.get('q') + ' &amp; n&#250;mero ' + n, channelTitle: 'Cantante - Topic' } })) : d.get('id').split(',').map(id => ({ id, contentDetails: { duration: 'PT3M20S' } })) }); } };
   const sala = id => { let s = salas.get(id); if (!s) salas.set(id, s = { sala: new Sala(memoria()), gente: new Set() }); return s; };
   const mundo = { central, buscar: (c, q) => buscar(sql, c, q, youtube.clave, Date.now(), youtube.pide), avisar: async o => { const s = sala(o.sala); s.sala.orden(o, [...s.gente]); } };
   let cortado = false, sordo = 0, niega = 0, camino = {}, semilla = 7;
@@ -61,12 +63,17 @@ export function arrancar(puerto) {
       const x = JSON.stringify(await atender(ruta.slice(5), lee(t), q.headers['x-prueba-ip'] ?? '127.0.0.1', mundo));
       r.writeHead(200, { 'Content-Type': 'application/json', ...(origen && { 'Access-Control-Allow-Origin': origen }) }); return r.end(x);
     }
+    if (ruta.startsWith('/fuera/')) {                            // lo que el programa de verdad cree que son YouTube y Spotify
+      q.setEncoding('utf8'); let t = ''; for await (const x of q) t += x;
+      const u = decodeURIComponent(ruta.slice(7)), x = deFuera(u, t ? JSON.parse(t) : null, mandos.fuera); mandos.pedidos.push({ u, quien: q.headers['user-agent'], galletas: q.headers.cookie });
+      if (!x.c) return q.socket.destroy(); r.writeHead(x.c, x.a ? { Location: x.a } : { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip' }); return r.end(x.a ? '' : gzipSync(x.d));
+    }
     const h = pagina(ruta); if (h) { r.writeHead(200, { 'Content-Type': h[0], ...h[2] }); return r.end(h[1]); }
     // /<usuario>/archivo: cada participante de mentira tiene su "programa".
     const m = ruta.match(/^\/([a-z]+)\/([a-z]+\.(?:html|css|js|jpg))?$/);
     if (!m) { r.writeHead(404); return r.end(); }
     const f = m[2] ?? 'index.html'; if (!m[2]) { idos.delete(m[1]); idos.delete(m[1] + ' panel'); }
-    try { const b = await readFile(new URL(f === 'logo.jpg' ? '../../recursos/logo.jpg' : '../pagina/' + f, import.meta.url)); r.writeHead(200, { 'Content-Type': TIPO[f.split('.')[1]], 'Cache-Control': 'no-store' }); r.end(b); }
+    try { let b = await readFile(new URL(f === 'logo.jpg' ? '../../recursos/logo.jpg' : '../pagina/' + f, import.meta.url)); if (f === 'index.html') b = b.toString().replace('wss://*.workers.dev', propio.replace('http', 'ws')).replaceAll('https://*.workers.dev', propio); r.writeHead(200, { 'Content-Type': TIPO[f.split('.')[1]], 'Cache-Control': 'no-store' }); r.end(b); }
     catch { r.writeHead(404); r.end(); }
   });
   s.on('upgrade', (q, h) => {
@@ -78,7 +85,7 @@ export function arrancar(puerto) {
         const m = lee(t); u.dicho.push(m);
         if (m?.t === 'ajustes') u.ajustes = JSON.stringify(m.ajustes);
         if (m?.t === 'listas') u.listas = m.listas;
-        if (m?.t === 'titulo') c.envia(JSON.stringify({ t: 'titulo', url: m.url, titulo: 'Título de YouTube', autor: 'Canal' }));
+        if (m?.t === 'pide') { u.pedidas.push(m.a); setTimeout(() => c.envia(JSON.stringify({ t: 'pedido', n: m.n, ...contesta(m.a, m.con ? JSON.parse(Buffer.from(m.con, 'base64')) : null, mandos.fuera) })), 60); }
         if (m?.t === 'suenan') c.envia(JSON.stringify({ t: 'suenan', l: [{ pid: 41, nombre: 'Spotify' }, { pid: 42, nombre: 'Brave' }] }));
         if (m?.t === 'capta') {                                  // un tono de 880, a trozos de 10 milesimas como los de Windows
           clearInterval(u.tono); let n = 0; const t0 = performance.now();
@@ -106,6 +113,10 @@ export function arrancar(puerto) {
   let jefe = null;
   const mandos = {
     youtube, central,
+    /** Lo que les pasa a YouTube y a Spotify: { frena, caido } (mentira.mjs). */
+    fuera: {},
+    /** Lo que les ha preguntado un programa de verdad. */
+    pedidos: [],
     /** Como en el panel de administrador. */
     async admin(que, d = {}) { if (!jefe) { const clave = estira('Jefe', 'la del jefe'); central.cambiar({ enlace: ALTA, clave }); jefe = central.entrar({ nombre: 'jefe', clave, ip: 'jefe' }); } return atender('admin/' + que, { sesion: jefe.sesion, ...d }, 'jefe', mundo); },
     get jefe() { return jefe; },
@@ -114,10 +125,10 @@ export function arrancar(puerto) {
       let s = (await mandos.admin('panel')).salas.find(x => x.nombre === cual); if (cual && !s) s = await mandos.admin('crearsala', { nombre: cual });
       const c = usuarios.get(ruta) ?? central.registrar({ nombre, clave: createHash('sha256').update(ruta).digest('hex'), ip: ruta }); if (c.mal) throw new Error(c.mal);
       if (s) central.unirse({ sesion: c.sesion, codigo: s.codigo });
-      const u = { usuario: nombre, codigo: c.codigo, sesion: c.sesion, admin: false, ajustes: ajustes || (c.ajustes ?? ''), listas: c.listas, dicho: [], sala: s ? { id: s.id, nombre: s.nombre } : null }; usuarios.set(ruta, u); return u;
+      const u = { usuario: nombre, codigo: c.codigo, sesion: c.sesion, admin: false, ajustes: ajustes || (c.ajustes ?? ''), listas: c.listas, dicho: [], pedidas: [], sala: s ? { id: s.id, nombre: s.nombre } : null }; usuarios.set(ruta, u); return u;
     },
     /** La ventana del administrador. */
-    async comoJefe(ruta, cual) { const p = await mandos.admin('panel'), s = p.salas.find(x => x.nombre === cual); const u = { usuario: 'Jefe', codigo: jefe.codigo, sesion: jefe.sesion, admin: true, ajustes: '', dicho: [], sala: s ? { id: s.id, nombre: s.nombre } : null }; usuarios.set(ruta, u); return u; },
+    async comoJefe(ruta, cual) { const p = await mandos.admin('panel'), s = p.salas.find(x => x.nombre === cual); const u = { usuario: 'Jefe', codigo: jefe.codigo, sesion: jefe.sesion, admin: true, ajustes: '', dicho: [], pedidas: [], sala: s ? { id: s.id, nombre: s.nombre } : null }; usuarios.set(ruta, u); return u; },
     /** Lo que el programa le cuenta a su ventana: la tecla, o que ha empezado una partida. La del administrador es «ruta panel». */
     programa(ruta, o) { programas.get(ruta)?.envia(JSON.stringify(o)); },
     /** Se cierra, y ya no contesta hasta que se abra otra vez su ventana. */

@@ -34,5 +34,29 @@ const estira=async(nombre,clave)=>{const t=new TextEncoder(),i=nombre.normalize(
 (async()=>{if(!enlace)return $('dice').textContent='Falta el enlace. Hay que abrir el que ha enviado el administrador.';const q=await pide('quien',{enlace});if(q.mal)return $('dice').textContent=q.mal;$('dice').textContent='Escribe la contraseña nueva para esta cuenta.';$('n').value=q.nombre;$('f').hidden=false;$('a').focus();
 $('f').onsubmit=async e=>{e.preventDefault();if($('a').value!==$('b').value)return $('mal').textContent='Las dos contraseñas no son iguales.';$('mal').textContent='';const b=$('va');b.disabled=true;b.textContent='Un momento…';let r;try{r=await pide('cambiar',{enlace,clave:await estira(q.nombre,$('a').value)},'No se sabe si se ha guardado: prueba a entrar en el programa con la contraseña nueva.')}finally{b.disabled=false;b.textContent='Aceptar'}if(r.mal)return $('mal').textContent=r.mal;guarda.enlace='';$('f').remove();$('dice').textContent='Listo. Ya se puede entrar en el programa con el usuario '+r.nombre+' y la contraseña nueva.'}})();`;
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+// El reproductor oficial de YouTube. Solo se deja poner en una pagina que tenga direccion en internet, y la ventana del programa la
+// sirve cada equipo: esta hace de marco. No le toca nada: le pasa lo que dice la ventana (tele.js) y le cuenta por donde va. Fuera de
+// esa ventana no se abre. Los programas ya instalados tambien la usan: lo que aqui se dicen no puede cambiar, solo crecer.
+export const MARCO = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Reproductor</title><style>html,body,#yt{display:block;width:100%;height:100%;margin:0;border:0;overflow:hidden;background:#000}</style><div id="yt"></div><script src="reproductor.js"></script></html>`;
+export const GUION_MARCO = `let r=null,lista=false,n=0,pide=null,vol=100;const di=m=>parent.postMessage(m,'*');
+const como=()=>{const d=r.getVideoData?.();return{e:r.getPlayerState(),seg:r.getCurrentTime()||0,dura:r.getDuration()||0,ref:d?.video_id||'',vivo:!!d?.isLive}};
+function pon(){if(!pide||!window.YT?.Player||r&&!lista)return;const m=pide;pide=null;n=m.n;
+if(r){if(m.t==='pon')r.loadVideoById({videoId:m.ref,...(m.seg>0&&{startSeconds:m.seg})});return}
+r=new YT.Player('yt',{width:'100%',height:'100%',videoId:m.ref,playerVars:{autoplay:m.t==='pon'?1:0,controls:0,disablekb:1,fs:0,rel:0,playsinline:1,iv_load_policy:3,...(m.seg>=1&&{start:Math.floor(m.seg)}),origin:location.origin},events:{
+onReady(){lista=true;r.unMute();r.setVolume(vol);di({t:'lista',n});pon()},onStateChange(e){di({t:'estado',n,...como(),e:e.data})},onError(e){di({t:'error',n,por:e.data})},onAutoplayBlocked(){di({t:'mudo',n})}}})}
+window.onYouTubeIframeAPIReady=pon;
+addEventListener('message',e=>{const m=e.data;if(e.source!==parent||!m)return;
+if(m.t==='pon'||m.t==='abre'){pide=m;pon()}else if(m.t==='vol'){vol=m.v;if(lista)r.setVolume(vol)}else if(m.t==='mira')di({t:'va',n,x:m.x,...(lista&&como())});
+else if(lista)({sigue(){r.playVideo()},para(){r.pauseVideo()},ir(){r.seekTo(m.seg,true)},ritmo(){r.setPlaybackRate(m.v)}})[m.t]?.()});
+const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>di({t:'nollega'});document.head.append(s);di({t:'hola'});`;
+const CSP_MARCO = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; base-uri 'none'; form-action 'none'; frame-ancestors http://127.0.0.1:*";
+
+const RATO = { 'Cache-Control': 'public, max-age=3600' }, PAGINAS = {
+  '/cambiar': ['text/html; charset=utf-8', PAGINA, { 'Content-Security-Policy': CSP, 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }],
+  '/cambiar.js': ['text/javascript; charset=utf-8', GUION, {}],
+  '/reproductor': ['text/html; charset=utf-8', MARCO, { 'Content-Security-Policy': CSP_MARCO, 'Referrer-Policy': 'strict-origin-when-cross-origin', ...RATO }],          // YouTube quiere saber en que pagina esta
+  '/reproductor.js': ['text/javascript; charset=utf-8', GUION_MARCO, RATO]
+};
 /** @returns [tipo, texto, cabeceras] o null */
-export const pagina = ruta => ruta === '/cambiar' ? ['text/html; charset=utf-8', PAGINA, { 'Content-Security-Policy': CSP, 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }] : ruta === '/cambiar.js' ? ['text/javascript; charset=utf-8', GUION, {}] : null;
+export const pagina = ruta => Object.hasOwn(PAGINAS, ruta) ? PAGINAS[ruta] : null;

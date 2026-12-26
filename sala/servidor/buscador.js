@@ -1,13 +1,18 @@
-// Buscar canciones en YouTube por su nombre, con su servicio oficial. Google da 100 busquedas gratis al dia para todos: se
-// recuerda lo ya buscado y nadie puede gastarlas todas.
+// Buscar canciones en YouTube por su nombre, con su servicio oficial. Es la reserva: normalmente busca cada equipo (catalogo.js) y
+// solo se viene aqui si YouTube no le contesta. Google da 100 busquedas gratis al dia para todos: se recuerda lo ya buscado y nadie
+// puede gastarlas todas.
 export const POR_DIA = 95, POR_PERSONA = 30, DIAS = 30;
 const LETRA = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const sinCodigo = t => String(t ?? '').replace(/&(?:#(\d+)|(\w+));/g, (x, n, w) => n ? String.fromCodePoint(+n) : LETRA[w] ?? x);
 
+/** Lo que dura, como lo escribe YouTube: PT3M33S. Una emision en directo no lo trae. */
+const segundos = t => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(t ?? ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
+
 export async function enYoutube(q, clave, pide = fetch) {
-  const r = await pide(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=12&q=${encodeURIComponent(q)}&key=${clave}`);
-  if (!r.ok) throw new Error('YouTube ' + r.status);
-  return ((await r.json()).items ?? []).filter(i => i.id?.videoId).map(i => ({ ref: i.id.videoId, titulo: sinCodigo(i.snippet.title).slice(0, 140), artista: sinCodigo(i.snippet.channelTitle).replace(/ - Topic$/, '').slice(0, 80) }));
+  const trae = async (que, d) => { const r = await pide(`https://www.googleapis.com/youtube/v3/${que}?${new URLSearchParams({ ...d, key: clave })}`); if (!r.ok) throw new Error('YouTube ' + r.status); return (await r.json()).items ?? []; };
+  const l = (await trae('search', { part: 'snippet', type: 'video', videoCategoryId: '10', videoEmbeddable: 'true', maxResults: '15', q })).filter(i => i.id?.videoId), dura = new Map();
+  if (l.length) try { for (const v of await trae('videos', { part: 'contentDetails', id: l.map(i => i.id.videoId).join() })) dura.set(v.id, segundos(v.contentDetails?.duration)); } catch { /* se queda sin saber lo que duran */ }
+  return l.map(i => ({ ref: i.id.videoId, titulo: sinCodigo(i.snippet.title).slice(0, 140), artista: sinCodigo(i.snippet.channelTitle).replace(/ - Topic$/, '').slice(0, 80), dura: dura.get(i.id.videoId) ?? 0 }));
 }
 
 /** @param sql la memoria de la sala: exec(orden, ...valores).toArray() */

@@ -92,10 +92,11 @@ namespace VigilanteLoL
 
         /// <summary>
         /// Lo justo para una llamada: nada de extensiones, sincronizar ni traducir. Y que al esconder la ventana la pagina no pase a un
-        /// segundo plano: con el procesador lleno, por un juego, la voz y la musica se cortaban hasta tres segundos al cerrarla.
+        /// segundo plano: con el procesador lleno, por un juego, la voz y la musica se cortaban hasta tres segundos al cerrarla. Lo
+        /// ultimo deja mandar a los audifonos elegidos lo que suena en el reproductor de YouTube, que es de otra pagina (sala.js).
         /// </summary>
         public const string LIGERO = " --no-first-run --no-default-browser-check --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding"
-            + " --disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msEdgeShoppingAssistant,SpareRendererForSitePerProcess";
+            + " --disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msEdgeShoppingAssistant,SpareRendererForSitePerProcess --enable-features=PreferredAudioOutputDevices";
 
         /// <summary>Cuando se abrio la ultima ventana: la de la sala o la musica, y la del administrador.</summary>
         static readonly int[] lanzada = { Environment.TickCount - 60000, Environment.TickCount - 60000 };
@@ -114,9 +115,11 @@ namespace VigilanteLoL
                 cual = sala;
                 if (otra && enSala) Decir(ventana, "{\"t\":\"sala\"}");          // la que esta abierta se cambia a esta
             }
-            IntPtr h = Ventana(esPanel ? VentanaWeb.PANEL : VentanaWeb.SALA);                  // en la sala tambien esta la musica
+            IntPtr h = Ventana(esPanel ? VentanaWeb.PANEL : VentanaWeb.SALA);
+            bool enLaSala = que == "#musica" && h != IntPtr.Zero;                              // alli tambien esta la musica: se le pide que la ensene
+            if (enLaSala && enSala) Decir(ventana, "{\"t\":\"musica\"}");
             if (h == IntPtr.Zero && que == "#musica") h = Ventana(VentanaWeb.MUSICA);
-            if (h != IntPtr.Zero && (que == "#musica" || (esPanel ? panel : ventana) != null || Hace(esPanel) < PACIENCIA)) { Traer(h); return null; }
+            if (h != IntPtr.Zero && (enLaSala || (esPanel ? panel : ventana) != null || Hace(esPanel) < PACIENCIA)) { Traer(h); return null; }
             if (h != IntPtr.Zero)
             {
                 // La abrio el programa antes de cerrarse o de actualizarse, y ya no puede hablar con el: se cambia por otra.
@@ -408,14 +411,17 @@ namespace VigilanteLoL
             }
             m = Regex.Match(t, "^\\{\"t\":\"dentro\",\"sala\":\"([0-9a-f]{0,64})\"\\}$");
             if (m.Success) { if (enSala) Dentro(m.Groups[1].Value); return; }
-            // Solo paginas de YouTube y de Spotify, y en el navegador de la persona: esta ventana no abre nada mas.
-            m = Regex.Match(t, @"^\{""t"":""(abrir|titulo)"",""url"":""(https://(?:www\.youtube\.com|open\.spotify\.com)/[\w./?=&%+-]{0,1500})""\}$");
+            m = Regex.Match(t, "^\\{\"t\":\"pide\",\"n\":(\\d{1,9}),\"a\":\"([\\w/-]{1,60})\",\"con\":\"([A-Za-z0-9+/=]{0,8000})\"\\}$");
             if (m.Success)
             {
-                string u = m.Groups[2].Value;
-                if (m.Groups[1].Value == "titulo") { NetworkStream s = ventana; ThreadPool.QueueUserWorkItem(delegate { if (s != null) Decir(s, Titulo(u)); }); return; }
-                Suena(Navegador);
-                Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + u + "\"").Dispose();
+                NetworkStream s = ventana;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    int codigo = 0; string d = "";
+                    try { d = Recado.Traer(m.Groups[2].Value, m.Groups[3].Length == 0 ? null : Convert.FromBase64String(m.Groups[3].Value), out codigo); }
+                    catch (Exception e) { codigo = 0; Datos.Anotar("No se pudo preguntar por una canción: " + e.Message); }
+                    if (s != null) Decir(s, "{\"t\":\"pedido\",\"n\":" + m.Groups[1].Value + ",\"c\":" + codigo + ",\"d\":" + Comillas(d) + "}");
+                });
                 return;
             }
             if (t.IndexOfAny(new char[] { '\r', '\n' }) >= 0) return;
@@ -431,8 +437,8 @@ namespace VigilanteLoL
         static readonly HashSet<string> suenan = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static void Suena(string ruta) { if (ruta != null) lock (suenan) suenan.Add(ruta); }
         /// <summary>
-        /// Con el se esta oyendo musica: se abrio desde aqui, o se comparte su sonido con la sala. Al abrir el juego no se
-        /// cierra ni se frena, que la cortaria. Dura lo que dure abierta la ventana de la sala o de la musica.
+        /// Su sonido se comparte con la sala: al abrir el juego no se cierra ni se frena, que lo cortaria. Dura lo que dure abierta
+        /// la ventana de la sala.
         /// </summary>
         public static bool PoneMusica(string ruta) { if (ruta == null) return false; lock (suenan) return suenan.Contains(ruta); }
 
@@ -463,37 +469,6 @@ namespace VigilanteLoL
             Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid == pid; });
             string mal = p == null || Reglas.EsDeRiot(p) ? "Ese programa ya no está abierto." : Sonido.Captar(pid, delegate(byte[] d) { if (ventana == s) Decir(s, d, 0x82); });
             if (mal == null) Suena(p.Ruta); else Decir(s, "{\"t\":\"nocapta\",\"por\":" + Comillas(mal) + "}");
-        }
-
-        /// <summary>El navegador que la persona tiene elegido en Windows.</summary>
-        static string Navegador
-        {
-            get
-            {
-                string id = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "ProgId", null) as string;
-                string orden = id == null ? null : Registry.GetValue(@"HKEY_CLASSES_ROOT\" + id + @"\shell\open\command", "", null) as string;
-                Match m = Regex.Match(orden ?? "", "^\"([^\"]+\\.exe)\"|^(\\S+\\.exe)", RegexOptions.IgnoreCase);
-                return m.Success ? m.Groups[1].Value + m.Groups[2].Value : null;
-            }
-        }
-
-        /// <summary>El titulo de un video, segun el servicio publico de YouTube. La ventana no puede pedirlo ella.</summary>
-        static string Titulo(string url)
-        {
-            string titulo = "", autor = "";
-            try
-            {
-                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;            // TLS 1.2
-                HttpWebRequest r = (HttpWebRequest)WebRequest.Create("https://www.youtube.com/oembed?format=json&url=" + Uri.EscapeDataString(url));
-                r.Timeout = r.ReadWriteTimeout = 5000;
-                using (WebResponse x = r.GetResponse()) using (StreamReader l = new StreamReader(x.GetResponseStream(), Encoding.UTF8))
-                {
-                    string j = l.ReadToEnd();
-                    titulo = Regex.Match(j, "\"title\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.){0,300}\")").Groups[1].Value; autor = Regex.Match(j, "\"author_name\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.){0,120}\")").Groups[1].Value;
-                }
-            }
-            catch (Exception) { }                                       // sin titulo tambien se puede guardar
-            return "{\"t\":\"titulo\",\"url\":" + Comillas(url) + ",\"titulo\":" + (titulo == "" ? "\"\"" : titulo) + ",\"autor\":" + (autor == "" ? "\"\"" : autor) + "}";
         }
 
         /// <summary>

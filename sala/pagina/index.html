@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob: https:; connect-src 'self' blob: data: wss://*.workers.dev https://*.workers.dev https://api.audius.co https://open.spotify.com/oembed https://api.github.com/repos/JuanArangoPuentes/vigilante-lol/releases; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; frame-src https://*.workers.dev; connect-src 'self' blob: data: wss://*.workers.dev https://*.workers.dev https://api.github.com/repos/JuanArangoPuentes/vigilante-lol/releases; base-uri 'none'; form-action 'none'">
 <title>Sala de Panas crew</title>
 <link rel="icon" href="logo.jpg">
 <link rel="stylesheet" href="estilo.css">
@@ -22,6 +22,7 @@
     </div>
     <p id="usando"></p>
   </aside>
+  <div id="video" hidden></div>
   <section id="lado">
     <div id="visor" hidden>
       <video id="pantalla" playsinline></video>
@@ -33,16 +34,17 @@
     </div>
     <div id="musica" hidden>
       <div class="columna">
-        <form id="buscar"><input id="que" maxlength="300" placeholder="Nombre de una canción, o un enlace de YouTube o de Spotify" aria-label="Canción o enlace"><button class="principal">Buscar</button></form>
+        <form id="buscar"><input id="que" maxlength="2000" placeholder="Pega un enlace de YouTube o de Spotify, o escribe una canción" aria-label="Enlace o canción" autocomplete="off" spellcheck="false"><button class="principal">Buscar</button></form>
+        <p id="pista" role="status"></p>
+        <div class="linea entre"><div id="destino" class="linea"><label class="linea"><input type="radio" name="para" value="sala">Para todos en la sala</label><label class="linea"><input type="radio" name="para" value="mi">Solo en este equipo</label></div><label class="linea">Volumen<input id="volumen-musica" type="range" min="0" max="100" step="2"></label></div>
+        <div id="halladas"></div>
+        <p id="sin-buscar" class="nota">Vale el enlace de una canción, de un disco o de una lista entera: con pegarlo empieza a sonar aquí mismo, sin abrir nada más. Las de Spotify se buscan en YouTube, que es de donde sale el sonido.</p>
         <div class="linea"><button id="mias" type="button">Añadir canciones del equipo</button><button id="compartir-sonido" type="button">Compartir el sonido de un programa</button></div>
         <div id="suenan" class="linea" hidden></div>
-        <div class="linea entre"><div id="destino" class="linea"><label class="linea"><input type="radio" name="para" value="sala">Para todos en la sala</label><label class="linea"><input type="radio" name="para" value="mi">Solo en este equipo</label></div><label class="linea">Volumen<input id="volumen-musica" type="range" min="0" max="100" step="2"></label></div>
-        <p id="pista" role="status"></p>
-        <div id="halladas"></div>
-        <p id="sin-buscar" class="nota">Aquí salen las canciones que se encuentren. Las del catálogo libre suenan en esta ventana, sin anuncios; las de YouTube y Spotify se abren en su página.</p>
+        <p class="nota">Con el reproductor de YouTube se aceptan sus <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">Condiciones del servicio</a> y la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Política de privacidad de Google</a>.</p>
       </div>
       <div class="columna">
-        <section><h3>Suena</h3><p id="sin-cola" class="nota">Todavía nada. Las canciones que se pongan aquí las oyen todos a la vez.</p><ol id="cola"></ol></section>
+        <section><h3>Suena<span id="van" class="nota"></span></h3><div id="de-cola" class="linea" hidden><button id="anterior" type="button" class="suave">Anterior</button><button id="repetir" type="button" class="suave">Repetir</button><button id="mezclar" type="button" class="suave">Mezclar</button><button id="vaciar" type="button" class="suave">Vaciar</button></div><p id="sin-cola" class="nota"></p><ol id="cola"></ol></section>
         <section><h3>Listas</h3><div id="listas"></div><button id="nueva-lista" type="button">Nueva lista</button></section>
       </div>
     </div>

@@ -70,9 +70,9 @@ progress::-webkit-progress-value { background: var(--ac); }
 output { min-width: 48px; text-align: right; color: var(--texto); }
 
 /* Los iconos son los de Windows. Van detras de la palabra que ya lleva cada boton, asi que no se leen en voz alta. */
-:is(#micro, #sonido, #compartir, #configurar, #salir, #adjuntar, #grande, #ver-chat, #ver-musica, #pausa, #otra, #mias, #compartir-sonido, #nueva-lista, .ver, .ajusta, .borra, #aviso, #usando, .avisos h2, .archivo .titulo, .vacio)::before { content: var(--i) / ""; flex: none; font: 400 16px/1 var(--iconos); }
+:is(#micro, #sonido, #compartir, #configurar, #salir, #adjuntar, #grande, #ver-chat, #ver-musica, #pausa, #otra, #anterior, #repetir, #mezclar, #vaciar, .pon, #mias, #compartir-sonido, #nueva-lista, .ver, .ajusta, .borra, #aviso, #usando, .avisos h2, .archivo .titulo, .vacio)::before { content: var(--i) / ""; flex: none; font: 400 16px/1 var(--iconos); }
 #micro { --i: "\E720"; } #micro.apagado { --i: "\F781"; } #sonido { --i: "\E767"; } #sonido.apagado { --i: "\E74F"; } #compartir { --i: "\E7F4"; } #configurar { --i: "\E713"; } #salir { --i: "\F3B1"; }
-#adjuntar { --i: "\E723"; } #grande { --i: "\E740"; } #ver-chat { --i: "\E8BD"; } #ver-musica { --i: "\E8D6"; } #pausa { --i: "\E768"; } #pausa.suena { --i: "\E769"; } #otra { --i: "\E893"; }
+#adjuntar { --i: "\E723"; } #grande { --i: "\E740"; } #ver-chat { --i: "\E8BD"; } #ver-musica { --i: "\E8D6"; } #pausa { --i: "\E768"; } #pausa.suena { --i: "\E769"; } #otra { --i: "\E893"; } #anterior { --i: "\E892"; } #repetir { --i: "\E8EE"; } #repetir.una { --i: "\E8ED"; } #mezclar { --i: "\E8B1"; } #vaciar { --i: "\E74D"; } .pon { --i: "\E768"; }
 #mias { --i: "\E710"; } #compartir-sonido { --i: "\E767"; } #nueva-lista { --i: "\E710"; } .ver { --i: "\E7F4"; } .ajusta { --i: "\E712"; } .borra { --i: "\E74D"; } #aviso { --i: "\E946"; } #aviso.mal { --i: "\E7BA"; } #usando { --i: "\E7F6"; } .avisos h2 { --i: "\E8D7"; } .archivo .titulo { --i: "\E7C3"; } .vacio { --i: "\E8BD"; }
 
 /* ---------- arriba y mientras no se esta dentro ---------- */
@@ -89,9 +89,12 @@ output { min-width: 48px; text-align: right; color: var(--texto); }
 .dentro #espera, .solo #espera, .admin #espera, .fuera #sala, .admin #sala { display: none; }
 
 /* ---------- la columna de la gente ---------- */
-#sala { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
-aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
-aside header { flex: none; display: flex; flex-direction: column; justify-content: flex-end; min-height: 164px; padding: 0 16px 10px; background: var(--noche) no-repeat, linear-gradient(#14141440, #14141459 34%, #141414e0 66%, var(--panel) 92%), url(logo.jpg) 50% 47% / 324px var(--panel); }
+#sala { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / 300px minmax(0, 1fr); }
+/* El video de YouTube: a la vista siempre que suene algo de alli, y de 200 por 200 como poco. Lo piden sus normas. En la pagina no cambia nunca de sitio, que al moverlo empezaria otra vez: solo de casilla. */
+#video { grid-area: 2 / 1; height: 200px; background: #000; }
+#video iframe { display: block; width: 100%; height: 100%; border: 0; }
+aside { grid-area: 1 / 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+aside header { flex: none; display: flex; flex-direction: column; justify-content: flex-end; min-height: 164px; padding: 0 16px 10px; background: var(--noche) no-repeat, linear-gradient(#14141440, #14141459 34%, #141414e0 66%, var(--panel) 92%), url(logo.jpg) 50% var(--y, 47%) / 324px var(--panel); }
 #nombre-sala { font-size: 34px; overflow-wrap: anywhere; }
 #nombre-sala.larga { font-size: 24px; line-height: 27px; }
 #nombre-sala.larguisima { font-size: 19px; line-height: 22px; }
@@ -130,7 +133,7 @@ aside header { flex: none; display: flex; flex-direction: column; justify-conten
 #gente .habla :focus-visible { outline-color: var(--sobre); }
 #gente .callado .nombre { color: var(--tenue); }
 /* Con mucha gente, todos a la vista. */
-aside:has(.muchos) header { min-height: 104px; background-position: 0 0, 0 0, 50% 45%; }
+aside:has(.muchos) header, #sala:has(#video:not([hidden])) aside header { min-height: 104px; --y: 45%; }
 #gente.muchos li { padding-block: 3px; }
 #gente.muchos li::before { width: 30px; height: 30px; font-size: 15px; }
 #gente.muchos .nombre { line-height: 18px; }
@@ -146,7 +149,7 @@ aside:has(.muchos) header { min-height: 104px; background-position: 0 0, 0 0, 50
 #usando:empty { display: none; }
 
 /* ---------- la pantalla que se comparte ---------- */
-#lado { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; container: lado / inline-size; }
+#lado { grid-area: 1 / 2 / 3 / 3; display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; container: lado / inline-size; }
 #visor { flex: 3 1 0; min-height: 0; display: flex; flex-direction: column; background: #000; }
 #visor video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
 .barra { flex: none; display: flex; align-items: center; gap: 14px; padding: 6px 16px; background: var(--panel); }
@@ -214,11 +217,20 @@ aside:has(.muchos) header { min-height: 104px; background-position: 0 0, 0 0, 50
 #musica label { color: var(--tenue); }
 #musica label:has(:checked) { color: var(--texto); }
 #musica h3 { margin-bottom: 6px; }
+#van { margin-left: 10px; font-family: "Segoe UI", sans-serif; font-stretch: 100%; font-weight: 400; }
+#de-cola { gap: 2px; margin: 0 0 4px -10px; }
+#de-cola button { min-height: 30px; padding-inline: 10px; font-size: 13px; }
+#de-cola button::before { font-size: 14px; }
+#de-cola .activo { background: none; color: var(--ac); }
+#de-cola button:disabled { border-color: #0000; }
 #buscar { display: flex; gap: 8px; }
 #buscar input { flex: 1; }
 #volumen-musica { width: 120px; flex: none !important; }
 #destino { gap: 6px 18px; }
-#pista { padding: 8px 12px; background: var(--fondo-aviso); border-left: 3px solid var(--aviso); }
+#musica .nota a { white-space: nowrap; }
+#pista { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; background: var(--fondo-aviso); border-left: 3px solid var(--aviso); }
+#pista span { flex: 1 1 240px; }
+#pista button { min-height: 30px; font-size: 13px; }
 #pista:empty, #halladas:empty, #halladas:not(:empty) + #sin-buscar { display: none; }
 #halladas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #halladas section > button { margin-top: 6px; padding-inline: 10px; }
@@ -230,6 +242,9 @@ aside:has(.muchos) header { min-height: 104px; background-position: 0 0, 0 0, 50
 .cancion select { width: 98px; padding-right: 24px; }
 .cancion.suena { padding-inline: 10px 6px; background: var(--boton); border-color: var(--boton); }
 .cancion.suena .titulo::before { content: "\E767" / "Sonando:"; margin-right: 8px; font: 400 13px/1 var(--iconos); }
+.cancion + .mas { padding-top: 8px; }
+.dicho .pon { min-height: 22px; padding: 0 8px; font-size: 12px; vertical-align: 1px; color: var(--texto); background: var(--boton); }
+.dicho .pon::before { font-size: 11px; }
 .lista { border: 1px solid var(--borde); margin-bottom: 8px; padding: 0 12px; background: var(--panel); }
 .lista summary { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; list-style: none; }
 .lista summary::before { content: "\E76C" / ""; font: 400 11px/1 var(--iconos); color: var(--tenue); }
@@ -243,8 +258,13 @@ aside:has(.muchos) header { min-height: 104px; background-position: 0 0, 0 0, 50
 
 /* Solo musica: la misma cabecera, a lo ancho, y sin gente. */
 .solo #sala { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.solo #sala:has(#video:not([hidden])) { grid-template-columns: minmax(0, 1fr) 356px; }
+.solo #video { grid-area: 1 / 2; }
+.solo #lado { grid-area: 2 / 1 / 3 / -1; }
+.solo aside header { flex: 1; }
 .solo aside header, .cabecera { min-height: 112px; padding: 0 20px 12px; background: var(--noche-ancha) max(170px, 100%) 0 no-repeat, linear-gradient(90deg, var(--panel) 3%, #141414a6 38%, #14141433 60%, #14141433 84%, var(--panel)) max(170px, 100%) 0 / 570px 100% no-repeat, url(logo.jpg) max(170px, 100%) 39% / 570px no-repeat var(--panel); }
 .solo :is(#gente, #mandos, #usando, #pestanas, #mensajes, #escribir, #destino, #compartir-sonido) { display: none; }
+.solo #sala:has(#video:not([hidden])) aside header { background: var(--noche) no-repeat, linear-gradient(#14141440, #14141459 34%, #141414e0 66%, var(--panel) 92%), linear-gradient(90deg, var(--panel), #14141400 22% 78%, var(--panel)) 50% 0 / 440px 100% no-repeat, url(logo.jpg) 50% 38% / 440px no-repeat var(--panel); }
 .solo #sonando { max-width: none; padding: 8px 20px; }
 .solo #cabeza:not(:has(#sonando:not([hidden]))) { display: none; }
 .solo .linea.entre { justify-content: flex-start; }
@@ -317,11 +337,21 @@ fieldset div.linea { flex-wrap: wrap; }
 
 /* ---------- ventanas pequeñas ---------- */
 @media (max-height: 640px) {
-  aside header { min-height: 104px; background-position: 0 0, 0 0, 50% 45%; }
+  aside header { min-height: 104px; --y: 45%; }
   #nombre-sala { font-size: 28px; line-height: 32px; }
+  #sala:has(#video:not([hidden])) #usando { display: none; }
+}
+@media (max-height: 540px) {
+  body:not(.solo) #sala:has(#video:not([hidden])) aside header { min-height: 60px; background: linear-gradient(90deg, var(--panel) 34%, #14141473 66%, #14141400), url(logo.jpg) 100% 42% / 300px no-repeat var(--panel); }
+  #sala:has(#video:not([hidden])) #mandos { grid-template-columns: repeat(5, 1fr); }
+  #sala:has(#video:not([hidden])) #mandos .ancho { grid-column: auto; }
+  #sala:has(#video:not([hidden])) #mandos button { font-size: 0; }
 }
 @media (max-width: 760px) {
   #sala { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  #sala:has(#video:not([hidden])), .solo #sala:has(#video:not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(200px, 42vw, 300px); }
+  #video { grid-area: 1 / 2; height: auto; min-height: 200px; }
+  #lado { grid-area: 2 / 1 / 3 / -1; }
   aside { max-height: 54vh; }
   aside header { min-height: 84px; background: linear-gradient(90deg, var(--panel) 34%, #14141473 66%, #14141400), url(logo.jpg) 100% 42% / 380px no-repeat var(--panel); }
   #mandos { grid-template-columns: repeat(5, 1fr); }
@@ -332,6 +362,12 @@ fieldset div.linea { flex-wrap: wrap; }
   .cabecera { padding-inline: 16px; }
   .cuerpo { padding-inline: 16px; }
   .titular input { width: 170px; }
+}
+/* La mas pequeña que se puede dejar: caben la gente, los mandos y lo que se este mirando. */
+@media (max-width: 760px) and (max-height: 460px) {
+  body:not(.solo) aside header { display: none; }
+  #mensajes, #musica { min-height: 60px; }
+  #escribir { padding-block: 8px; }
 }
 @container lado (max-width: 460px) {
   #mensajes { grid-template-columns: auto minmax(0, 1fr); }

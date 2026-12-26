@@ -13,8 +13,8 @@ export class Programa extends EventTarget {
   }
   decir(o) {
     if (o.t === 'suenan') setTimeout(() => suceso(this, 'suenan', { l: E.suenan ?? [] }), 20);
-    if (o.t === 'titulo') setTimeout(() => suceso(this, 'titulo', { url: o.url, titulo: 'Vídeo de verdad con su título', autor: 'Un canal' }), 20);
   }
+  async pide(a, con) { return (await fetch('/api/pide', { method: 'POST', body: JSON.stringify({ a, con }) })).json(); }
 }
 
 export class Voz extends EventTarget {
@@ -51,7 +51,7 @@ export class Red extends EventTarget {
     suceso(this, 'permisos'); suceso(this, 'cambio');
     suceso(this, 'chat', { t: 'historia', l: E.chat ?? [], mas: !!E.mas });
     for (const [id, w, h, tono] of E.fotos ?? []) suceso(this, 'chat', { t: 'foto', id, datos: foto(w, h, tono) });
-    if (E.cola) suceso(this, 'dicho', { p: this.gente.get('p0') ?? {}, m: { t: 'musica', e: { v: 1, por: 'x', cola: E.cola, i: 0, suena: true, t: E.va ?? 134, en: performance.now() } } });
+    if (E.cola) for (const m of [{ t: 'cola', cv: 'c1', de: '', k: 0, n: 1, fuera: [], c: E.cola }, { t: 'musica', e: { v: 1, por: 'x', cv: 'c1', i: 0, suena: true, rep: E.rep ?? 0, t: E.va ?? 134, en: performance.now() } }]) suceso(this, 'dicho', { p: this.gente.get('p0') ?? {}, m });
   }
   quien() {} decir(o) { Object.assign(this.estado, o); suceso(this, 'cambio'); }
   pedir() {} sonar() {} hablar() {} salir() { this.vivo = false; }

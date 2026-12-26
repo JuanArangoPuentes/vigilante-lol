@@ -6,6 +6,8 @@ import { api, panel } from './admin.js';
 import { Charla, pesa, avance } from './charla.js';
 import { reales, corto, bluetooth } from './aparatos.js';
 import { Musica } from './musica.js';
+import { Tele } from './tele.js';
+import { Catalogo, enlace } from './catalogo.js';
 import { Listas } from './listas.js';
 import { monta } from './pestana.js';
 
@@ -29,7 +31,7 @@ let guardando;
 const guarda = () => { clearTimeout(guardando); guardando = setTimeout(() => programa.decir({ t: 'ajustes', ajustes: aj }), 400); };
 
 const programa = new Programa(), caras = new Map(), estado = { micro: true, sonido: true, pantalla: false, juego: false, musica: false };
-let yo, voz, red, charla, musica, listas, pestana, reloj, ultima = 0, mirando = null, tarde = 0, repetida = false;
+let yo, voz, red, charla, musica, catalogo, listas, pestana, reloj, ultima = 0, mirando = null, tarde = 0, repetida = false;
 
 // ---------------------------------------------------------------- la ventana
 // La del programa (VentanaWeb.cs) no se cierra con la X si se esta en una sala o suena musica: se esconde, y todo sigue. Si es de Edge no hay nada de esto, y cerrar es salir.
@@ -37,8 +39,8 @@ const propia = globalThis.chrome?.webview;
 let viva = '', proceso = 0;
 /** Lo que se cortaria al cerrar: lo saben la ventana y el programa. */
 function vive() {
-  const q = red ? 'sala' : musica?.ahora && musica.e.suena ? 'musica' : '';
-  if (q !== viva) { viva = q; propia?.postMessage('vive ' + q); programa.decir({ t: 'vive', que: q }); }
+  const q = red ? 'sala' : musica?.ahora && musica.e.suena ? 'musica' : '', v = (q && musica ? (musica.tele.marco ? ' video' : '') + (musica.arrancando ? ' abre' : '') : '') + (programa.abierto ? '' : ' sola');
+  if (q + v !== viva) { viva = q + v; propia?.postMessage('vive ' + viva); programa.decir({ t: 'vive', que: q }); }
 }
 /** Hay algo que la persona tiene que ver: si la ventana esta escondida vuelve a la barra de tareas, sin ponerse delante de un juego. */
 const ensena = () => propia?.postMessage('ensena');
@@ -125,7 +127,13 @@ function pita(hz) {
 // ---------------------------------------------------------------- sonido
 /** Al quedarse sin salida (audifonos desenchufados, el sonido de Windows que se reinicia), el navegador da el <audio> por roto, y pedirle otra vez el mismo aparato no hace nada: hay que pasar antes por otro. Sin microfono no hay permiso para saber que aparatos hay y suena por el de Windows, que tiene dos nombres: '' y 'default'. */
 const alSonido = async a => { const id = voz.sonido?.deviceId ?? ''; if (!a.setSinkId) return; try { if (a.error) await a.setSinkId(id ? '' : 'default'); await a.setSinkId(id); } catch { /* ese aparato ya no esta: se elegira otro */ } };
-function sonidos() { for (const c of caras.values()) { alSonido(c.audio); alSonido(c.otro); } alSonido(musica.audio); }      // si hay audífonos, por los altavoces del equipo no sale nada
+function sonidos() { for (const c of caras.values()) { alSonido(c.audio); alSonido(c.otro); } alSonido(musica.audio); prefiere?.(voz.sonido?.deviceId ?? '').catch(() => {}); }      // si hay audífonos, por los altavoces del equipo no sale nada
+/** El reproductor de YouTube es de otra pagina y a el no se le puede decir por donde sonar, pero al navegador si: por aqui, todo lo que no diga otra cosa. Uno viejo no sabe, y suena por el aparato de Windows: al menos que se sepa. */
+const prefiere = navigator.mediaDevices?.setPreferredSinkId?.bind(navigator.mediaDevices);
+function porOtro() {
+  const de = voz?.lista?.find(d => d.kind === 'audiooutput' && d.deviceId === 'default'); if (prefiere || !red || !musica.tele.marco || !voz.sonido || !de || de.groupId === voz.sonido.groupId) return;
+  avisa(`Las canciones de YouTube no suenan por ${corto(voz.sonido)}, sino por el aparato que tiene elegido Windows. Se cambia en la configuración de sonido de Windows.`, true);
+}
 let rotas = 0, rompio = 0, arregla;
 /** Se ha roto, y a lo mejor el aparato vuelve a ser el mismo: se le pide otra vez, esperando cada vez mas, hasta cada diez segundos. */
 function rota() {
@@ -252,20 +260,27 @@ document.addEventListener('visibilitychange', () => { if (mirando) { if (documen
 
 // ---------------------------------------------------------------- musica
 function conMusica(r, quien) {
-  musica = new Musica(r, r && charla, quien); musica.volumen = aj.musica / 100;
+  const web = yo.servidor.replace(/^ws/, 'http');
+  catalogo ??= new Catalogo((a, con) => programa.pide(a, con), async q => (await (await fetch(web + '/api/buscar', { method: 'POST', body: JSON.stringify({ sesion: yo.sesion, q }), signal: AbortSignal.timeout(12_000) })).json()).l ?? null, new Memoria());
+  musica = new Musica({ red: r, charla: r && charla, yo: quien, tele: new Tele($('video'), web + '/reproductor'), catalogo }); musica.volumen = aj.musica / 100; musica.tele.addEventListener('marco', () => { vive(); porOtro(); });
   listas ??= new Listas(programa, yo.listas);
-  pestana = monta({ musica, listas, programa, yo, avisa, regula, enSala: () => !!red });
+  pestana = monta({ musica, catalogo, listas, avisa, regula });
   musica.addEventListener('cambio', () => { vive(); teclado(); });
   regula($('volumen-musica'), aj.musica);
+}
+/** Que video es cada cancion que ya se ha buscado, para no volver a preguntarlo. Se queda en este equipo; las mas viejas se olvidan. */
+class Memoria extends Map {
+  constructor() { let l; try { l = JSON.parse(localStorage.encontradas); } catch { /* todavia no hay */ } super(Array.isArray(l) ? l : []); this.lista = true; }
+  set(k, v) { if (!this.lista) return super.set(k, v); this.delete(k); super.set(k, v); while (this.size > 3000) this.delete(this.keys().next().value); try { localStorage.encontradas = JSON.stringify([...this]); } catch { /* no cabe: se vuelve a buscar */ } return this; }
 }
 /** Las teclas de musica del teclado y el cuadro del volumen de Windows: con la ventana escondida, es lo que hay a mano. */
 function teclado() {
   const s = navigator.mediaSession, c = musica.ahora, m = musica; if (!s) return;
-  s.metadata = c ? new MediaMetadata({ title: c.titulo, artist: c.artista }) : null; s.playbackState = !c ? 'none' : m.e.suena ? 'playing' : 'paused';
-  for (const [que, f] of [['play', () => m.pausar(false)], ['pause', () => m.pausar(true)], ['nexttrack', () => m.siguiente()]]) s.setActionHandler(que, c ? f : null);
+  s.metadata = c ? new MediaMetadata({ title: c.titulo, artist: c.artista }) : null; s.playbackState = !c ? 'none' : m.sonando ? 'playing' : 'paused';
+  for (const [que, f] of [['play', () => m.pausar(false)], ['pause', () => m.pausar(true)], ['nexttrack', () => m.siguiente()], ['previoustrack', () => m.anterior()]]) s.setActionHandler(que, c ? f : null);
 }
 $('volumen-musica').oninput = e => { aj.musica = +e.target.value; musica.volumen = aj.musica / 100; otros(); guarda(); };
-setInterval(() => pestana?.tiempo(), 1000);
+setInterval(() => { pestana?.tiempo(); vive(); }, 1000);
 function verMusica(si) {
   $('musica').hidden = !si; $('mensajes').hidden = $('escribir').hidden = si;
   $('ver-chat').setAttribute('aria-selected', !si); $('ver-musica').setAttribute('aria-selected', si);
@@ -285,7 +300,7 @@ let grifo = null;
 function callaPrograma() {
   $('suenan').hidden = true; $('compartir-sonido').textContent = 'Compartir el sonido de un programa'; $('compartir-sonido').classList.remove('activo');
   if (!red?.programa) return;
-  programa.alSonar = null; programa.decir({ t: 'capta', pid: 0 }); red.sonar(null); grifo?.disconnect(); grifo = null; voz.prestar(false); $('pista').textContent = '';
+  programa.alSonar = null; programa.decir({ t: 'capta', pid: 0 }); red.sonar(null); grifo?.disconnect(); grifo = null; voz.prestar(false); pestana.dice('');
 }
 $('compartir-sonido').onclick = () => { if (red.programa) return callaPrograma(); if ($('suenan').hidden) programa.decir({ t: 'suenan', pid: proceso }); else $('suenan').hidden = true; };
 programa.addEventListener('suenan', e => {
@@ -300,7 +315,7 @@ async function captar(p) {
   sale.stream.getAudioTracks()[0].contentHint = 'music';
   programa.alSonar = d => grifo?.port.postMessage(d, [d]);
   programa.decir({ t: 'capta', pid: p.pid }); await red.sonar(sale.stream);
-  $('compartir-sonido').textContent = 'Dejar de compartir el sonido'; $('compartir-sonido').classList.add('activo'); $('pista').textContent = `La sala está oyendo ${p.nombre}.`;
+  $('compartir-sonido').textContent = 'Dejar de compartir el sonido'; $('compartir-sonido').classList.add('activo'); pestana.dice(`La sala está oyendo ${p.nombre}.`);
 }
 programa.addEventListener('nocapta', e => { callaPrograma(); avisa(e.dato.por, true); });
 
@@ -388,7 +403,8 @@ const tarjetas = new Map();                                     // id del archiv
 function conEnlaces(e, t) {
   let i = 0;
   for (const m of t.matchAll(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g)) {
-    e.append(t.slice(i, m.index)); const a = crea('a', '', m[0]); a.href = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer'; e.append(a); i = m.index + m[0].length;
+    e.append(t.slice(i, m.index)); const a = crea('a', '', m[0]), x = enlace(m[0]); a.href = m[0]; a.target = '_blank'; a.rel = 'noopener noreferrer'; e.append(a); i = m.index + m[0].length;
+    if (x && !x.no) { const b = crea('button', 'pon suave', 'Poner'); b.type = 'button'; b.title = 'Que suene en la sala'; b.onclick = () => { verMusica(true); pestana.enlaces(m[0]); }; e.append(' ', b); }
   }
   e.append(t.slice(i));
 }
@@ -475,12 +491,15 @@ function ampliar(m) {
 $('cerrar-foto').onclick = () => $('foto').close(); $('foto').onclick = e => { if (e.target === $('foto')) $('foto').close(); };
 
 const alto = () => { const t = $('texto'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
-$('escribir').onsubmit = e => { e.preventDefault(); const m = /^\/m(?:usica|úsica)?\s+(.+)$/i.exec($('texto').value.trim()); if (m) { verMusica(true); pestana.busqueda(m[1]); } else charla.decir($('texto').value); $('texto').value = ''; alto(); $('texto').focus(); };
+$('escribir').onsubmit = e => { e.preventDefault(); const m = /^\/(?:m|p|musica|música|play|pon)\s+(.+)$/is.exec($('texto').value.trim()); if (m) { verMusica(true); pestana.pide(m[1], true); } else charla.decir($('texto').value); $('texto').value = ''; alto(); $('texto').focus(); };
 $('texto').oninput = alto;
 $('texto').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('escribir').requestSubmit(); } };
 $('adjuntar').onclick = () => $('archivos').click();
 $('archivos').onchange = e => { charla.ofrecer(e.target.files); e.target.value = ''; };
-addEventListener('paste', e => { const f = [...e.clipboardData?.files ?? []]; if (red && f.length) { e.preventDefault(); charla.ofrecer(f); } });
+addEventListener('paste', e => {
+  const f = [...e.clipboardData?.files ?? []]; if (red && f.length) { e.preventDefault(); return charla.ofrecer(f); }
+  if (musica && (red || document.body.className === 'solo') && !$('musica').hidden && !e.target.closest?.('input, textarea')) pestana.enlaces(e.clipboardData?.getData('text') ?? '');          // con la musica delante, un enlace vale pegado en cualquier sitio
+});
 let encima = 0;
 const conArchivos = e => red && e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', e => { if (conArchivos(e)) { encima++; document.body.classList.add('arrastra'); } });
@@ -495,13 +514,14 @@ for (const e of document.querySelectorAll('input[type=range]')) desliza(e);
   // La abre el programa, asi que esta ahi: si no contesta a la primera se le llama otra vez.
   for (const ms of [300, 1500, 0]) {
     try { yo = await programa.conectar({ '#musica': 'musica', '#admin': 'panel' }[location.hash] ?? 'programa'); break; } catch { if (repetida) return; }
-    if (!ms) { $('dice').textContent = 'Esta ventana se abre desde Panas crew game boost, en el apartado «Sala de voz».'; return; }
+    if (!ms) { $('dice').textContent = `Esta ventana se abre desde Panas crew game boost, en el apartado «${{ '#musica': 'Música', '#admin': 'Administración' }[location.hash] ?? 'Sala de voz'}».`; return; }
     await new Promise(r => setTimeout(r, ms));
   }
   const tinta = c => { if (/^#[0-9a-f]{6}$/i.test(c)) document.documentElement.style.setProperty('--ac', c); };       // el color del programa, tambien si se cambia con esto abierto
   tinta(yo.color); programa.addEventListener('color', e => tinta(e.dato.color));
   programa.addEventListener('listas', e => listas?.poner(e.dato.listas));
   programa.addEventListener('sala', () => location.reload());                      // en el programa se ha elegido otra sala
+  programa.addEventListener('musica', () => verMusica(true));                      // o «Música», en su menú
   programa.addEventListener('cierra', () => { fuera('Se ha salido desde el programa.'); window.close(); });
   try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; } catch { /* los de fabrica */ }
   estado.juego = yo.juego;

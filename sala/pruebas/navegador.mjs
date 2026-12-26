@@ -47,7 +47,7 @@ export class Participante {
     const p = this;
     abiertos.add(p);                                            // desde ya: si algo falla, tambien hay que cerrarlo
     if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'), 30_000)) throw new Error('no arranca: ' + p.nombre + ' (' + f + ')');
-    const puerto = readFileSync(f, 'utf8').split('\n')[0];
+    const puerto = p.puerto = readFileSync(f, 'utf8').split('\n')[0];
     const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page' && x.webSocketDebuggerUrl), 30_000);
     if (!hoja) throw new Error('sin ninguna página: ' + p.nombre);
     p.ws = new WebSocket(hoja.webSocketDebuggerUrl);
@@ -79,6 +79,15 @@ export class Participante {
     const r = await this.orden('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r.result?.exceptionDetails) throw new Error(this.nombre + ': ' + (r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text));
     return r.result?.result?.value;
+  }
+  /** Por que aparatos esta saliendo sonido, lo haga la pagina que lo haga: lo cuenta el propio navegador en la suya para programadores. */
+  async salidas() {
+    const h = await (await fetch(`http://127.0.0.1:${this.puerto}/json/new?edge://media-internals`, { method: 'PUT' })).json(), w = new WebSocket(h.webSocketDebuggerUrl); await new Promise(r => { w.onopen = r; });
+    const r = new Promise(r => { w.onmessage = e => { const m = JSON.parse(e.data); if (m.id === 1) r(m.result.result.value ?? []); }; });
+    w.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { awaitPromise: true, returnByValue: true, expression: `(async () => {
+      const e = ms => new Promise(r => setTimeout(r, ms)), l = []; await e(600); document.getElementById('audio-tab-button').click(); await e(200);
+      for (const x of document.querySelectorAll('#audio-output-stream-list .tree-item-header')) { x.click(); await e(60); const t = document.getElementById('audio-property-table').innerText; if (/status\\s+"started"/.test(t)) l.push(/device_id\\s+"([^"]*)"/.exec(t)?.[1]); } return l; })()` } }));
+    const l = await r; await fetch(`http://127.0.0.1:${this.puerto}/json/close/${h.id}`); return l;
   }
   async foto(f) { const r = await this.orden('Page.captureScreenshot', { format: 'png' }); (await import('node:fs')).writeFileSync(f, Buffer.from(r.result.data, 'base64')); }
   async ir(url) {

@@ -310,7 +310,7 @@ namespace VigilanteLoL
         {
             Panel p = new Panel(); p.BackColor = Tema.Fondo; p.Size = new Size(P(w), P(h)); suelo.Controls.Add(p);
             Panel lado = En(p, new Panel(), 0, 0, 184, h); lado.BackColor = Tema.Panel; En(lado, new Marca(), 0, 8, 0, 0); int y = 96;
-            foreach (string s in new string[] { "Panel", "Juego", "Aplicaciones", "Partidas", "Estado", "Sala de voz", "Ajustes", "Administración" }) { Opcion o = En(lado, new Opcion(s, null), 0, y, 0, 0); o.Elegida = s == abierto; if (s == "Administración") o.Cuantos = 1; y += 40; }
+            foreach (string s in new string[] { "Panel", "Juego", "Aplicaciones", "Partidas", "Estado", "Sala de voz", "Música", "Ajustes", "Administración" }) { Opcion o = En(lado, new Opcion(s, null), 0, y, 0, 0); o.Elegida = s == abierto; if (s == "Administración") o.Cuantos = 1; y += 40; }
             Texto(lado, "Versión 2.8", Tema.F(9), Tema.Tenue, 16, h - 32, 0, 0);
             return p;
         }

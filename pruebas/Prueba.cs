@@ -311,7 +311,7 @@ namespace VigilanteLoL
             ver("si el navegador integrado se niega a algo, la ventana no se cae " + escapa, escapa == "");
             string r = pide("GET " + ficha + " HTTP/1.1\nHost: " + casa + "\n\n");
             ver("sirve la ventana", r.StartsWith("HTTP/1.1 200") && r.Contains("<title>Sala de Panas crew") && r.TrimEnd().EndsWith("</html>"));
-            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "listas.js", "pestana.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "admin.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
+            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "tele.js", "catalogo.js", "listas.js", "pestana.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "admin.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
             ver("sin la ficha no contesta", pide("GET /" + new string('0', 32) + "/ HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET / HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a una web que se haga pasar por este equipo", pide("GET " + ficha + " HTTP/1.1\nHost: malo.example\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a rutas raras", pide("GET " + ficha + "../ajustes.txt HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET " + ficha + "nada.js HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
@@ -347,10 +347,12 @@ namespace VigilanteLoL
                 for (int i = 0; i < largo.Length; i += 30000) w.SendAsync(new ArraySegment<byte>(largo, i, Math.Min(30000, largo.Length - i)), System.Net.WebSockets.WebSocketMessageType.Text, i + 30000 >= largo.Length, CancellationToken.None).Wait(3000);
                 for (int i = 0; i < 20 && !File.Exists(donde); i++) Thread.Sleep(100);
                 Thread.Sleep(200); ver("guarda las listas de canciones, aunque sean largas", File.Exists(donde) && new FileInfo(donde).Length > 90000 && File.ReadAllText(donde).StartsWith("[{\"id\":\"1\""));
-                foreach (string x in new string[] { "file:///C:/Windows/notepad.exe", "https://malo.example/", "https://www.youtube.com.malo.example/", "https://www.youtube.com/\\\" & calc", "ms-settings:" }) di("{\"t\":\"abrir\",\"url\":\"" + x + "\"}");
+                foreach (string x in new string[] { "https://malo.example/", "ytm/../../malo", "ytm/player", "sp/track/corto", "" }) di("{\"t\":\"pide\",\"n\":7,\"a\":\"" + x + "\",\"con\":\"\"}");
+                const string NO = "{\"t\":\"pedido\",\"n\":7,\"c\":0,\"d\":\"\"}";                    // a las otras tres, ni eso
+                string np = oye(3000) + oye(3000); ver("lo que no es de la lista ni lo pregunta: contesta que no ha llegado", np == NO + NO);
                 di("{\"t\":\"suenan\",\"pid\":0}"); string sn = oye(6000); ver("dice que programas suenan (" + sn.Length + ")", sn.StartsWith("{\"t\":\"suenan\",\"l\":[") && sn.EndsWith("]}"));
                 di("{\"t\":\"capta\",\"pid\":999999999}"); string nc = oye(6000); ver("y si el que se elige ya no esta, lo dice", nc.StartsWith("{\"t\":\"nocapta\""));
-                ver("solo abre paginas de YouTube y de Spotify", !Sala.PoneMusica(@"C:\Windows\notepad.exe") && Suenan() == 0);
+                string bien = Direcciones(); ver("de las canciones solo pregunta a YouTube y a Spotify " + bien, bien == "" && Suenan() == 0);
                 using (System.Diagnostics.Process yo = System.Diagnostics.Process.GetCurrentProcess()) ver("lo que pone musica no se cierra al jugar", ProtegeYo(yo.MainModule.FileName));
                 File.Delete(donde);
                 Reglas.EnPartida = true; string j = oye(2000); Reglas.EnPartida = false;
@@ -400,9 +402,11 @@ namespace VigilanteLoL
                 else if (o[0] == "latir") Cuenta.Latir();
                 else if (o[0] == "olvido") r = Cuenta.Olvido(o[1]);
                 else if (o[0] == "salir") Cuenta.Salir();
+                else if (o[0] == "desvio") Recado.Desvio = o[1];            // YouTube y Spotify, de mentira
                 else if (o[0] == "ventana") AbrirVentana();
                 else if (o[0] == "abre") r = PideVentana(o.Length > 1 ? o[1] : "");
-                else if (o[0] == "equis" || o[0] == "como") { Console.WriteLine(DeFuera(o[0], o[1])); continue; }
+                else if (" equis como tapa vela ".Contains(" " + o[0] + " ")) { Console.WriteLine(DeFuera(o[0], o[1])); continue; }
+                else if (o[0] == "destapa") laVentana.Invoke(new Action(tapa.Close));
                 else if (o[0] == "guarda") { Console.WriteLine(Guardar(o[1])); continue; }
                 else if (o[0] == "icono") { Console.WriteLine(((string)laVentana.Invoke(new Func<string>(delegate { return ElIcono(o.Length > 1 ? o[1] : null); }))).Replace("\n", " / ")); continue; }
                 else if (" textos pulsa escribe foto ".Contains(" " + o[0] + " ")) { try { r = (string)laVentana.Invoke(new Func<string>(delegate { return EnLaVentana(o); })); } catch (Exception e) { r = "ERROR " + e.Message; } Console.WriteLine(r.Replace("\t", " ").Replace("\r", "").Replace("\n", " ")); continue; }
@@ -427,7 +431,19 @@ namespace VigilanteLoL
             h.SetApartmentState(ApartmentState.STA); h.Start(); h.Join();
             return r;
         }
-        /// <summary>La ventana de la sala o de la musica que abrio esta prueba, vista desde fuera: «equis» le pulsa la X; «como» dice como esta.</summary>
+        /// <summary>Lo que hace un juego a pantalla completa: ponerse delante. O un rotulo de otro programa, que ocupa lo mismo pero deja ver lo de debajo.</summary>
+        sealed class Tapa : System.Windows.Forms.Form
+        {
+            [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out System.Drawing.Rectangle r);
+            [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr tras, int x, int y, int ancho, int alto, int como);
+            readonly IntPtr de;
+            public Tapa(IntPtr de, bool velo) { this.de = de; FormBorderStyle = System.Windows.Forms.FormBorderStyle.None; AutoScaleMode = System.Windows.Forms.AutoScaleMode.None; ShowInTaskbar = false; if (velo) Opacity = 0.3; }
+            protected override bool ShowWithoutActivation { get { return true; } }
+            protected override System.Windows.Forms.CreateParams CreateParams { get { System.Windows.Forms.CreateParams p = base.CreateParams; p.ExStyle |= 0x08000080; return p; } }          // ni coge el teclado ni sale en la barra
+            protected override void OnShown(EventArgs e) { base.OnShown(e); System.Drawing.Rectangle r; GetWindowRect(de, out r); SetWindowPos(Handle, new IntPtr(-1), r.X, r.Y, r.Width - r.X, r.Height - r.Y, 0x10); }          // ahi, ancho y alto son el otro borde
+        }
+        static Tapa tapa;
+        /// <summary>La ventana de la sala o de la musica que abrio esta prueba, vista desde fuera: «equis» le pulsa la X; «como» dice como esta; «tapa» y «vela» le ponen otra encima.</summary>
         static string DeFuera(string que, string titulo)
         {
             for (IntPtr h = IntPtr.Zero; (h = Nativo.FindWindowEx(IntPtr.Zero, h, null, titulo)) != IntPtr.Zero; )
@@ -436,6 +452,7 @@ namespace VigilanteLoL
                 Proc p = Foto.Tomar().Find(delegate(Proc x) { return x.Pid == pid; });
                 if (p == null || !System.Reflection.Assembly.GetExecutingAssembly().Location.Equals(p.Ruta, StringComparison.OrdinalIgnoreCase)) continue;
                 if (que == "equis") { Nativo.PostMessage(h, 0x0112, new IntPtr(0xF060), IntPtr.Zero); return "pulsada"; }
+                if (que == "tapa" || que == "vela") { laVentana.Invoke(new Action(delegate { tapa = new Tapa(h, que == "vela"); tapa.Show(); })); return "puesta"; }
                 return !Nativo.IsWindowVisible(h) ? "escondida" : (Nativo.GetWindowLong(h, -16) & 0x20000000) != 0 ? "minimizada" : "a la vista";
             }
             return "no está";
@@ -512,6 +529,20 @@ namespace VigilanteLoL
         }
         static HashSet<string> LosQueSuenan { get { return (HashSet<string>)typeof(Sala).GetField("suenan", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null); } }
         static int Suenan() { return LosQueSuenan.Count; }
+        /// <summary>A donde pregunta por las canciones, y a donde no hay manera de que pregunte.</summary>
+        static string Direcciones()
+        {
+            string id = "3AhXZa8sUQht0UEdBJgpGc", mal = "";
+            string[][] si =
+            {
+                new string[] { "ytm/search", "https://music.youtube.com/youtubei/v1/search?prettyPrint=false" }, new string[] { "ytm/browse", "https://music.youtube.com/youtubei/v1/browse?prettyPrint=false" },
+                new string[] { "yt/search", "https://www.youtube.com/youtubei/v1/search?prettyPrint=false" }, new string[] { "oe/T_FkEw27XJ0", "https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DT_FkEw27XJ0" },
+                new string[] { "sp/playlist/" + id, "https://open.spotify.com/embed/playlist/" + id }, new string[] { "spl/hRkBrwub9xb", "https://spotify.link/hRkBrwub9xb" }
+            };
+            foreach (string[] x in si) if (Recado.Direccion(x[0]) != x[1]) mal += x[0] + " ";
+            foreach (string x in new string[] { "", "ytm/", "ytm/player", "ytm/search/../player", "yt/next", "yt/search\n", "oe/corto", "oe/T_FkEw27XJ0&x=1", "sp/user/" + id, "sp/track/" + id + "/x", "sp/track/../" + id, "spl/a.b/c", "spl/", "https://malo.example/", "file:///C:/Windows/win.ini" }) if (Recado.Direccion(x) != null) mal += "«" + x + "» ";
+            return mal;
+        }
         static bool ProtegeYo(string ruta) { LosQueSuenan.Add(ruta); bool r = Sala.PoneMusica(ruta.ToUpperInvariant()); LosQueSuenan.Clear(); return r && !Sala.PoneMusica(ruta); }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte tecla, byte codigo, uint como, UIntPtr extra);
 

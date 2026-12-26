@@ -16,8 +16,8 @@ const igual = n => Array.from(n.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''
 /** Las listas de canciones de dos equipos que las cambiaron sin saber uno del otro: quedan las de los dos. Puede volver alguna
  *  cancion que se habia quitado, pero no se pierde ninguna. */
 const juntar = (unas, otras) => {
-  const lee = t => { try { return JSON.parse(t).filter(q => q && Array.isArray(q.canciones)); } catch { return []; } }, r = lee(otras), por = new Map(r.map(q => [q.id, q]));
-  for (const q of lee(unas)) { const x = por.get(q.id); if (!x) { r.push(q); continue; } const hay = new Set(x.canciones.map(c => c?.ref)); for (const c of q.canciones) if (!hay.has(c?.ref)) x.canciones.push(c); }
+  const lee = t => { try { return JSON.parse(t).filter(q => q && Array.isArray(q.canciones)); } catch { return []; } }, cual = c => c?.ref || c?.sp || c?.titulo, r = lee(otras), por = new Map(r.map(q => [q.id, q]));
+  for (const q of lee(unas)) { const x = por.get(q.id); if (!x) { r.push(q); continue; } const hay = new Set(x.canciones.map(cual)); for (const c of q.canciones) if (!hay.has(cual(c))) x.canciones.push(c); }
   return JSON.stringify(r);
 };
 const CLAVE = /^[0-9a-f]{64}$/, T = v => typeof v === 'string' ? v : '', esClave = v => CLAVE.test(T(v));

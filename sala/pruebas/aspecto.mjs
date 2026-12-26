@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Participante, cerrarTodos, espera, hasta } from './navegador.mjs';
 import { pagina } from '../servidor/puertas.js';
+import { contesta, REPRODUCTOR } from './mentira.mjs';
 const [dir, fotos = '-', solo = ''] = process.argv.slice(2); let U;
 const TIPO = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg', json: 'application/json' };
 
@@ -21,15 +22,15 @@ const LARGO = [...Array.from({ length: 14 }, (_, i) => m('abcl'[i % 4], (90 - i)
   m('b', 40 * MIN, '', f('g2', 'una carpeta entera con un nombre larguísimo que no cabe en un renglón, de las vacaciones de diciembre.zip', 48 * 1024 * MB)), m('b', 39 * MIN, '', f('g3', 'video.mkv', 1400 * MB)), m('c', 38 * MIN, '', f('g4', 'notas.txt', 812)), m('c', 37 * MIN, '', f('g5', 'mapa.zip', 90 * MB)), m('a', 36 * MIN, '', f('g6', 'mio.rar', 350 * MB))];
 const GENTE = [{ nombre: 'Beto', habla: true }, { nombre: 'Caro', micro: false }, { nombre: 'Leo', pantalla: true }];
 const DIEZ = [{ nombre: 'Beto', habla: true }, { nombre: 'Caro', micro: false }, { nombre: 'Leo', pantalla: true }, { nombre: 'NombreDeVeinticuatroLetr', juego: true }, { nombre: 'Nico', sonido: false }, { nombre: 'Rafa', musica: true }, { nombre: 'Santiago_2009', va: 'connecting' }, { nombre: 'WWWWWWWWWWWWWWWWWWWWWWWW', mudo: true }, { nombre: 'Ñandú', va: 'failed' }];
-const cancion = (id, titulo, artista, dura, puso) => ({ id, tipo: 'audius', ref: 'abc' + id, titulo, artista, dura, de: 'b', puso });
-const COLA = [cancion('k1', 'Noche de clasificatorias', 'Los del Barrio', 220, 'Beto'), cancion('k2', 'Un título larguísimo que tampoco cabe entero en su renglón por mucho que se quiera, remezcla de medianoche', 'Un artista de nombre también muy largo', 301, 'Caro'), cancion('k3', 'Corta', '', 61, 'Ana')];
-const LISTAS = [{ id: 'l1', nombre: 'Para jugar', canciones: [{ tipo: 'youtube', ref: 'video1abcde', titulo: 'Una de YouTube', artista: 'Canal', dura: 0 }, { tipo: 'audius', ref: 'abc12', titulo: 'Una libre', artista: 'Quien sea', dura: 200 }, { tipo: 'spotify', ref: 'track/1', titulo: 'Una de Spotify', artista: '', dura: 0 }] }, { id: 'l2', nombre: 'Vacía', canciones: [] }, { id: 'l3', nombre: 'Un nombre de lista de los más largos que se admiten aquí, 60', canciones: [] }];
+const cancion = (id, ref, titulo, artista, dura, puso, mas) => ({ id, tipo: 'youtube', ref, titulo, artista, dura, de: 'b', puso, ...mas });
+const COLA = [cancion('k1', 'perro000003', 'Noche de clasificatorias', 'Los del Barrio', 200, 'Beto'), cancion('k2', 'larga000001', 'Un título larguísimo que tampoco cabe entero en su renglón por mucho que se quiera, remezcla de medianoche', 'Un artista de nombre también muy largo', 301, 'Caro'), cancion('k3', 'corta000001', 'Corta', '', 61, 'Ana')];
+/** De todo lo que puede pasarle a una cancion, y tantas que no se pintan de una vez. */
+const RARAS = [cancion('r1', '', 'Una de Spotify que se está buscando', 'Los Ejemplos', 0, 'Beto', { sp: 'z'.repeat(22) }), cancion('r2', '', 'No está', 'Nadie', 99, 'Caro', { mal: 'noesta' }), cancion('r3', 'duena000001', 'Con dueño', 'Los Ejemplos', 30, 'Ana', { mal: 'prohibida' }), cancion('r4', 'directo0001', 'Radio en directo', 'Emisora', 21600, 'Ana'), ...Array.from({ length: 60 }, (_, i) => cancion('s' + i, 'larga000001', 'Pista ' + (i + 1), 'Varios', 150 + i, 'Beto'))];
+const LISTAS = [{ id: 'l1', nombre: 'Para jugar', canciones: [{ tipo: 'youtube', ref: 'video1abcde', titulo: 'Una de YouTube', artista: 'Canal', dura: 0 }, { tipo: 'youtube', ref: '', sp: 'x'.repeat(22), titulo: 'Una de Spotify con un nombre de los que no caben en un renglón, ni de lejos', artista: 'Quien sea', dura: 200 }, { tipo: 'archivo', ref: '00000000-0000-4000-8000-000000000000', titulo: 'Una propia', artista: '', dura: 61, tam: 5, mime: 'audio/mpeg' }] }, { id: 'l2', nombre: 'Vacía', canciones: [] }, { id: 'l3', nombre: 'Un nombre de lista de los más largos que se admiten aquí, 60', canciones: [] }];
 const cuenta = (i, nombre, x = {}) => ({ id: 'c' + i, nombre, codigo: 'R3V' + (i % 10) + '-8HT' + (i % 7), creada: HOY - (40 - i) * DIA, version: '2.8', vista: HOY - i * 7 * HORA, activa: false, ...x });
 const CUENTAS = [cuenta(1, 'Mando', { admin: true, activa: true, en: 'la sala Los panas' }), cuenta(2, 'Beto', { activa: true, en: 'la sala Los panas' }), cuenta(3, 'Caro', { activa: true }), cuenta(4, 'Leo', { version: '2.7' }), cuenta(5, 'Rafa', { bloqueada: true, version: '2.7' }), cuenta(6, 'NombreDeVeinticuatroLetr', { vista: 0, version: '' }), cuenta(7, 'WWWWWWWWWWWWWWWWWWWWWWWW', { activa: true, en: 'la sala Una sala con un nombre de los más largos' })];
 const SALAS = [{ id: 's1', nombre: 'Los panas', codigo: 'H7KMQ2XT', dentro: 2, miembros: [{ cuenta: 'c1', desde: HOY - 40 * MIN, dentro: true }, { cuenta: 'c2', desde: HOY - 30 * MIN, mudo: true, dentro: true }, { cuenta: 'c7', desde: HOY - 3 * DIA, sinchat: true }, { cuenta: 'c5', desde: HOY - 9 * DIA, fuera: true }] }, { id: 's2', nombre: 'Una sala con un nombre de los más largos', codigo: 'WWWWMMMM', miembros: [] }];
 const PANEL = { cuentas: CUENTAS, salas: SALAS, avisos: [{ cuenta: 'c4', cuando: HOY - 12 * MIN }] }, MUCHAS = { cuentas: [...CUENTAS, ...Array.from({ length: 33 }, (_, i) => cuenta(i + 8, 'Jugador' + (i + 8), i % 5 ? {} : { activa: true }))], salas: SALAS.slice(0, 1), avisos: [] };
-const YT = { l: [1, 2, 3].map(i => ({ ref: 'video' + i + 'abcde', titulo: i === 2 ? 'Vídeo oficial con un título de esos que no terminan nunca (letra, en vivo, 4K, remasterizado)' : 'Canción número ' + i, artista: 'Cantante - Topic' })) };
-const LIBRE = { data: [1, 2, 3].map(i => ({ id: 'abc' + i, title: 'Libre número ' + i, duration: 180 + i, user: { name: 'Quien la hizo' } })) };
 
 // ---------------------------------------------------------------- las pantallas
 const JEFE = { yo: 'Mando', admin: true }, VER = `document.querySelector('.ver:not([hidden])').click()`, MUSICA = `document.getElementById('ver-musica').click()`;
@@ -55,14 +56,19 @@ const PANTALLAS = {
   'sala-arrastra': { ...BASE, haz: `document.body.classList.add('arrastra')`, encima: true },
   'sala-moderar': { ...JEFE, ...BASE, api: { 'admin/panel': { cuentas: [{ id: 'c1', codigo: 'C0D0-X0Y2' }], salas: [{ id: 's1', miembros: [{ cuenta: 'c1' }] }] } }, haz: `document.querySelector('.ajusta:not([hidden])').click()` },
   'sala-estrecha': { ...JEFE, ...BASE, haz: VER, tam: ['600x760', '430x700'] },
+  'sala-minima': { ...BASE, tam: ['466x384', '760x480'] },
+  'sala-minima-sin-musica': { ...BASE, cola: null, tam: ['466x384', '640x470'] },
+  'sala-diez-minima': { ...BASE, gente: DIEZ, tam: ['860x480', '466x384'] },
   'sala-config': { ...BASE, haz: `document.getElementById('configurar').click()`, tam: TAMANOS },
   'sala-config-abajo': { ...BASE, ajustes: { modo: 'tecla', vk: 77, tecla: 'M' }, haz: `document.getElementById('configurar').click(); document.getElementById('config').scrollTop = 1e9` },
-  'musica-buscada': { ...BASE, haz: MUSICA + ';' + busca('algo'), tam: TAMANOS },
-  'musica-cola': { ...BASE, listas: LISTAS, haz: MUSICA + `;document.querySelector('.lista').open = true` , tam: ['1026x686', '860x560'] },
+  'musica-buscada': { ...BASE, haz: MUSICA + ';' + busca('perro andaluz'), tam: TAMANOS },
+  'musica-cola': { ...BASE, listas: LISTAS, haz: MUSICA + `;document.querySelector('.lista').open = true` , tam: ['1026x686', '860x560', '466x384'] },
+  'musica-raras': { ...BASE, cola: RARAS, rep: 2, haz: MUSICA, espera: 600, tam: ['1026x686', '860x560'] },
+  'musica-pista': { ...BASE, haz: MUSICA + `;const q = document.getElementById('que'), d = new DataTransfer(); d.setData('text', 'https://www.youtube.com/playlist?list=PLcien'); q.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))`, espera: 500, tam: ['1026x686', '466x384'] },
   'musica-cola-abajo': { ...BASE, listas: LISTAS, haz: MUSICA + `;document.querySelector('.lista').open = true; setTimeout(() => document.getElementById('musica').scrollTop = 1e9, 60)` },
   'musica-nada': { ...BASE, cola: null, haz: MUSICA },
   'musica-programas': { ...BASE, suenan: [{ pid: 1, nombre: 'Spotify' }, { pid: 2, nombre: 'Un navegador con nombre largo' }, { pid: 3, nombre: 'Brave' }], haz: MUSICA + `;document.getElementById('compartir-sonido').click()` },
-  'musica-sola': { hash: '#musica', listas: LISTAS, haz: busca('algo') + `;__sala.musica.poner(${JSON.stringify(COLA[0])}); __sala.musica.poner(${JSON.stringify(COLA[1])})`, tam: [...TAMANOS, '430x700'] },
+  'musica-sola': { hash: '#musica', listas: LISTAS, haz: busca('perro andaluz') + `;__sala.musica.poner(${JSON.stringify(COLA.slice(0, 2))})`, espera: 500, tam: [...TAMANOS, '430x700', '466x384'] },
   'musica-sola-nada': { hash: '#musica' },
   'admin': { ...JEFE, hash: '#admin', api: { 'admin/panel': PANEL }, tam: ['1086x686', '860x640', '1280x672'] },
   'admin-enlace': { ...JEFE, hash: '#admin', api: { 'admin/panel': PANEL, 'admin/enlace': { nombre: 'Leo', enlace: 'Q'.repeat(43) } }, haz: `document.querySelector('.tarjeta button').click()` },
@@ -75,7 +81,7 @@ const PANTALLAS = {
   'clave-hecha': { web: '/cambiar#x', haz: `document.getElementById('a').value = document.getElementById('b').value = '1234'; document.getElementById('f').requestSubmit()`, espera: 2600, tam: ['390x780'] },
   'clave-usada': { web: '/cambiar#x', api: { quien: { mal: 'Este enlace ya se ha usado o ha caducado. Hay que pedir otro al administrador.' } }, tam: ['390x780'] }
 };
-for (const c of ['#6fa8ff', '#35cfea', '#ff7ac6', '#f0f0f0']) { PANTALLAS['color-' + c.slice(1)] = { ...JEFE, ...BASE, color: c, haz: VER + ';' + BAJA }; PANTALLAS['color-musica-' + c.slice(1)] = { ...BASE, color: c, haz: MUSICA + ';' + busca('algo') }; }
+for (const c of ['#6fa8ff', '#35cfea', '#ff7ac6', '#f0f0f0']) { PANTALLAS['color-' + c.slice(1)] = { ...JEFE, ...BASE, color: c, haz: VER + ';' + BAJA }; PANTALLAS['color-musica-' + c.slice(1)] = { ...BASE, color: c, haz: MUSICA + ';' + busca('perro andaluz') }; }
 
 // ---------------------------------------------------------------- lo que se mira (se ejecuta en la pagina)
 /** @param fondo la foto de la ventana sin las letras, para saber de verdad sobre que cae cada una */
@@ -152,13 +158,13 @@ async function mira(fondo, encima) {
 let ahora = {}; const PAGINA = new URL('../pagina/', import.meta.url), lee = f => readFile(f === 'logo.jpg' ? new URL('../../recursos/logo.jpg', import.meta.url) : /^(programa|voz|red)\.js$/.test(f) ? new URL('falsos.js', import.meta.url) : new URL(f, PAGINA));
 const s = createServer(async (q, r) => {
   const ruta = q.url.split('?')[0], di = (tipo, x, cabeceras = {}, codigo = 200) => { r.writeHead(codigo, { 'Content-Type': tipo, 'Cache-Control': 'no-store', ...cabeceras }); r.end(x); };
-  if (ruta.startsWith('/api/')) { q.resume(); const que = ruta.slice(5); return di(TIPO.json, JSON.stringify(ahora.api?.[que] ?? { buscar: YT, quien: { nombre: 'NombreDeVeinticuatroLetr' }, cambiar: { nombre: 'NombreDeVeinticuatroLetr' } }[que] ?? {})); }
+  if (ruta === '/api/pide') { let t = ''; for await (const x of q) t += x; const { a, con } = JSON.parse(t); return di(TIPO.json, JSON.stringify(contesta(a, con))); }
+  if (ruta.startsWith('/api/')) { q.resume(); const que = ruta.slice(5); return di(TIPO.json, JSON.stringify(ahora.api?.[que] ?? { quien: { nombre: 'NombreDeVeinticuatroLetr' }, cambiar: { nombre: 'NombreDeVeinticuatroLetr' } }[que] ?? {})); }
   const h = pagina(ruta); if (h) return di(h[0], h[1], h[2]);
   const f = ruta.split('/').pop() || 'index.html'; if (f === 'datos.json') return di(TIPO.json, JSON.stringify(ahora));
-  try { di(TIPO[f.split('.')[1]], await lee(f)); } catch { di('text/plain', '', {}, 404); }
+  try { const b = await lee(f); di(TIPO[f.split('.')[1]], f === 'index.html' ? b.toString().replaceAll('https://*.workers.dev', U) : b); } catch { di('text/plain', '', {}, 404); }
 }); await new Promise(r => s.listen(0, '127.0.0.1', r)); U = 'http://127.0.0.1:' + s.address().port;      // el puerto que haya libre: se pueden mirar varios trozos a la vez
-const SILENCIO = Buffer.alloc(44 + 3000 * 240, 128); SILENCIO.write('RIFF'); SILENCIO.writeUInt32LE(SILENCIO.length - 8, 4); SILENCIO.write('WAVEfmt ', 8); for (const [v, i] of [[16, 16], [3000, 24], [3000, 28], [SILENCIO.length - 44, 40]]) SILENCIO.writeUInt32LE(v, i); for (const [v, i] of [[1, 20], [1, 22], [1, 32], [8, 34]]) SILENCIO.writeUInt16LE(v, i); SILENCIO.write('data', 36);
-const fuera = u => /\/stream/.test(u) ? { tipo: 'audio/wav', cuerpo: SILENCIO } : { tipo: 'application/json', cuerpo: Buffer.from(JSON.stringify(/github/.test(u) ? [{ assets: [{ download_count: 1234 }] }] : LIBRE)) };
+const fuera = u => /iframe_api/.test(u) ? { tipo: 'text/javascript', cuerpo: Buffer.from(REPRODUCTOR) } : { tipo: 'application/json', cuerpo: Buffer.from(JSON.stringify([{ assets: [{ download_count: 1234 }] }])) };
 let mal = 0, vistas = 0;
 try {
   mkdirSync(dir, { recursive: true }); if (fotos !== '-') mkdirSync(fotos, { recursive: true });

@@ -70,7 +70,7 @@ namespace VigilanteLoL
             Parrafo(1, "Para funcionar necesita:");
             Vinetas v = new Vinetas(Tema.F(9.75f), "Abrirse solo al encender el PC, sin preguntar cada vez.", "Ver qué programas hay, cerrar los que elijas al jugar y leer los registros de rendimiento del juego.", "Dar prioridad al juego, poner la energía al máximo y pausar servicios de Windows al jugar. Al terminar lo devuelve todo.",
                 "Bajar los gráficos del juego si va por debajo de 70 FPS, cerrar la ventana del cliente de LoL durante la partida y evitar que el Wi-Fi busque redes. Se cambia en Ajustes.",
-                "Mirar en GitHub si hay una versión nueva y medir tu conexión con un ping." + (Sala.Hay ? " La cuenta, el chat y las listas de canciones van al servidor de la sala." : " No envía datos personales."));
+                "Mirar en GitHub si hay una versión nueva y medir tu conexión." + (Sala.Hay ? " La cuenta, el chat y las listas van al servidor de la sala. La música se pide a YouTube y a Spotify." : " No envía datos personales."));
             v.Hueco = 6; paginas[1].Controls.Add(v);
             admin = Parrafo(1, "");
             paginas[1].Controls.Add(acepto);

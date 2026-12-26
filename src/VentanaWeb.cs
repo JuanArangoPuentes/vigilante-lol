@@ -12,8 +12,9 @@ namespace VigilanteLoL
 {
     /// <summary>
     /// La ventana de la sala, la de la musica o la de la administracion. Va en un proceso aparte, sin los permisos altos del
-    /// programa. Cerrarla con la X no corta nada: si se esta en una sala o suena musica, se esconde y todo sigue. Se sale con
-    /// «Salir» o desde el icono junto al reloj. Si el equipo no tiene el navegador integrado se abre una ventana de Edge, y ahi
+    /// programa. Cerrarla con la X no corta nada: si se esta en una sala o suena musica, se esconde y todo sigue; con un video de
+    /// YouTube se queda en la barra de tareas, que su reproductor no puede sonar escondido del todo. Se sale con «Salir» o desde el
+    /// icono junto al reloj. Si el equipo no tiene el navegador integrado se abre una ventana de Edge, y ahi
     /// cerrar si es salir.
     /// </summary>
     sealed class VentanaWeb : Form
@@ -25,6 +26,9 @@ namespace VigilanteLoL
 
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
         [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr como);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out MARCO m);
+        [DllImport("user32.dll")] static extern int GetWindowRgnBox(IntPtr h, out MARCO m);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int que, out MARCO m, int largo);
         [StructLayout(LayoutKind.Sequential)] struct MARCO { public int Izquierda, Arriba, Derecha, Abajo; }
 
         /// <summary>Solo se abre la pagina que sirve el programa en este mismo equipo.</summary>
@@ -61,10 +65,14 @@ namespace VigilanteLoL
 
         readonly string url, sitio;
         readonly Label espera = new Label();
-        readonly Timer limite = new Timer(), olvido = new Timer(), adios = new Timer(), turno = new Timer();
+        readonly Timer limite = new Timer(), olvido = new Timer(), adios = new Timer(), turno = new Timer(), mira = new Timer();
         Integrado web;
         string viva = "";                                               // lo que se cortaria al cerrar: «sala», «musica» o nada
         bool cierra, lista, apurado, entera, antesGrande;
+        bool abre;                                                      // hay algo que tiene que sonar y todavia no ha podido empezar
+        bool tapada;                                                    // tiene encima otra que no deja ver nada de ella
+        bool sola;                                                      // el programa ya no esta: ni el icono junto al reloj, para volver a ella
+        bool video, dejada;                                             // si esta puesto el reproductor de YouTube, y si se ha cerrado con la X sin dejar lo que suena
         int caidas, corre;                                              // cuantas veces se ha caido, y hasta cuando va entera a la par del juego: 0 si ya no
 
         VentanaWeb(string url)
@@ -89,8 +97,9 @@ namespace VigilanteLoL
                 limite.Stop(); if (!lista) Rendirse("el navegador integrado no contesta");
             };
             adios.Interval = 900; adios.Tick += delegate { adios.Stop(); Fuera(); };
-            olvido.Interval = 600000; olvido.Tick += delegate { olvido.Stop(); if (viva == "" && !Visible) Irse(); };
+            olvido.Interval = 600000; olvido.Tick += delegate { olvido.Stop(); if (viva == "" && (!Visible || dejada)) Irse(); };
             turno.Tick += delegate { Turno(); };
+            mira.Interval = 1500; mira.Tick += delegate { Mirar(); };
             if (Antes != null) Antes(this);
         }
         /// <summary>En las pruebas, para ponerla fuera de la pantalla y que no le quite el teclado a nadie.</summary>
@@ -135,7 +144,7 @@ namespace VigilanteLoL
                 string perfil = Path.Combine(Sala.Carpeta, "ventana");
                 Directory.CreateDirectory(perfil);
                 web = new Integrado(Handle, url);
-                web.Lista = delegate { lista = true; limite.Stop(); Correr(20000); web.Medir(ClientSize); web.Ver(SeVe); if (SeVe && ActiveForm == this) web.Foco(); espera.Visible = false; };
+                web.Lista = delegate { lista = true; limite.Stop(); Correr(20000); web.Medir(ClientSize); mira.Start(); Verla(); if (SeVe && ActiveForm == this) web.Foco(); espera.Visible = false; };
                 web.Mal = delegate(string que) { Luego(delegate { Rendirse(que); }); };
                 web.Dice = delegate(string t) { Luego(delegate { Oir(t); }); };
                 web.Cerrarse = delegate { Luego(Fuera); };
@@ -178,9 +187,13 @@ namespace VigilanteLoL
             if (t == "ensena") { Asomar(); return; }
             if (t == "hola") { web.Decir("proceso " + web.Proceso); return; }      // para no ofrecerle a la persona su propio sonido
             if (!t.StartsWith("vive")) return;
-            viva = t.Substring(4).Trim();
+            bool habia = video;
+            List<string> o = new List<string>(t.Split(' '));           // vive, que, si hay un video, si algo esta arrancando y si falta el programa
+            viva = o.Count > 1 ? o[1] : ""; video = o.Contains("video"); abre = o.Contains("abre"); sola = o.Contains("sola");
+            Verla();
+            if (dejada && video != habia && !sola) Apartar();
             olvido.Stop();
-            if (viva == "" && !Visible) olvido.Start();                 // escondida y sin nada que oir: al rato, fuera
+            if (viva == "" && (!Visible || dejada)) olvido.Start();     // cerrada y sin nada que oir: al rato, fuera
             if (viva != "") { corre = 0; Turno(); } else Correr(5000);
         }
 
@@ -223,14 +236,21 @@ namespace VigilanteLoL
         bool SeVe { get { return Visible && WindowState != FormWindowState.Minimized; } }
         void Mostrar()
         {
-            olvido.Stop();
+            olvido.Stop(); dejada = false;
             Show();
             if (WindowState == FormWindowState.Minimized) ShowWindow(Handle, 9);      // como estaba: puede ser maximizada
             if (Antes == null) Activate();
         }
         /// <summary>Vuelve a la barra de tareas sin ponerse delante de nada: puede haber un juego.</summary>
         void Asomar() { if (!Visible) ShowWindow(Handle, 7); }
-        void Esconder() { Apuntar(); Hide(); web.Decir("oculta"); }
+        void Esconder() { Apuntar(); dejada = true; Apartar(); web.Decir("oculta"); }
+        /// <summary>Se quita de en medio. Con un video de YouTube, a la barra de tareas: sus normas no dejan que suene escondido del todo.</summary>
+        void Apartar()
+        {
+            if (!video) Hide();
+            else if (Visible) WindowState = FormWindowState.Minimized;
+            else ShowWindow(Handle, 7);                                 // estaba escondida: aparece en la barra, sin ponerse delante de nada
+        }
         /// <summary>La pagina sale de la sala, avisa a los demas y se cierra ella. Si no contesta, se cierra igual.</summary>
         void Irse()
         {
@@ -245,7 +265,7 @@ namespace VigilanteLoL
             if (!cierra && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
-                if (viva != "") Esconder(); else Irse();
+                if (viva != "" && !sola) Esconder(); else Irse();
                 return;
             }
             Apuntar();
@@ -277,10 +297,49 @@ namespace VigilanteLoL
             base.WndProc(ref m);
             if (m.Msg == 0x0003 && web != null) web.Movida();                      // WM_MOVE
         }
-        void Al() { if (web == null || !lista) return; if (SeVe) web.Medir(ClientSize); web.Ver(SeVe); }
+        void Al() { if (SeVe) dejada = false; if (web == null || !lista) return; if (SeVe) web.Medir(ClientSize); Verla(); }
+        /// <summary>
+        /// Escondida se le dice al navegador, para que no gaste en pintar. Pero lo primero que suena en una pagina no lo carga mientras no
+        /// se vea: si alguien pone musica con la ventana quitada de en medio, hasta que arranque se le dice que se ve.
+        /// </summary>
+        void Verla() { web.Ver(SeVe && !tapada || abre); }
+        void Mirar()
+        {
+            bool era = tapada; tapada = SeVe && Tapada();
+            if (tapada == era || web == null || !lista) return;
+            mira.Interval = tapada ? 400 : 1500; Verla();
+        }
+        /// <summary>
+        /// Con un juego a pantalla completa delante no se ve nada de esta ventana, y pintar un video para nadie le quitaria grafica al
+        /// juego. Solo se mira que ventanas hay por encima y que sitio ocupan. No cuentan las que pueden dejar ver lo de debajo, que es
+        /// como son los rotulos que otros programas ponen sobre toda la pantalla.
+        /// </summary>
+        bool Tapada()
+        {
+            IntPtr yo = Handle;
+            MARCO mio; int oculta;
+            if (Nativo.DwmGetWindowAttribute(yo, 14, out oculta, 4) == 0 && oculta != 0) return true;          // esta en otro escritorio
+            if (DwmGetWindowAttribute(yo, 9, out mio, 16) != 0) return false;                                  // lo que se ve, sin el borde invisible
+            // Lo que asoma en cada pantalla: puede estar entre dos, y el juego tapar solo una.
+            Rectangle toda = Rectangle.FromLTRB(mio.Izquierda, mio.Arriba, mio.Derecha, mio.Abajo);
+            List<Rectangle> quedan = new List<Rectangle>();
+            foreach (Screen s in Screen.AllScreens) { Rectangle r = Rectangle.Intersect(s.Bounds, toda); if (r.Width > 0 && r.Height > 0) quedan.Add(r); }
+            if (quedan.Count == 0) quedan.Add(toda);
+            Nativo.EnumWindows(delegate(IntPtr h, IntPtr nada)          // de la de arriba a la de abajo
+            {
+                MARCO m, forma;
+                if (h == yo) return false;
+                if (!Nativo.IsWindowVisible(h) || (Nativo.GetWindowLong(h, -20) & (0x20 | 0x80000 | 0x200000)) != 0 || !GetWindowRect(h, out m)) return true;
+                Rectangle otra = Rectangle.FromLTRB(m.Izquierda, m.Arriba, m.Derecha, m.Abajo);
+                if (!quedan.Exists(otra.Contains) || Nativo.DwmGetWindowAttribute(h, 14, out oculta, 4) == 0 && oculta != 0 || GetWindowRgnBox(h, out forma) != 0) return true;
+                quedan.RemoveAll(otra.Contains);
+                return quedan.Count > 0;
+            }, IntPtr.Zero);
+            return quedan.Count == 0;
+        }
         protected override void OnClientSizeChanged(EventArgs e) { base.OnClientSizeChanged(e); Al(); }
         protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); Al(); }
-        protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (web != null && lista) web.Foco(); }
-        protected override void Dispose(bool d) { if (d) { limite.Dispose(); olvido.Dispose(); adios.Dispose(); turno.Dispose(); if (web != null) web.Dispose(); } base.Dispose(d); }
+        protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (web == null || !lista) return; Mirar(); web.Foco(); }
+        protected override void Dispose(bool d) { if (d) { limite.Dispose(); olvido.Dispose(); adios.Dispose(); turno.Dispose(); mira.Dispose(); if (web != null) web.Dispose(); } base.Dispose(d); }
     }
 }

@@ -34,7 +34,8 @@ El programa no tiene firma de pago y lo usa poca gente, así que el antivirus de
 - **Gráficos:** si vas por debajo de 70 FPS, baja los gráficos para la siguiente partida. Sabe hacerlo en League of Legends, Team Fortress 2, Minecraft (Java), Roblox y los juegos hechos con Unreal o con Unity. Se puede volver atrás en Ajustes.
 - **Internet:** mientras juegas, pide a Windows que el Wi-Fi no busque otras redes (cada búsqueda corta la conexión una décima de segundo) y pausa las descargas de Windows.
 - **Estado:** busca por qué el juego va lento, arregla lo que puede, explica paso a paso lo que hay que hacer a mano y, si no basta, da un código para pedir ayuda.
-- **Sala de voz:** hablar, compartir la pantalla o una sola ventana con su sonido, chat con imágenes y archivos de cualquier tamaño, y música para todos a la vez. Usa los audífonos si hay unos conectados y quita el ruido de fondo. Se entra con el código que da el administrador, y antes de entrar ya se ve quién hay dentro.
+- **Sala de voz:** hablar, compartir la pantalla o una sola ventana con su sonido, y chat con imágenes y archivos de cualquier tamaño. Usa los audífonos si hay unos conectados y quita el ruido de fondo. Se entra con el código que da el administrador, y antes de entrar ya se ve quién hay dentro.
+- **Música:** se pega un enlace de YouTube o de Spotify, sea de una canción, de un disco o de una lista entera, y suena dentro del programa, a solas o con toda la sala a la vez. También se busca por el nombre y se guarda en listas. Al cerrar la ventana sigue sonando.
 
 Al terminar de jugar devuelve Windows a como estaba.
 
@@ -46,7 +47,7 @@ Al terminar de jugar devuelve Windows a como estaba.
 - No corta una llamada en curso.
 - No envía a nadie qué programas tienes ni qué haces en el PC. Al servidor de las cuentas van el nombre, un resumen de la contraseña, la versión, en qué sala estás, tus listas de canciones y lo que pones en el chat, con sus imágenes. El administrador puede ver el chat y los datos de la cuenta, y quien tiene el código de una sala ve quién está dentro; la contraseña no la ve nadie.
 - La voz, la pantalla y los archivos no pasan por el servidor: van cifrados de un equipo a otro. Para eso los equipos se conectan entre sí con la ayuda de un servidor de Cloudflare, y quien está en la misma sala puede llegar a saber la dirección IP de los demás.
-- La música que se busca se pide a Audius, y los enlaces de YouTube y de Spotify se abren en su sitio: solo si se usa ese apartado.
+- No baja música. Si se usa ese apartado, lo que se busca y los enlaces que se pegan se preguntan a YouTube y a Spotify, sin cuenta. Las canciones, también las de Spotify, suenan con el reproductor oficial de YouTube, que tiene sus [condiciones](https://www.youtube.com/t/terms) y la [política de privacidad de Google](https://policies.google.com/privacy).
 - Pregunta además a GitHub si hay una versión nueva y, mientras juegas, hace ping a tu router y a 1.1.1.1 para medir la conexión.
 
 ## Quitarlo
@@ -55,7 +56,7 @@ En **Configuración > Aplicaciones instaladas** (en Windows 10, **Aplicaciones y
 
 ## Créditos
 
-Las opciones de bajo consumo de Team Fortress 2 salen de [mastercomfig](https://github.com/mastercomfig/mastercomfig) (licencia MIT).
+Las opciones de bajo consumo de Team Fortress 2 salen de [mastercomfig](https://github.com/mastercomfig/mastercomfig). Cómo se le pregunta a YouTube por una canción o una lista se aprendió de [ytmusicapi](https://github.com/sigma67/ytmusicapi) y de [YouTube.js](https://github.com/LuanRT/YouTube.js). Los tres tienen licencia MIT.
 
 ## Compilarlo
 

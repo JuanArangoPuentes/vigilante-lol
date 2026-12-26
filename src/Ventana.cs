@@ -101,9 +101,10 @@ namespace VigilanteLoL
             lado = new Hoja(delegate(int w, int a)
             {
                 marca.SetBounds(0, Tema.P(8), w, Tema.P(80));
-                int y = Tema.P(96);
-                foreach (Opcion o in opciones) if (o != administracion || Cuenta.Admin) { o.SetBounds(0, y, w, Tema.P(40)); y += Tema.P(40); }
-                int alto = Hoja.Alto(version.Text, version.Font, w);
+                int y = Tema.P(96), alto = Hoja.Alto(version.Text, version.Font, w);
+                List<Opcion> l = opciones.FindAll(delegate(Opcion o) { return o != administracion || Cuenta.Admin; });
+                int fila = Math.Min(Tema.P(40), (a - y - alto - Tema.P(20)) / Math.Max(1, l.Count));          // en una pantalla pequeña con la letra grande no caben a su alto
+                foreach (Opcion o in l) { o.SetBounds(0, y, w, fila); y += fila; }
                 version.SetBounds(Tema.P(16), Math.Max(y + Tema.P(6), a - alto - Tema.P(14)), w - Tema.P(20), alto);
                 int libre = version.Top - y - Tema.P(28), mide = Math.Min(libre, Tema.P(120));               // el adorno, solo si sobra sitio
                 bool cabe = mide >= Tema.P(84);
@@ -116,7 +117,7 @@ namespace VigilanteLoL
             Controls.Add(contenido); Controls.Add(lado);
 
             Pagina("Panel", "\uEC4A", PaginaPanel()); Pagina("Juego", "\uE7FC", PaginaJuego()); Pagina("Aplicaciones", "\uE71D", PaginaAplicaciones()); Pagina("Partidas", "\uE81C", PaginaPartidas());
-            Pagina("Estado", "\uE95E", PaginaEstado()); if (Sala.Hay) Pagina("Sala de voz", "\uE720", PaginaSala()); Pagina("Ajustes", "\uE713", PaginaAjustes());
+            Pagina("Estado", "\uE95E", PaginaEstado()); if (Sala.Hay) { Pagina("Sala de voz", "\uE720", PaginaSala()); Pon("Música", "\uE8D6"); } Pagina("Ajustes", "\uE713", PaginaAjustes());
             if (Sala.Hay)
             {
                 administracion = Pon("Administración", Opcion.SOMBRERO);
@@ -136,7 +137,7 @@ namespace VigilanteLoL
             bandeja.BalloonTipClicked += delegate { Mostrar(); Ir(alClic); };
             ContextMenuStrip m = new ContextMenuStrip();
             m.Renderer = new MenuOscuro(); m.ShowImageMargin = false; m.Font = Tema.F(9.75f);
-            volverSala = m.Items.Add("", null, delegate { AbrirSala(Sala.Viva == "musica" ? "#musica" : "", null, DiceSalas); });
+            volverSala = m.Items.Add("", null, delegate { if (Sala.Viva == "musica") Ir("Música"); else AbrirSala("", null, DiceSalas); });
             dejarSala = m.Items.Add("", null, delegate { Sala.Salir(); });
             m.Items.Add(rayaSala = new ToolStripSeparator());
             volverSala.Visible = dejarSala.Visible = rayaSala.Visible = false;
@@ -223,7 +224,7 @@ namespace VigilanteLoL
             volverSala.Text = dentro ? "Volver a la sala" : "Ver la música"; dejarSala.Text = dentro ? "Salir de la sala" : "Parar la música";
             enSala = dentro ? "\nEn la sala " + Sala.Nombre : v != "" ? "\nSuena música" : "";
             if (escondida && v != "" && !Datos.Si("avisado " + v, false)
-                && Aviso("Sala de voz", dentro ? "Sigue en la sala" : "La música sigue sonando", "La ventana se ha escondido. Para " + (dentro ? "volver o salir" : "volver a verla o pararla") + ": clic derecho en el icono junto al reloj.", ToolTipIcon.Info)) Datos.Poner("avisado " + v, true);
+                && Aviso(dentro ? "Sala de voz" : "Música", dentro ? "Sigue en la sala" : "La música sigue sonando", "La ventana se ha escondido. Para " + (dentro ? "volver o salir" : "volver a verla o pararla") + ": clic derecho en el icono junto al reloj.", ToolTipIcon.Info)) Datos.Poner("avisado " + v, true);
         }
 
         /// <summary>Al abrirse: mira si hay version nueva y, si acaba de actualizarse, ensena una vez lo que cambió.</summary>
@@ -333,7 +334,8 @@ namespace VigilanteLoL
 
         public void Ir(string nombre)
         {
-            if (nombre == "Administración") { if (Cuenta.Admin) AbrirSala("#admin", null, delegate(string mal) { if (mal != "") Cuadro.Decir(this, mal); }); return; }
+            string suya = nombre == "Música" ? "#musica" : nombre == "Administración" ? "#admin" : null;          // estas se abren en su ventana
+            if (suya != null) { if (Sala.Hay && (suya == "#musica" || Cuenta.Admin)) AbrirSala(suya, null, delegate(string mal) { if (mal != "") Cuadro.Decir(this, mal); }); return; }
             if (!paginas.ContainsKey(nombre)) nombre = "Panel";
             pagina = nombre;
             if (nombre == "Panel") { serieVieja = null; Cuentas(); }
