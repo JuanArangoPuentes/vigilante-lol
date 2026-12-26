@@ -63,10 +63,15 @@ try {
   ver('y sin acumular retraso', tarda('Ana') < tarda('Caro') + 60, `espera ${tarda('Ana').toFixed(0)} ms; sin parar nunca, ${tarda('Caro').toFixed(0)} ms`);
   ver('cada vez por una vía distinta', await ana.di(`__sala.red.via`) !== v0 || A.frases !== 1);
 
-  // Silenciarse del todo para hasta el motor de sonido, y volver es enseguida.
-  await caro.di(`void (__sala.voz.rato = 300, __sala.voz.envia = false)`); await caro.pulsa('micro'); ver('silenciado, el motor de sonido se para', await hasta(() => caro.di(`__sala.voz.ctx.state === 'suspended'`), 4000));
-  const v = await caro.di(`(async () => { const c = __sala.voz.ctx, espera = ms => new Promise(r => setTimeout(r, ms)); await espera(200); const a = c.currentTime; await espera(400); const b = c.currentTime, t = performance.now(); document.getElementById('micro').click(); while (c.currentTime < b + 0.05 && performance.now() - t < 5000) await espera(1); return { anda: b - a, tarda: performance.now() - t - 50 }; })()`);
-  ver('del todo: ni un instante avanza', v.anda === 0, v.anda + ' s'); ver('y al volver arranca enseguida', v.tarda < 250, v.tarda.toFixed(0) + ' ms');
+  // Silenciarse del todo para hasta el motor de sonido, y volver es enseguida. Tambien sin la supresion alta, que deja la puerta siempre abierta, y aunque se acabe de hablar.
+  await ana.di(`void (__sala.voz.rato = 300)`);
+  for (const como of ['alta', 'normal']) {
+    if (como !== 'alta') await ana.di(`__sala.voz.limpiar('${como}')`);
+    await ana.di(`void (__sala.voz.hay = true)`); await ana.pulsa('micro'); ver(`silenciada, no envía nada y el motor de sonido se para (supresión ${como})`, await hasta(async () => await ana.di(`__sala.voz.ctx.state === 'suspended'`) && await parada(ana), 4000));
+    const v = await ana.di(`(async () => { const c = __sala.voz.ctx, espera = ms => new Promise(r => setTimeout(r, ms)); await espera(200); const a = c.currentTime; await espera(400); const b = c.currentTime, t = performance.now(); document.getElementById('micro').click(); while (c.currentTime < b + 0.05 && performance.now() - t < 5000) await espera(1); return { anda: b - a, tarda: performance.now() - t - 50 }; })()`);
+    ver('del todo: ni un instante avanza', v.anda === 0, v.anda + ' s'); ver('y al volver arranca enseguida', v.tarda < 250, v.tarda.toFixed(0) + ' ms');
+    const m = await salen(ana); ver('y vuelve a enviar', await hasta(async () => !(await parada(ana)) && await salen(ana) > m + 5, 4000));
+  }
   const e = gente.flatMap(q => q.fallos.filter(x => !/WebSocket connection to/.test(x)).map(x => q.nombre + ': ' + x)); ver('sin errores en las páginas', e.length === 0, e.slice(0, 4).join(' | ') || undefined);
 } catch (e) { console.log(e); mal++; }
 await cerrarTodos(); s.cerrar();

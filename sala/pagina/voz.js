@@ -7,7 +7,7 @@ const INTENTOS = 5;
 export class Voz extends EventTarget {
   constructor({ fijos = {}, limpieza = 'alta', volumen = 1, conTecla = false } = {}) {
     super();
-    Object.assign(this, { fijos, limpieza, volumen, conTecla, encendido: true, bajo: false, envia: true, cerrada: false, quedan: INTENTOS, rato: 12_000 });
+    Object.assign(this, { fijos, limpieza, volumen, conTecla, encendido: true, bajo: false, envia: true, hay: true, dormida: false, cerrada: false, quedan: INTENTOS, rato: 12_000 });
     this.micro = this.sonido = this.fallo = null; this.puesto = false; this.turno = Promise.resolve();
   }
 
@@ -23,7 +23,7 @@ export class Voz extends EventTarget {
     this.puerta.port.onmessage = ({ data: m }) => {
       if (m.nivel != null) { this.nivel = m.nivel; this.dispatchEvent(new Event('nivel')); }
       else if (m.bajo != null) { this.bajo = m.bajo; this.dispatchEvent(new Event('bajo')); }
-      else if (m.envia != null) { this.envia = m.envia; this.dispatchEvent(new Event('envia')); }
+      else if (m.envia != null) { this.hay = m.envia; this.#manda(); }
       else { this.hablando = m.abierta; this.dispatchEvent(new Event('hablando')); }
     };
     this.puerta.port.postMessage({ tecla: this.conTecla ? false : null });
@@ -110,12 +110,15 @@ export class Voz extends EventTarget {
   }
   /** Por el mismo motor pasa el sonido de un programa que se comparte con la sala: mientras tanto no para, aunque el microfono este silenciado. */
   prestar(si) { this.prestado = si; this.#descansa(); }
-  /** Silenciado un buen rato, el motor de sonido no hace falta. Al volver arranca antes de que de tiempo a decir nada. */
+  /** Silenciado un buen rato no se envia nada, diga lo que diga la puerta (sin la supresion alta esta siempre abierta), ni hace falta el motor de sonido. Al volver arranca antes de que de tiempo a decir nada. */
   #descansa() {
     clearTimeout(this.siesta);
-    if (!this.encendido && !this.prestado) this.siesta = setTimeout(() => { if (!this.envia) this.ctx?.suspend(); }, this.rato);
-    else if (this.ctx?.state === 'suspended') this.ctx.resume();
+    const duerme = si => { this.dormida = si; this.#manda(); };
+    if (this.encendido) duerme(false); else this.siesta = setTimeout(() => { duerme(true); if (!this.prestado) this.ctx?.suspend(); }, this.rato);
+    if ((this.encendido || this.prestado) && this.ctx?.state === 'suspended') this.ctx.resume();
   }
+  /** Si hay que enviar: lo que dice la puerta, salvo que se lleve un buen rato silenciado. */
+  #manda() { const si = this.hay && !this.dormida; if (si !== this.envia) { this.envia = si; this.dispatchEvent(new Event('envia')); } }
 
   /** Cuanto se le sube o se le baja la voz a esta persona antes de enviarla. */
   subir(cuanto) { this.volumen = cuanto; this.ganancia.gain.setTargetAtTime(cuanto, this.ctx.currentTime, 0.02); }
