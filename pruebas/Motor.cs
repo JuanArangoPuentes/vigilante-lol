@@ -229,10 +229,11 @@ namespace VigilanteLoL
                 Guid plan = (Guid)Llama(typeof(Ajustes), "Plan");
                 if (plan != Guid.Empty)
                 {
+                    bool deja = Nativo.PowerSetActiveScheme(IntPtr.Zero, ref plan) == 0;       // Windows Server, sin permisos altos, no: entonces tiene que seguir apuntado
                     Ajustes.Frenar(DeLaFoto(b)); Cambios.Apuntar(true, "plan", "energia", plan.ToString()); Cambios.Apuntar(true, "servicio", "NoExisteEseServicio", "encendido");
                     Ajustes.AlApagar(); b.Refresh();
-                    Ver("al apagar Windows devuelve la energia y no se entretiene con lo demas", Cambios.Buscar(true, "plan", "energia") == null && Cambios.Buscar(true, "servicio", "NoExisteEseServicio") != null && Apuntado(b) && (Guid)Llama(typeof(Ajustes), "Plan") == plan);
-                    Cambios.Quitar(true, Cambios.Lista(true).FindAll(delegate(string[] x) { return x[0] == "servicio"; })); Ajustes.Restaurar();
+                    Ver("al apagar Windows devuelve la energia" + (deja ? "" : ", o la deja apuntada si no se puede,") + " y no se entretiene con lo demas", (Cambios.Buscar(true, "plan", "energia") == null) == deja && Cambios.Buscar(true, "servicio", "NoExisteEseServicio") != null && Apuntado(b) && (Guid)Llama(typeof(Ajustes), "Plan") == plan);
+                    Cambios.Quitar(true, Cambios.Lista(true).FindAll(delegate(string[] x) { return x[0] != "proceso"; })); Ajustes.Restaurar();
                 }
             }
             finally { Datos.Simular = simular; foreach (Process p in new Process[] { a, b, c }) { p.Kill(); p.WaitForExit(3000); try { File.Delete(p.StartInfo.FileName); } catch (Exception) { } } }
