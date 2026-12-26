@@ -350,15 +350,27 @@ namespace VigilanteLoL
             return no;
         }
 
-        /// <summary>Lo ultimo de todo: un .exe abierto no se puede borrar.</summary>
+        /// <summary>
+        /// Lo ultimo de todo. Un .exe abierto no se puede borrar, pero si sacar de su carpeta: pasa a la de los temporales, la suya se
+        /// quita entera y Windows lo borra al encender el equipo la proxima vez. Antes se encargaba una orden que esperaba unos segundos
+        /// y lo borraba; eso mismo hacen los virus para no dejar huella, y el antivirus desconfiaba con razon.
+        /// </summary>
         public static void Borrar(string c)
         {
             string f = Path.Combine(c, EXE);
-            // rmdir sin /s solo borra carpetas vacias: nada que no sea nuestro se pierde.
-            ProcessStartInfo i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                "/d /c ping -n 6 127.0.0.1 >nul & del /f /q \"" + f + "\" \"" + f + NUEVO + "\" \"" + f + ANTERIOR + "\" & rmdir /s /q \"" + Datos.Carpeta + "\" & rmdir /s /q \"" + Sala.Carpeta + "\" & rmdir \"" + Path.GetDirectoryName(Sala.Carpeta) + "\" & rmdir \"" + c + "\" & rmdir \"" + Defecto + "\"");
-            i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = Environment.SystemDirectory;
-            Process.Start(i).Dispose();
+            Directory.SetCurrentDirectory(Environment.SystemDirectory);          // la carpeta en la que se esta no se puede quitar
+            // El navegador de la sala tarda un poco en soltar lo suyo.
+            foreach (string d in new string[] { Datos.Carpeta, Sala.Carpeta }) try { Insistir(20, delegate { if (Directory.Exists(d)) Directory.Delete(d, true); }); } catch (Exception) { }
+            Fuera(f + NUEVO); Fuera(f + ANTERIOR); Fuera(f);
+            if (File.Exists(f))
+            {
+                string lejos = Path.Combine(Path.GetTempPath(), ID + "-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp");
+                bool fuera = Nativo.MoveFileEx(f, lejos, 0);                    // de un disco a otro no se puede: se queda donde esta hasta entonces
+                Nativo.MoveFileEx(fuera ? lejos : f, null, Nativo.AL_ENCENDER);
+                if (!fuera) Nativo.MoveFileEx(c, null, Nativo.AL_ENCENDER);
+            }
+            // Solo borra carpetas vacias: nada que no sea del programa se pierde.
+            foreach (string d in new string[] { Path.GetDirectoryName(Sala.Carpeta), c, Defecto }) try { Directory.Delete(d); } catch (Exception) { }
         }
 
         /// <summary>Si se cancela la instalacion no queda ni una carpeta vacia.</summary>

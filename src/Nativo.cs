@@ -41,6 +41,9 @@ namespace VigilanteLoL
         public static extern bool EmptyWorkingSet(IntPtr h);
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool GlobalMemoryStatusEx(ref MEMORIA m);
+        public const int AL_ENCENDER = 4;           // MOVEFILE_DELAY_UNTIL_REBOOT; sin destino, borra
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool MoveFileEx(string de, string a, int como);
 
         [StructLayout(LayoutKind.Sequential)]
         public struct AHORRO { public uint Version; public uint Control; public uint Estado; }

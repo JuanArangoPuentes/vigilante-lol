@@ -442,6 +442,9 @@ namespace VigilanteLoL
             r = Orden(puesto, "--quitar --silencio");
             Thread.Sleep(12000);
             Ver("se desinstala sin dejar rastro (" + r + ")", r == 0 && !EnArranque && Abierto(0) == null && !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && !File.Exists(lnk) && !File.Exists(menu) && Instalacion.Instalada == null);
+            string[] espera; using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager")) espera = k.GetValue("PendingFileRenameOperations") as string[] ?? new string[0];
+            string[] quedan = Directory.GetFiles(Path.GetTempPath(), Instalacion.ID + "-*.tmp");
+            Ver("lo unico que queda es el .exe que estaba abierto, y Windows lo borra al encender (" + quedan.Length + ")", quedan.Length == 1 && Array.Exists(espera, delegate(string s) { return s.EndsWith(Path.GetFileName(quedan[0]), StringComparison.OrdinalIgnoreCase); }));
             AMano(exe);
             Publicada(exe);
         }
