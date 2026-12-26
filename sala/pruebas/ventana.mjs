@@ -45,7 +45,7 @@ const dice = o => `cortes ${o.cortes.toFixed(1)} %, perdidos ${o.perdidos}, relo
 /** Con que prioridad van los procesos por los que pasa el sonido: todos los del navegador menos el que pinta. */
 const turno = q => [...new Set(execFileSync('powershell', ['-NoProfile', '-Command', `$l = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'"; $n = ($l | ? { $_.ParentProcessId -eq ${q.proceso.pid} }).ProcessId; $l | ? { ($_.ProcessId -eq $n -or $_.ParentProcessId -eq $n) -and $_.CommandLine -notmatch 'crashpad|gpu-process' } | % { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).PriorityClass }; exit 0`], { encoding: 'utf8' }).trim().split(/\s+/))].join(' y ');
 const aLaPar = async (q, que) => { let t; await hasta(async () => (t = turno(q)) === 'AboveNormal', 9000); ver(que, t === 'AboveNormal', t); };
-const comoTodos = async (q, que) => { let t; await hasta(async () => !/Above/.test(t = turno(q)), 9000); ver(que, !!t && !/Above/.test(t), t); };
+const comoTodos = async (q, que) => { let t; await hasta(async () => !/Above/.test(t = turno(q)), 14000); ver(que, !!t && !/Above/.test(t), t); };
 
 /** Ana, con la ventana de verdad, y Beto con la suya, en la misma sala. */
 async function dosEnLaSala() {
@@ -77,7 +77,7 @@ async function deOir() {
   const lleno = await juego();
   const mira = async (que, hace) => { const mide = Promise.all([oye(c.beto, 6000), oye(c.ana, 6000)]); await espera(700); await hace(); const [b, a] = await mide; ver(que, [a, b].every(x => x.suena && x.cortes < 3), `a ella se la oye con ${dice(b)}; ella oye con ${dice(a)}`); };
   await mira('con el procesador lleno se oyen sin cortes', () => {}); await mira('también al cerrar la ventana con la X', () => persona('equis', SALA)); await mira('y al volver a verla', () => persona('icono', 'Volver a la sala'));
-  await quieta(SALA, 'a la vista', 'que se ve'); await c.ana.sal(); await quieta(SALA, 'no está', 'al salir, se cierra');
+  await quieta(SALA, 'a la vista', 'que se ve'); const t = Date.now(); await c.ana.sal(); ver('al salir se cierra enseguida', await hasta(async () => c.ana.proceso.exitCode !== null, 3000), Date.now() - t + ' ms'); await como(SALA, 'no está');
   // Tarda, porque parte del trabajo es de servicios de Windows que si se quedan sin turno. Pero no hasta que acabe el juego.
   const otra = await c.entra('otra', 40000); ver('y se puede volver a entrar sin esperar a que acabe la partida', otra && jugando, `${c.pasos}, con el procesador lleno${jugando ? '' : ', pero el juego ya había acabado'}`);
   lleno.kill(); c.limpio();

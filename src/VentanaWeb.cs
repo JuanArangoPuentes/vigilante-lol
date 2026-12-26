@@ -64,8 +64,8 @@ namespace VigilanteLoL
         readonly Timer limite = new Timer(), olvido = new Timer(), adios = new Timer(), turno = new Timer();
         Integrado web;
         string viva = "";                                               // lo que se cortaria al cerrar: «sala», «musica» o nada
-        bool cierra, lista, entera, antesGrande;
-        int caidas, abre;                                               // cuantas veces se ha caido, y cuando se empezo a abrir: 0 si ya esta
+        bool cierra, lista, apurado, entera, antesGrande;
+        int caidas, corre;                                              // cuantas veces se ha caido, y hasta cuando va entera a la par del juego: 0 si ya no
 
         VentanaWeb(string url)
         {
@@ -81,8 +81,13 @@ namespace VigilanteLoL
             Colocar();
             espera.Text = "Abriendo…"; espera.ForeColor = Tema.Tenue; espera.TextAlign = ContentAlignment.MiddleCenter; espera.Dock = DockStyle.Fill;
             Controls.Add(espera);
-            // Si el navegador integrado no contesta, mejor una ventana de Edge que ninguna.
-            limite.Interval = 20000; limite.Tick += delegate { limite.Stop(); if (!lista) Rendirse("el navegador integrado no contesta"); };
+            // Si el navegador integrado no contesta, mejor una ventana de Edge que ninguna. Si ha arrancado y solo va lento, porque el
+            // equipo es viejo o un juego llena el procesador, se le espera otro tanto: abrir Edge ademas iria todavia peor.
+            limite.Interval = 20000; limite.Tick += delegate
+            {
+                if (!lista && !apurado && Cuelgan().Count > 1) { apurado = true; Correr(25000); return; }
+                limite.Stop(); if (!lista) Rendirse("el navegador integrado no contesta");
+            };
             adios.Interval = 900; adios.Tick += delegate { adios.Stop(); Fuera(); };
             olvido.Interval = 600000; olvido.Tick += delegate { olvido.Stop(); if (viva == "" && !Visible) Irse(); };
             turno.Tick += delegate { Turno(); };
@@ -124,13 +129,13 @@ namespace VigilanteLoL
 
         void Empezar()
         {
-            lista = false; limite.Start(); abre = Environment.TickCount | 1; Turno();
+            lista = apurado = false; limite.Start(); Correr(25000);        // algo mas que el limite: sin turno tampoco se enteraria de que ha pasado
             try
             {
                 string perfil = Path.Combine(Sala.Carpeta, "ventana");
                 Directory.CreateDirectory(perfil);
                 web = new Integrado(Handle, url);
-                web.Lista = delegate { lista = true; limite.Stop(); web.Medir(ClientSize); web.Ver(SeVe); if (SeVe && ActiveForm == this) web.Foco(); espera.Visible = false; };
+                web.Lista = delegate { lista = true; limite.Stop(); Correr(20000); web.Medir(ClientSize); web.Ver(SeVe); if (SeVe && ActiveForm == this) web.Foco(); espera.Visible = false; };
                 web.Mal = delegate(string que) { Luego(delegate { Rendirse(que); }); };
                 web.Dice = delegate(string t) { Luego(delegate { Oir(t); }); };
                 web.Cerrarse = delegate { Luego(Fuera); };
@@ -176,22 +181,24 @@ namespace VigilanteLoL
             viva = t.Substring(4).Trim();
             olvido.Stop();
             if (viva == "" && !Visible) olvido.Start();                 // escondida y sin nada que oir: al rato, fuera
-            abre = 0; Turno();
+            if (viva != "") { corre = 0; Turno(); } else Correr(5000);
         }
 
         /// <summary>
         /// Con el procesador lleno, un juego (que en partida va un escalon por encima de lo normal) deja sin turno a lo demas: la
         /// ventana no se abriria nunca y la voz saldria a trozos. Mientras se abre va entera a la par del juego, y despues, si se esta
-        /// en una sala o suena musica, solo el sonido: es muy poco trabajo, pero tiene que hacerse a su hora. El navegador cambia lo
-        /// suyo cuando le parece, asi que se repasa.
+        /// en una sala o suena musica, solo el sonido: es muy poco trabajo, pero tiene que hacerse a su hora. Al acabar sigue asi unos
+        /// segundos: le queda despedirse de los demas y, casi siempre, cerrarse. El navegador cambia lo suyo cuando le parece, asi que
+        /// se repasa.
         /// </summary>
         void Turno()
         {
-            bool abriendo = abre != 0 && unchecked(Environment.TickCount - abre) < 20000, si = abriendo || viva != "";
-            turno.Interval = abriendo ? 250 : 5000; turno.Enabled = si;
-            List<int> l = abriendo ? Cuelgan() : web.Procesos; l.Add(YO);
+            bool corriendo = corre != 0 && unchecked(corre - Environment.TickCount) > 0, si = corriendo || viva != "";
+            turno.Interval = corriendo ? 250 : 5000; turno.Enabled = si;
+            List<int> l = corriendo ? Cuelgan() : web.Procesos; l.Add(YO);
             foreach (int pid in l) Turno(pid, si);
         }
+        void Correr(int ms) { corre = unchecked(Environment.TickCount + ms) | 1; Turno(); }
         internal static void Turno(int pid, bool si)
         {
             const uint NORMAL = 0x20, SOBRE_NORMAL = 0x8000;
@@ -229,7 +236,7 @@ namespace VigilanteLoL
         {
             if (cierra) return;
             if (!lista) { Fuera(); return; }
-            web.Decir("adios"); adios.Start();
+            web.Decir("adios"); adios.Start(); Correr(5000);
         }
         void Fuera() { cierra = true; Close(); }
 
