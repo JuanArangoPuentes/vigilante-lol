@@ -34,8 +34,8 @@ export class Musica extends EventTarget {
     this.audio.preload = 'auto';
     this.audio.onerror = () => {
       const id = this.puesta; if (!id || !this.audio.src) return;
-      // La cancion esta bien: se ha perdido la salida de sonido (audifonos desenchufados). Se pone otra vez por donde vaya, con un tope.
-      if (/AUDIO_RENDERER/.test(this.audio.error?.message) && this.vueltas++ < 5) { clearTimeout(this.vuelve); this.vuelve = setTimeout(() => { if (this.puesta === id) { this.puesta = ''; this.#toca(); } }, 2000); return; }
+      // La cancion esta bien: se ha perdido la salida de sonido (audifonos desenchufados). Se pone otra vez por donde vaya: enseguida y, si sigue sin haber por donde, cada diez segundos.
+      if (/AUDIO_RENDERER/.test(this.audio.error?.message)) { clearTimeout(this.vuelve); this.vuelve = setTimeout(() => { if (this.puesta === id) { this.puesta = ''; this.#toca(); } }, this.vueltas++ < 5 ? 2000 : 10_000); return; }
       this.malas.add(id); this.#avisa();
     };
     this.audio.onplaying = () => { if (this.pedido) { this.atasco = Math.min(2, (performance.now() - this.pedido) / 1000); this.pedido = 0; } };      // lo que tarda en arrancar, para adelantarse la proxima vez

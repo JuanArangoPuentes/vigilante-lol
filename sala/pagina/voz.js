@@ -3,6 +3,7 @@ import { elegir } from './aparatos.js';
 
 /** Las veces que se insiste, cada una esperando el doble que la anterior (minuto y medio en total). Despues, hasta que cambie algo. */
 const INTENTOS = 5;
+const micros = lista => lista.filter(d => d.kind === 'audioinput').length;
 
 export class Voz extends EventTarget {
   constructor({ fijos = {}, limpieza = 'alta', volumen = 1, conTecla = false } = {}) {
@@ -49,16 +50,25 @@ export class Voz extends EventTarget {
     return this.turno = this.turno.then(() => this.#revisar(malo)).catch(e => { this.fallo = e; this.pendiente = !/^Not(Allowed|Found)Error$/.test(e.name); }).then(() => {
       clearTimeout(this.otra);
       if (this.cerrada) return;
-      if (this.pendiente && this.quedan > 0) this.otra = setTimeout(() => this.#mira(), 3000 * 2 ** (INTENTOS - this.quedan--));
+      if (this.fallo?.name === 'NotFoundError') this.#aguarda(this.habia); else if (this.pendiente && this.quedan > 0) this.otra = setTimeout(() => this.#mira(), 3000 * 2 ** (INTENTOS - this.quedan--));
       this.dispatchEvent(new Event('cambio'));
     });
+  }
+
+  /** Sin ningun microfono aun no hay permiso, y sin el, el navegador no avisa de que se ha enchufado uno: se mira de vez en cuando. */
+  #aguarda(habia) {
+    const yo = this.otra = setTimeout(async () => {
+      const hay = micros(await navigator.mediaDevices.enumerateDevices().catch(() => []));
+      if (this.cerrada || this.otra !== yo) return;
+      if (hay > habia) this.revisar(); else this.#aguarda(hay);
+    }, 5000);
   }
 
   /** @param malo el que se acaba de cortar nada mas abrirlo: esta vez no cuenta */
   async #revisar(malo) {
     this.pendiente = false;
     if (this.cerrada) return;
-    let lista = await navigator.mediaDevices.enumerateDevices();
+    let lista = await navigator.mediaDevices.enumerateDevices(); this.habia = micros(lista);
     if (!lista.some(d => d.label)) {                            // hasta que no hay permiso, los aparatos no tienen nombre
       const p = await navigator.mediaDevices.getUserMedia({ audio: true });
       for (const t of p.getTracks()) t.stop();

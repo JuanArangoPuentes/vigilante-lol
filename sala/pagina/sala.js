@@ -121,14 +121,14 @@ function pita(hz) {
 }
 
 // ---------------------------------------------------------------- sonido
-/** Al quedarse sin salida (audifonos desenchufados, el sonido de Windows que se reinicia), el navegador da el <audio> por roto, y pedirle otra vez el mismo aparato no hace nada: hay que pasar antes por otro. */
-const alSonido = async a => { const id = voz.sonido?.deviceId; if (!id || !a.setSinkId) return; try { if (a.error) await a.setSinkId(''); await a.setSinkId(id); } catch { /* ese aparato ya no esta: se elegira otro */ } };
+/** Al quedarse sin salida (audifonos desenchufados, el sonido de Windows que se reinicia), el navegador da el <audio> por roto, y pedirle otra vez el mismo aparato no hace nada: hay que pasar antes por otro. Sin microfono no hay permiso para saber que aparatos hay y suena por el de Windows, que tiene dos nombres: '' y 'default'. */
+const alSonido = async a => { const id = voz.sonido?.deviceId ?? ''; if (!a.setSinkId) return; try { if (a.error) await a.setSinkId(id ? '' : 'default'); await a.setSinkId(id); } catch { /* ese aparato ya no esta: se elegira otro */ } };
 function sonidos() { for (const c of caras.values()) { alSonido(c.audio); alSonido(c.otro); } alSonido(musica.audio); }      // si hay audífonos, por los altavoces del equipo no sale nada
 let rotas = 0, rompio = 0, arregla;
-/** Se ha roto, y a lo mejor el aparato vuelve a ser el mismo: se le pide otra vez, esperando cada vez mas y sin insistir para siempre. */
+/** Se ha roto, y a lo mejor el aparato vuelve a ser el mismo: se le pide otra vez, esperando cada vez mas, hasta cada diez segundos. */
 function rota() {
   const ya = performance.now(); if (ya - rompio > 60_000) rotas = 0; rompio = ya;
-  clearTimeout(arregla); if (rotas < 5) arregla = setTimeout(() => { rotas++; if (red) sonidos(); }, 1500 * (rotas + 1));
+  clearTimeout(arregla); arregla = setTimeout(() => { rotas++; if (red) sonidos(); }, Math.min(10_000, 1500 * (rotas + 1)));
 }
 function volumen(p) { const c = caras.get(p); if (c) c.audio.volume = (aj.volumenes[p.codigo] ?? 100) / 100 * aj.otros / 100; }
 function suena(p) {

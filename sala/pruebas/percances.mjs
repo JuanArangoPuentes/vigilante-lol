@@ -52,6 +52,9 @@ try {
   let ya = await llega(ana, 8); ver('los demás le siguen oyendo', ya > antes / 3, ya.toFixed(2));
   ver('él vuelve a oír a los demás', await hasta(() => seOye(beto), 12_000)); ver('y la música sigue', await hasta(() => suena(beto), 12_000));
 
+  // Quien no tiene microfono no ha dado permiso, y no se sabe que aparatos tiene. Se queda otra vez sin salida, y ya no es de las primeras veces: tarda, asi que se mira despues.
+  await cambian(beto, 'l => []'); await hasta(() => beto.di(`!__sala.voz.sonido`)); await beto.di(`void (__sala.musica.vueltas = 5)`); const otra = sinSalida(beto), t5 = Date.now();
+
   // ---------------------------------------------------------------- el microfono
   const M = (n, nombre, grupo = 'g' + n) => `{ kind: 'audioinput', deviceId: 'prueba${n}', groupId: '${grupo}', label: '${nombre}' }`, SIN = `l.filter(d => d.kind !== 'audioinput')`, BT = M(1, 'Auriculares con micrófono (WH-1000XM4) (Bluetooth)'), YETI = M(2, 'Micrófono (Yeti Stereo Microphone)'), CASCOS = M(3, 'Micrófono (HyperX Cloud II Wireless)') + `, { kind: 'audiooutput', deviceId: 'prueba4', groupId: 'g3', label: 'Altavoces (HyperX Cloud II Wireless)' }`;
   const CALIDAD = 'Con el micrófono de unos audífonos Bluetooth, todo el sonido baja de calidad. Se cambia en Configuración.', vivo = q => q.di(`__sala.voz.flujo?.getAudioTracks()[0]?.readyState === 'live'`), con = (q, cual) => hasta(() => q.di(`document.getElementById('usando').title.startsWith('Micrófono (${cual}')`), 9000);
@@ -66,9 +69,12 @@ try {
   ver('dos avisos a la vez, y se leen los dos', juntos.includes('tiene ocupado'), juntos);
   ver('al volver se quita ese aviso, y solo ese', await hasta(async () => await texto(ana, 'aviso') === 'Ese programa ya no suena.', 12_000) && await vivo(ana), await texto(ana, 'aviso'));
   await cambian(ana, `l => ${SIN}`); await corta(ana); ver('sin ningún micrófono, se dice', await dice(ana, 'aviso', 'No hay ningún micrófono conectado: se puede escuchar, pero no hablar.') && await texto(ana, 'usando') === '');
-  await cambian(ana, 'l => l'); ver('y al enchufar uno se habla otra vez', await hasta(async () => await vivo(ana) && !(await texto(ana, 'aviso')).includes('micrófono')));
+  await ana.di(`void (__x.lista = l => l)`); ver('y al enchufar uno se habla otra vez, aunque el navegador no avise', await hasta(async () => await vivo(ana) && !(await texto(ana, 'aviso')).includes('micrófono'), 12_000));      // no avisa a quien aun no ha dado permiso, y sin microfono no se puede dar
   await ana.di(`(s => { globalThis.setTimeout = (f, ms, ...a) => s(f, ms >= 3000 ? ms / 30 : ms, ...a); __x.falla = { todos: 'NotReadableError' }; __x.veces = 0; })(setTimeout)`); await corta(ana); await espera(5000); n = await ana.di(`__x.veces`); await espera(3000);
   ver('no insiste para siempre', n > 2 && n < 20 && await ana.di(`__x.veces`) === n, n + ' veces'); await ana.di(`__x.falla = {}`); await cambian(ana, 'l => l'); await hasta(() => vivo(ana));
+
+  ver('sin saber qué aparatos hay, tras quedarse sin salida un rato también vuelven las voces y la música', otra && await hasta(async () => await seOye(beto) && await suena(beto), Math.max(5000, 20_000 - (Date.now() - t5))));
+  await cambian(beto, 'l => l'); await hasta(() => vivo(beto));
 
   // ---------------------------------------------------------------- fuera de la sala, el microfono no se vuelve a abrir
   const cerrados = q => q.di(`__x.abiertos.every(f => f.getTracks().every(t => t.readyState === 'ended'))`), motores = q => q.di(`__x.motores.filter(m => m.state !== 'closed').length`);
