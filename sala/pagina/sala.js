@@ -280,7 +280,7 @@ async function desempaca() {
     if (c.tipo !== 'archivo' || f) l.push(c); else if (k < m.i) i--; else if (k === m.i) t = 0;
   }
   if (aqui !== musica || !l[i] || aqui.mia.cola.length) return;          // mientras tanto se ha salido, o ya se ha puesto otra cosa
-  aqui.seguir({ ...m, cola: l, i, t }); if (red) pestana.dice('Sigue lo que estaba sonando, solo en este equipo.');
+  aqui.seguir({ ...m, cola: l, i, t }); if (red) pestana.dice((m.suena ? 'Sigue lo que estaba sonando' : 'Aquí está lo que se quedó en pausa') + ', solo en este equipo. Lo que se añada lo oirá toda la sala.');
 }
 addEventListener('storage', e => { if (e.key === MUDANZA && e.newValue && musica) desempaca(); });          // la ventana de antes ha tardado mas en irse que esta en llegar
 /** Que video es cada cancion que ya se ha buscado, para no volver a preguntarlo. Se queda en este equipo; las mas viejas se olvidan. */

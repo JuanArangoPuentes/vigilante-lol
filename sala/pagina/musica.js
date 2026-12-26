@@ -110,7 +110,7 @@ export class Musica extends EventTarget {
     p.desfase ??= alli - (ya - 20);                                          // aun no se sabe que hora es alli: se corrige en cuanto conteste
     this.sala = { v, por, cv, cola, i: Math.min(Math.max(0, Math.floor(+x.i) || 0), cola.length), suena: !!x.suena, rep: [1, 2].includes(x.rep) ? x.rep : 0, t: Math.max(-5, +x.t || 0), en: Math.min(ya, alli - p.desfase), fuente: p };
     if (cv) this.#apuntaCola(cv, cola);
-    if (this.cede && this.sala.suena && cola[this.sala.i]) { this.solo = this.cede = false; this.#cuenta('cede'); }
+    if (this.cede && this.sala.suena && cola[this.sala.i]) { this.ceder(); this.#cuenta('cede'); }
     if (this.solo) return this.#avisa();
     if (this.ahora?.id !== sonaba || Math.abs(this.donde() - iba) > 0.5) this.mueve = true; if (!x.suena) this.callada = false;
     // Si dos añaden algo a la vez solo queda lo de uno: el otro lo vuelve a poner.
@@ -152,7 +152,7 @@ export class Musica extends EventTarget {
   #entrada() { return this.libre ? 0 : this.tele.lista ? -ANTES : -ABRIENDO; }
   #lista(l) { return [l].flat().slice(0, TOPE).map(c => valida({ ...c, mal: '', id: crypto.randomUUID(), de: this.yo.codigo, puso: this.yo.nombre })).filter(Boolean); }
   /** Al final de la cola. Si no sonaba nada, empiezan. Devuelve cuantas han cabido. */
-  poner(l) { const x = this.#lista(l); return x.length ? this.#mete(x) : 0; }
+  poner(l) { const x = this.#lista(l); if (!x.length) return 0; this.ceder(); return this.#mete(x); }
   #mete(x) {
     const { cola: era, i } = this.e, cola = era.length + x.length > TOPE ? era.slice(i) : era, nuevas = x.slice(0, TOPE - cola.length); if (!nuevas.length) return 0;          // si no caben, fuera las que ya sonaron
     this.#cambia(e => { e.i -= era.length - cola.length; e.cola = [...cola, ...nuevas]; if (!cola[e.i]) { e.t = this.#entrada(); e.suena = true; this.callada = false; } });
@@ -169,7 +169,7 @@ export class Musica extends EventTarget {
     }
   }
   /** Cambia lo que haya por una lista entera. */
-  ponerLista(l) { const x = this.#lista(l); if (x.length) this.#cambia(e => { e.cola = x; e.i = 0; e.t = this.#entrada(); e.suena = true; this.callada = false; }); return x.length; }
+  ponerLista(l) { const x = this.#lista(l); if (x.length) this.ceder(); if (x.length) this.#cambia(e => { e.cola = x; e.i = 0; e.t = this.#entrada(); e.suena = true; this.callada = false; }); return x.length; }
   /** Una cancion propia que esta guardada en una lista: se puede tocar aqui y pasarsela a los demas. */
   tengo(ref, f) { this.charla?.mios.set(ref, f); if (!this.direcciones.has(ref)) this.direcciones.set(ref, URL.createObjectURL(f)); this.propias.set(ref, f); }
   archivoDe(ref) { return this.propias.get(ref) ?? this.charla?.bajadas.get(ref)?.blob; }
@@ -191,8 +191,9 @@ export class Musica extends EventTarget {
   aSolas(si) { this.solo = si || !this.red; this.callada = this.cede = false; this.mueve = true; this.#toca(); this.#avisa(); }
   /** Lo que se oye a solas, para seguir con ello en otra ventana. Nada, si no lo hay. */
   get equipaje() { const e = this.mia; return this.solo && e.cola[e.i] ? { cola: e.cola, i: e.i, t: this.donde(e), suena: e.suena, rep: e.rep } : null; }
-  /** Sigue por donde iba. En una sala, solo aqui y mientras alli no pongan otra cosa: quien entra quiere oir lo mismo que los demas. */
-  seguir({ cola, i, t, suena, rep }) { this.mia = { ...nada(), v: 1, por: this.yo.codigo, cola: cola.map(valida).filter(Boolean), i, t, suena, rep }; this.aSolas(true); this.cede = !!this.red; }
+  /** Sigue por donde iba. En una sala, solo aqui y mientras no haya otra cosa: quien entra quiere oir lo mismo que los demas, y lo que añada es para todos. */
+  seguir({ cola, i, t, suena, rep }) { this.mia = { ...nada(), v: 1, por: this.yo.codigo, cola: cola.map(valida).filter(Boolean), i, t, suena, rep }; this.solo = this.mueve = true; this.callada = false; this.cede = !!this.red; this.#toca(); this.#avisa(); }
+  ceder() { if (this.cede) { this.solo = this.cede = this.callada = false; this.mueve = true; } }
   /** Lo que se oia a solas pasa a la sala, por donde iba. Si alli ya suena algo, va detras. Devuelve cuantas canciones. */
   paraTodos() {
     const e = this.mia, l = e.cola.slice(e.i), t = this.donde(e); if (!this.red || !l.length) return 0;

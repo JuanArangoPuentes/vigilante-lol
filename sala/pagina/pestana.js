@@ -42,7 +42,7 @@ export function monta(x) {
   // ---------------------------------------------------------------- pedir
   /** Al final de la cola, y se cuenta como ha quedado. */
   function pone(l) {
-    const delante = musica.ahora ? musica.e.cola.length - musica.e.i : 0, n = musica.poner(l), una = l.length === 1 && l[0];
+    musica.ceder(); const delante = musica.ahora ? musica.e.cola.length - musica.e.i : 0, n = musica.poner(l), una = l.length === 1 && l[0];
     return { n, texto: !n ? `No caben más: en la cola hay sitio para ${TOPE} canciones.` : una ? delante ? `Añadida «${una.titulo}». Suena después de ${delante === 1 ? 'la que hay puesta' : `las ${delante} que hay delante`}.` : `Suena «${una.titulo}».` : '' };
   }
   async function poneEnlace(e) {
@@ -87,7 +87,7 @@ export function monta(x) {
       const k = q === c, mal = MAL[q.mal ?? musica.malas.get(q.id)], parada = k && !mal && musica.callada, nota = mal ?? (musica.buscando === q.id ? 'Buscándola en YouTube…' : parada ? 'En pausa solo en este equipo' : '');
       const f = fila(q, nota, parada ? mando('Seguir', () => musica.pausar(false), 'suave') : k && !mal ? null : mando(mal ? 'Probar otra vez' : 'Poner ya', () => musica.saltar(q.id), 'suave'), mando('Quitar', () => musica.quitar(q.id), 'suave'), aLista(q, () => musica.archivoDe(q.ref))); if (k) f.classList.add('suena'); return f;
     }).children);
-    for (const r of document.getElementsByName('para')) r.checked = r.value === (musica.solo ? 'mi' : 'sala'); $('a-todos').hidden = !(musica.red && musica.solo && c);
+    for (const r of document.getElementsByName('para')) r.checked = r.value === (musica.solo && !musica.cede ? 'mi' : 'sala'); $('a-todos').hidden = !(musica.red && musica.solo && c);
   }
   let mueve = false;                                            // mientras se arrastra, la barra es de quien la arrastra
   const tiempo = () => {
