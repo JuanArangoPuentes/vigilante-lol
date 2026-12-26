@@ -37,12 +37,15 @@ namespace VigilanteLoL
 
         public static float Escala = 1;
         public static int P(int px) { return (int)Math.Round(px * Escala); }
-        /// <summary>La escala de la pantalla de ese control. En las pruebas se puede fingir otra con PANAS_ESCALA.</summary>
-        public static void Medir(Control c)
+        /// <summary>
+        /// La escala de la pantalla. En las pruebas se puede fingir otra con PANAS_ESCALA. Se le pregunta a la pantalla y no a la ventana que
+        /// se esta haciendo: preguntarle a ella la crea antes de tiempo, y ya no sale centrada.
+        /// </summary>
+        public static void Medir()
         {
             float otra;
             if (Datos.Simular && float.TryParse(Environment.GetEnvironmentVariable("PANAS_ESCALA"), NumberStyles.Float, CultureInfo.InvariantCulture, out otra) && otra >= 1 && otra <= 4) { Escala = otra; return; }
-            using (Graphics g = c.CreateGraphics()) Escala = g.DpiX / 96f;
+            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Escala = g.DpiX / 96f;
         }
 
         // ---------- letras ----------

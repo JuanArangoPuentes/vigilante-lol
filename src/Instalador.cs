@@ -33,7 +33,7 @@ namespace VigilanteLoL
         {
             this.antes = antes; nueva = antes == null ? null : Novedades.MasNueva(Path.Combine(antes, Instalacion.EXE));
             AutoScaleMode = AutoScaleMode.None;
-            Tema.Medir(this);
+            Tema.Medir();
             if (!Datos.Simular)                                         // con la letra muy grande y una pantalla baja, el pie quedaria fuera
             {
                 Rectangle libre = Screen.FromPoint(MousePosition).WorkingArea;
@@ -43,6 +43,7 @@ namespace VigilanteLoL
             ClientSize = new Size(Tema.P(ANCHO), Tema.P(ALTO)); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
             try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { }
             Tema.Barra(this);
+            GC.KeepAlive(Handle);                                       // ya tiene tamaño y sitio: se crea aqui
 
             int abajo = ClientSize.Height - Tema.P(PIE), x = Tema.P(FOTO + 24);
             rueda.SetBounds(0, 0, Tema.P(FOTO), abajo);

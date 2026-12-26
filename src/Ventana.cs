@@ -84,7 +84,7 @@ namespace VigilanteLoL
         {
             vigilante = v; this.oculta = oculta; if (oculta) callado = 20;
             primera = !Datos.Si("aceptada " + Instalacion.Usuario, false);
-            Tema.Medir(this);
+            Tema.Medir();
             AutoScaleMode = AutoScaleMode.None;
             Text = Datos.NOMBRE; BackColor = Tema.Fondo; ForeColor = Tema.Texto; Font = Tema.F(9.75f); DoubleBuffered = true;
             ClientSize = new Size(Tema.P(1000), Tema.P(660)); StartPosition = FormStartPosition.CenterScreen;
@@ -94,6 +94,7 @@ namespace VigilanteLoL
             Size = new Size(Math.Min(Width, z.Width), Math.Min(Height, z.Height));
             try { Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); } catch { Icon = SystemIcons.Application; }
             Tema.Barra(this);
+            GC.KeepAlive(Handle);                                       // ya tiene tamaño y sitio: se crea aqui, que enseguida le llegan avisos de otros hilos
 
             Marca marca = new Marca(); Cielo cielo = new Cielo();
             version = Hoja.Texto("Versión " + Novedades.Version, Tema.F(9), Tema.Tenue);
@@ -122,6 +123,7 @@ namespace VigilanteLoL
                 Controls.Add(acceso = new Acceso());
             }
             lado.Controls.Add(version); lado.Controls.Add(cielo);
+            lado.Acomodar();                                            // si la ventana cabe tal cual, ya no cambia de tamaño y nadie mas lo colocaria
             Ir(primera ? "Aplicaciones" : "Panel");
             SegunCuenta();
             Cuenta.Cambio += CambiaCuenta;

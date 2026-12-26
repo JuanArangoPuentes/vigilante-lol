@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -61,7 +62,7 @@ namespace VigilanteLoL
     /// <summary>Las paginas Juego, Aplicaciones y Partidas.</summary>
     partial class Ventana
     {
-        /// <summary>Los iconos se sacan de los .exe por detras: con cientos de programas tardan.</summary>
+        /// <summary>Los iconos se sacan de los .exe por detras y se van poniendo a tandas: con cientos de programas tardan unos segundos.</summary>
         readonly Dictionary<string, Image> iconos = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
         void Iconos(ListView l, Dictionary<string, string> exes)
         {
@@ -70,10 +71,14 @@ namespace VigilanteLoL
             if (faltan.Count == 0) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                Dictionary<string, Image> listos = new Dictionary<string, Image>();
-                foreach (KeyValuePair<string, string> e in faltan)
-                    try { using (Icon i = Icon.ExtractAssociatedIcon(e.Value)) listos[e.Key] = i.ToBitmap(); } catch { }
-                EnVentana(delegate { foreach (KeyValuePair<string, Image> i in listos) iconos[i.Key] = i.Value; l.Invalidate(); });
+                Dictionary<string, Image> listos = new Dictionary<string, Image>(); Stopwatch t = Stopwatch.StartNew();
+                for (int n = 0; n < faltan.Count; n++)
+                {
+                    try { using (Icon i = Icon.ExtractAssociatedIcon(faltan[n].Value)) listos[faltan[n].Key] = i.ToBitmap(); } catch { }
+                    if (listos.Count == 0 || (n < faltan.Count - 1 && t.ElapsedMilliseconds < 250)) continue;
+                    Dictionary<string, Image> van = listos; listos = new Dictionary<string, Image>(); t.Restart();
+                    EnVentana(delegate { foreach (KeyValuePair<string, Image> i in van) iconos[i.Key] = i.Value; l.Invalidate(); });
+                }
             });
         }
 

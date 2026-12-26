@@ -38,7 +38,7 @@ namespace VigilanteLoL
             "La revisión del apartado Estado acierta más: distingue un apagado a medias de un corte de luz, cuenta los datos que se pierden en internet y no culpa a Vanguard de un fallo que ya se resolvió.",
             "La comparación entre jugar con el programa y sin él tiene en cuenta el mapa, para no dar por mejora lo que es casualidad.",
             "Actualizarse es más seguro: se comprueba que lo descargado es lo que se publicó y, si la versión nueva no funciona, vuelve sola la anterior.",
-            "La ventana ya no se queda parada al abrirla ni al marcar todas las aplicaciones a la vez.",
+            "La ventana ya no se queda parada al abrirla ni al marcar todas las aplicaciones a la vez, y sale centrada también en pantallas pequeñas.",
         };
 
         /// <summary>Un fallo que esta version corrige. Solo se le ensena a quien lo padecia en su equipo.</summary>

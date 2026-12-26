@@ -53,7 +53,8 @@ namespace VigilanteLoL
         delegate int FOye(IntPtr yo, IntPtr aviso, out long ficha);
         delegate int FHueco(IntPtr yo, IntPtr ventana, IntPtr aviso);
         static T F<T>(IntPtr o, int cual) { return (T)(object)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), cual * IntPtr.Size), typeof(T)); }
-        static void Bien(int r) { if (r < 0) Marshal.ThrowExceptionForHR(r, new IntPtr(-1)); }
+        /// <summary>Siempre el mismo tipo de error. .NET cambia algunos por otros suyos (un «valor no valido» pasa a ser ArgumentException) y se escaparian.</summary>
+        static void Bien(int r) { if (r < 0) throw new COMException(Marshal.GetExceptionForHR(r, new IntPtr(-1)).Message, r); }
         static void Pon(IntPtr o, int cual, int n) { Bien(F<FNumero>(o, cual)(o, n)); }
         static int Numero(IntPtr o, int cual) { int n; Bien(F<FDaNumero>(o, cual)(o, out n)); return n; }
         static string Texto(IntPtr o, int cual) { IntPtr p; if (F<FDa>(o, cual)(o, out p) < 0 || p == IntPtr.Zero) return ""; try { return Marshal.PtrToStringUni(p); } finally { Marshal.FreeCoTaskMem(p); } }

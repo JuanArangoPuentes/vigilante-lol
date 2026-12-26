@@ -24,6 +24,8 @@ namespace VigilanteLoL
         public const int VERSE = 1, IRSE = 2;
 
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int como);
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr como);
+        [StructLayout(LayoutKind.Sequential)] struct MARCO { public int Izquierda, Arriba, Derecha, Abajo; }
 
         /// <summary>Solo se abre la pagina que sirve el programa en este mismo equipo.</summary>
         public static bool Vale(string url) { return Regex.IsMatch(url, @"^http://127\.0\.0\.1:\d{2,5}/[0-9a-f]{32}/(#musica|#admin)?$"); }
@@ -31,10 +33,23 @@ namespace VigilanteLoL
         public static int Correr(string url)
         {
             if (!Vale(url)) return 1;
+            PorPantalla();
             Turno(YO, true);                                            // cuanto antes: abrirse es lo que mas le cuesta
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += delegate(object o, System.Threading.ThreadExceptionEventArgs e) { Datos.Anotar("Error en la ventana de la sala: " + e.Exception); };
             if (Integrado.Motor == null) return PorEdge(url) ? 0 : 1;
             Application.Run(new VentanaWeb(url));
             return 0;
+        }
+        /// <summary>
+        /// La ventana se ajusta a la escala de cada pantalla. Se ve nitida en todas y, ademas, hace falta: cuando un programa que no
+        /// declara su escala comparte la pantalla con el navegador integrado, Windows le deja a este una marca (HIGHDPIAWARE) y desde
+        /// entonces solo se abre para quien va asi. A los demas les contesta que «no esta en el estado correcto».
+        /// </summary>
+        static void PorPantalla()
+        {
+            try { if (SetThreadDpiAwarenessContext(new IntPtr(-4)) == IntPtr.Zero) SetThreadDpiAwarenessContext(new IntPtr(-3)); }
+            catch (EntryPointNotFoundException) { }                     // Windows viejo
         }
         static bool PorEdge(string url)
         {
@@ -57,7 +72,7 @@ namespace VigilanteLoL
             this.url = url;
             string que = url.EndsWith("#musica") ? "musica" : url.EndsWith("#admin") ? "admin" : "sala";
             sitio = Path.Combine(Sala.Carpeta, "ventana de " + que + ".txt");
-            Tema.Medir(this);
+            Tema.Medir();
             AutoScaleMode = AutoScaleMode.None;
             Text = que == "musica" ? MUSICA : que == "admin" ? PANEL : SALA;
             BackColor = Tema.Fondo; ForeColor = Tema.Texto; Font = Tema.F(10.5f);
@@ -246,6 +261,11 @@ namespace VigilanteLoL
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == (int)AVISO && AVISO != 0) { if (m.WParam.ToInt32() == VERSE) Mostrar(); else if (m.WParam.ToInt32() == IRSE) Irse(); return; }
+            if (m.Msg == 0x02E0 && WindowState == FormWindowState.Normal)          // WM_DPICHANGED: ha pasado a una pantalla con otra escala, y Windows dice que tamaño le toca
+            {
+                MARCO r = (MARCO)Marshal.PtrToStructure(m.LParam, typeof(MARCO));
+                SetBounds(r.Izquierda, r.Arriba, r.Derecha - r.Izquierda, r.Abajo - r.Arriba);
+            }
             base.WndProc(ref m);
             if (m.Msg == 0x0003 && web != null) web.Movida();                      // WM_MOVE
         }

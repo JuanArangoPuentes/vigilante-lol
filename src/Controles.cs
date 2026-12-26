@@ -876,7 +876,7 @@ namespace VigilanteLoL
 
         internal static Form Hacer(IWin32Window dueno, string texto, string si, string no)
         {
-            Form f = new Form(); if (dueno == null) Tema.Medir(f);          // puede salir antes que ninguna ventana
+            Form f = new Form(); if (dueno == null) Tema.Medir();          // puede salir antes que ninguna ventana
             int m = Tema.P(24), barra = Tema.P(60);
             f.Text = Datos.NOMBRE; f.AutoScaleMode = AutoScaleMode.None; f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = f.ShowIcon = false; f.ShowInTaskbar = dueno == null;
             f.StartPosition = dueno == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent; f.BackColor = Tema.Fondo; f.ForeColor = Tema.Texto; f.Font = Tema.F(10.5f);

@@ -48,7 +48,7 @@ namespace VigilanteLoL
         public Nuevo()
         {
             AutoScaleMode = AutoScaleMode.None;
-            Tema.Medir(this);                                       // la hoja puede abrirse antes que el panel
+            Tema.Medir();                                           // la hoja puede abrirse antes que el panel
             Text = Datos.NOMBRE; BackColor = Tema.Fondo; ForeColor = Tema.Texto; Font = Tema.F(10.5f);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false; ShowIcon = false;
             StartPosition = FormStartPosition.CenterScreen;
