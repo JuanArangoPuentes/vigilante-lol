@@ -21,10 +21,11 @@ function Abrir([string]$orden) {
     if ($r.ReturnValue -ne 0) { throw "Windows no lo abre (codigo $($r.ReturnValue))" }
     $r.ProcessId
 }
-# Lo que ha senalado el antivirus. El agente de la propia maquina (provjobd) tambien le parece un troyano: no cuenta.
 function Avisos { @(Get-MpThreatDetection -ErrorAction SilentlyContinue | ForEach-Object { $_.Resources } | Select-Object -Unique) }
-function Nuestros { @(Avisos | Where-Object { $_ -notmatch 'provjobd' }) }
 
+# El agente de la propia maquina (provjobd) tambien le parece un troyano en cuanto un programa lo lee, y al cerrarlo la maquina
+# enmudece. El programa mira de quien es cada proceso: que ese no lo pueda leer nadie.
+foreach ($g in @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'provjobd*' })) { icacls.exe $g.ExecutablePath /deny '*S-1-1-0:(R)' | Out-Null }
 Insistir { Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableBlockAtFirstSeen $false -DisableScriptScanning $false -MAPSReporting 2 -SubmitSamplesConsent 2 -PUAProtection 1 -ErrorAction Stop } | Out-Null
 foreach ($e in @((Insistir { Get-MpPreference -ErrorAction Stop }).ExclusionPath)) { if ($e) { Insistir { Remove-MpPreference -ExclusionPath $e -ErrorAction Stop } | Out-Null } }
 for ($i = 0; $i -lt 20; $i++) { $s = Insistir { Get-MpComputerStatus -ErrorAction Stop }; if ($s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled) { break }; Start-Sleep 2 }
@@ -33,18 +34,18 @@ Ver "el antivirus esta encendido y habla con la nube (firmas $($s.AntivirusSigna
 
 $bajado = "$env:USERPROFILE\Downloads\Instalar-PanasCrewGameBoost.exe"; $puesto = 'C:\Program Files\Panas crew game boost\PanasCrewGameBoost.exe'
 New-Item -ItemType Directory -Force (Split-Path $bajado) | Out-Null; $huella = (Get-FileHash $Exe).Hash; Copy-Item $Exe $bajado
+Set-Content $bajado -Stream Zone.Identifier -Value '[ZoneTransfer]', 'ZoneId=3', 'HostUrl=https://github.com/JuanArangoPuentes/vigilante-lol/releases/latest/download/Instalar-PanasCrewGameBoost.exe'          # como lo deja el navegador
 "         $((Get-Item $Exe).VersionInfo.FileVersion)  $huella"
 try { $a = Abrir "`"$bajado`""; Start-Sleep 15; Ver 'se deja abrir, y a los quince segundos sigue abierto' ([bool](Get-Process -Id $a -ErrorAction SilentlyContinue)); Stop-Process -Id $a -Force -ErrorAction SilentlyContinue }
 catch { Ver "se deja abrir: $($_.Exception.Message)" $false }
 if (Test-Path $bajado) {
     try {
-        Abrir "`"$bajado`" --instalar --abrir" | Out-Null; $otro = 0
-        # Al mirar los programas abiertos sale el aviso del agente de la maquina, que enmudece unos dieciocho segundos despues: se acaba antes.
-        for ($i = 0; $i -lt 20 -and $otro -lt 3 -and !(Nuestros); $i++) { Start-Sleep 3; if (Avisos) { $otro++ } }
-        Ver 'queda instalado y abierto' ((Test-Path $puesto) -and (Get-FileHash $puesto -ErrorAction SilentlyContinue).Hash -eq $huella -and [bool](Get-Process PanasCrewGameBoost -ErrorAction SilentlyContinue))
+        Abrir "`"$bajado`" --instalar --abrir" | Out-Null
+        for ($i = 0; $i -lt 15 -and !(Avisos); $i++) { Start-Sleep 4 }
+        Ver 'un minuto despues sigue instalado y abierto' ((Test-Path $puesto) -and (Get-FileHash $puesto -ErrorAction SilentlyContinue).Hash -eq $huella -and [bool](Get-Process PanasCrewGameBoost -ErrorAction SilentlyContinue))
     }
     catch { Ver "se deja instalar: $($_.Exception.Message)" $false }
 }
-$que = @(Nuestros); Ver "el antivirus no senala nada del programa $($que -join ' | ')" ($que.Count -eq 0 -and (Test-Path $bajado))
+$que = @(Avisos); Ver "el antivirus no senala nada del programa $($que -join ' | ')" ($que.Count -eq 0 -and (Test-Path $bajado))
 if ($mal) { "CON FALLOS: $mal"; exit 1 }
 'TODO BIEN'; exit 0
