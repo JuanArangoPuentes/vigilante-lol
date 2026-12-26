@@ -20,7 +20,7 @@ copyFileSync(original, exe);                                      // cada prueba
 const s = await arrancar(P), equipos = [];
 const pc = await equipo(exe, dir, 'ventana-' + parte, `ws://127.0.0.1:${P}`); equipos.push(pc);
 /** Lo que la persona haria o veria. Lo hace un ayudante que con el procesador lleno se queda sin turno (en GitHub, mas de un minuto): mientras tanto va por encima del juego. */
-let jugando = false; const { PRIORITY_HIGH: ALTA, PRIORITY_NORMAL: NORMAL, PRIORITY_ABOVE_NORMAL: SOBRE } = constants.priority;
+let jugando = 0; const { PRIORITY_HIGH: ALTA, PRIORITY_NORMAL: NORMAL, PRIORITY_ABOVE_NORMAL: SOBRE } = constants.priority;
 const conTurno = async f => { if (jugando) setPriority(pc.p.pid, ALTA); try { return await f(); } finally { if (jugando) setPriority(pc.p.pid, NORMAL); } };
 const persona = (...o) => conTurno(() => pc.ventana(...o));
 const como = async (titulo, debe) => { let c; await hasta(async () => (c = await persona('como', titulo)) === debe, 6000); return c; };
@@ -63,11 +63,11 @@ async function dosEnLaSala() {
   return r;
 }
 
-/** Un juego que llena el procesador, con la prioridad que el programa le da en partida. La prueba va por encima de el: si no, mediria su propia espera. */
-async function juego() {
+/** Un juego que llena el procesador, menos los nucleos que se diga, con la prioridad que el programa le da en partida. La prueba va por encima de el: si no, mediria su propia espera. */
+async function juego(libres = 0) {
   setPriority(0, ALTA);
-  const j = spawn(process.execPath, ['-e', `process.on('disconnect', () => process.exit()); setTimeout(() => process.exit(), 120_000); for (let i = require('node:os').availableParallelism(); i--;) new (require('node:worker_threads').Worker)('for (;;);', { eval: true });`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
-  setPriority(j.pid, SOBRE); jugando = true; j.once('exit', () => { jugando = false; }); await espera(1500); return j;
+  const j = spawn(process.execPath, ['-e', `process.on('disconnect', () => process.exit()); setTimeout(() => process.exit(), 120_000); for (let i = require('node:os').availableParallelism() - ${libres}; i-- > 0;) new (require('node:worker_threads').Worker)('for (;;);', { eval: true });`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  setPriority(j.pid, SOBRE); jugando++; j.once('exit', () => { jugando--; }); await espera(1500); return j;
 }
 /** Sola y con el procesador lleno: lo que oye cada uno mientras la ventana se esconde y vuelve, y si se puede entrar en la sala a mitad de partida. */
 async function deOir() {
@@ -78,9 +78,9 @@ async function deOir() {
   const mira = async (que, hace) => { const mide = Promise.all([oye(c.beto, 6000), oye(c.ana, 6000)]); await espera(700); await hace(); const [b, a] = await mide; ver(que, [a, b].every(x => x.suena && x.cortes < 3), `a ella se la oye con ${dice(b)}; ella oye con ${dice(a)}`); };
   await mira('con el procesador lleno se oyen sin cortes', () => {}); await mira('también al cerrar la ventana con la X', () => persona('equis', SALA)); await mira('y al volver a verla', () => persona('icono', 'Volver a la sala'));
   await quieta(SALA, 'a la vista', 'que se ve'); const t = Date.now(); await c.ana.sal(); ver('al salir se cierra enseguida', await hasta(async () => c.ana.proceso.exitCode !== null, 3000), Date.now() - t + ' ms'); await como(SALA, 'no está');
-  // Tarda, porque parte del trabajo es de servicios de Windows que si se quedan sin turno. Pero no hasta que acabe el juego.
-  const otra = await c.entra('otra', 40000); ver('y se puede volver a entrar sin esperar a que acabe la partida', otra && jugando, `${c.pasos}, con el procesador lleno${jugando ? '' : ', pero el juego ya había acabado'}`);
-  lleno.kill(); c.limpio();
+  // Aqui se le deja un nucleo, como hace cualquier juego de verdad: para abrir la ventana hacen falta servicios de Windows que, sin ninguno libre, se quedan sin turno. En GitHub, con cuatro, eran mas de treinta segundos.
+  lleno.kill(); const casi = await juego(1), otra = await c.entra('otra'); ver('y se puede volver a entrar en plena partida', otra && jugando, c.pasos);
+  casi.kill(); c.limpio();
 }
 
 async function deSala() {
