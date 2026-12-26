@@ -5,6 +5,7 @@
 // PANAS_WR es la carpeta donde esta instalado wrangler. Se publica desde una carpeta temporal: aqui no queda nada de la cuenta.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { Resolver } from 'node:dns/promises';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,6 +36,10 @@ try {
   const donde = que === 'enlace' ? dato : subido?.targets?.find(x => /^https:\/\/[a-z0-9.-]+$/.test(x)); if (!donde) throw new Error('está subido, pero no ha dicho en qué dirección');
   console.log('\nDirección: ' + donde); if (alta) console.log('Enlace para la contraseña del administrador (30 días, una sola vez): ' + donde + '/cambiar#' + alta);
   if (!process.env.PANAS_ENSAYO) {
+    // Recien estrenada, la direccion aun no existe. Si se pregunta por ella antes de tiempo, el router de casa se aprende que
+    // no existe y lo repite media hora: hasta que la sepan los de fuera, a el no se le pregunta.
+    const dns = new Resolver(); dns.setServers(['1.1.1.1', '8.8.8.8']); let existe = false;
+    for (const t = Date.now(); !existe && Date.now() - t < 240_000; existe || await espera(5000)) existe = await dns.resolve4(new URL(donde).hostname).then(l => l.length > 0, () => false);
     let va = false; for (const t = Date.now(); !va && Date.now() - t < 240_000; va || await espera(5000)) va = await fetch(donde).then(async x => (await x.text()) === 'Panas crew game boost', () => false);
     if (!va) throw new Error('está publicado, pero todavía no contesta: la primera vez puede tardar unos minutos. Después se comprueba con pruebas/nube.mjs');
     const n = spawnSync(process.execPath, ['--no-warnings', join(AQUI, 'pruebas/nube.mjs'), donde, ...(alta ? [alta] : [])], { encoding: 'utf8', timeout: 120_000 }); console.log(n.stdout + n.stderr); if (n.status !== 0) throw new Error('la comprobación no ha salido bien');

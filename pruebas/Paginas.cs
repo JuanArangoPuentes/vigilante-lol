@@ -223,7 +223,7 @@ namespace VigilanteLoL
                 Mira("sinsala-" + p.ToLower()); Nombrada("sinsala-" + p.ToLower(), w);
             }
             Pon(w, "salir", true); w.Dispose();
-            using (Nuevo n = new Hojita()) { Fuera(n); n.Show(); Mira("sinsala-novedades", n); Nombrada("sinsala-novedades", n); n.Close(); }
+            using (Nuevo n = new Hojita()) { Fuera(n); n.Show(); Mira("sinsala-novedades", n); if ((string)typeof(Sala).GetField("PUBLICADO", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetRawConstantValue() == "") Nombrada("sinsala-novedades", n); n.Close(); }      // con servidor, la hoja habla de ella a proposito
             using (Instalador i = new Asiste(null))
             {
                 Abre(i); Mira("sinsala-instalar-1", i); Nombrada("sinsala-instalar-1", i);

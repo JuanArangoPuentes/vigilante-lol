@@ -66,7 +66,7 @@ Workers, antes de publicar. Queda a la vista en el programa y en este repositori
 nadie. Si se cambia después, las copias ya instaladas se quedan sin servidor hasta que se actualicen.
 
 Las claves van en el servidor y nunca en el repositorio, que es público. Las dos primeras las pone `publicar.mjs`; las demás son
-opcionales y se escriben con `wrangler secret put <NOMBRE> --name panas-crew`:
+opcionales y se escriben con `wrangler secret put <NOMBRE> --name sala`:
 
 - `ADMIN_ALTA`: 64 cifras hexadecimales al azar. Con ellas nace la cuenta de administrador, y en
   `https://<servidor>/cambiar#<ADMIN_ALTA>` se le pone la contraseña. Vale 30 días y una sola vez.
@@ -81,5 +81,5 @@ wrangler dev --port 8787 --persist-to <carpeta nueva> --var ADMIN_ALTA:<64 cifra
 node pruebas/nube.mjs http://127.0.0.1:8787 <las mismas 64 cifras>
 ```
 
-Los errores del servidor se ven en el panel de Cloudflare, en Workers > panas-crew > Logs. Solo se guardan los que apunta él, sin
+Los errores del servidor se ven en el panel de Cloudflare, en Workers > sala > Logs. Solo se guardan los que apunta él, sin
 las peticiones ni las direcciones de nadie.

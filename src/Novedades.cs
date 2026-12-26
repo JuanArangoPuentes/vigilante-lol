@@ -32,6 +32,12 @@ namespace VigilanteLoL
         /// despues de actualizarse. Al subir una version nueva se cambia esta lista.
         /// </summary>
         public static readonly string[] Cambios = {
+            "Hace falta una cuenta para usar el programa: un nombre y una contraseña, sin correo ni requisitos. Se pide una sola vez en este equipo, y con ella se puede entrar también en otros.",
+            "Sala de voz: para hablar, compartir la pantalla entera o una sola ventana, y escribir. El código de la sala lo da el administrador y se pone una sola vez. Antes de entrar ya se ve quién hay dentro.",
+            "La sala usa los audífonos si hay unos conectados y, si no, el micrófono y los altavoces del equipo. Quita el ruido de fondo. En su configuración están los volúmenes y la tecla para hablar, para quien la prefiera.",
+            "El chat guarda los mensajes y las imágenes. También se envían archivos de cualquier tamaño, y se ve cuánto falta para que terminen.",
+            "Música: se busca una canción, se guarda en listas y se escucha a solas o con toda la sala a la vez.",
+            "Quien olvida la contraseña puede avisar al administrador desde el propio programa, y este le da un enlace para poner otra.",
             "El programa se abre solo al encender el PC, sin ventana, y se queda junto al reloj: los juegos van optimizados aunque nadie se acuerde de abrirlo. Se puede quitar en Ajustes.",
             "Aspecto nuevo en todo el programa: en el panel, el dedo del mago señala los FPS, con la curva de la partida y cuánta memoria ocupaba lo que se quitó de segundo plano. En Ajustes se elige entre cinco colores.",
             "Apartado nuevo, «Partidas»: la media, el mínimo, los tirones y lo que más frenó cada una de las últimas.",

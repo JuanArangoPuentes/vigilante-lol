@@ -461,8 +461,17 @@ namespace VigilanteLoL
             if (otro != null)
             {
                 w = Foto.Escondidas(otro.Id).Find(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }); string donde;
-                Ver("centrado, entero y con el menu en su sitio", Mirilla.Centrada(w, out donde) & Encendido.MenuEnSuSitio(w, out bajado)); Console.WriteLine("         " + donde + "; " + bajado);
-                Ver("y lo primero que pide es revisar la lista", Mirilla.Que(w, "Así está bien: empezar") != IntPtr.Zero);
+                if (Sala.Hay)
+                {
+                    Func<string, bool> dentro = delegate(string que) { IntPtr h = Mirilla.Que(w, que); return h != IntPtr.Zero && Mirilla.Sitio(w).Contains(Mirilla.Sitio(h)); };
+                    Ver("centrado y entero", Mirilla.Centrada(w, out donde)); Console.WriteLine("         " + donde);
+                    Ver("y lo primero que pide es la cuenta, sin nada mas a la vista", Hasta(10, delegate { return dentro("Crear cuenta") && dentro("Entrar con una cuenta que ya existe"); }) && !Encendido.MenuEnSuSitio(w, out bajado) && bajado == "");
+                }
+                else
+                {
+                    Ver("centrado, entero y con el menu en su sitio", Mirilla.Centrada(w, out donde) & Encendido.MenuEnSuSitio(w, out bajado)); Console.WriteLine("         " + donde + "; " + bajado);
+                    Ver("y lo primero que pide es revisar la lista", Mirilla.Que(w, "Así está bien: empezar") != IntPtr.Zero);
+                }
             }
             int r = Orden(puesto, "--quitar --silencio");
             Ver("se quita entero (" + r + ")", r == 0 && Hasta(30, delegate { return !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && Abierto(0) == null; }));

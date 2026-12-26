@@ -1,7 +1,13 @@
 Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque no tiene firma de pago: **Más información > Ejecutar de todas formas**. Si ya la tienes, se actualiza y conserva tus ajustes.
 
-**Novedades de la 2.8**
+**Novedades de la 2.9**
 
+- **Una cuenta para usar el programa:** un nombre y una contraseña, sin correo ni requisitos. Se pide una sola vez en cada equipo, y con ella se entra también en otros.
+- **Sala de voz:** hablar, compartir la pantalla entera o una sola ventana con su sonido, y chat con imágenes y archivos de cualquier tamaño. El código de la sala lo da el administrador y se pone una sola vez. Antes de entrar ya se ve quién hay dentro. Caben diez personas a la vez.
+- **Sin configurar nada:** usa los audífonos si hay unos conectados y, si no, el micrófono y los altavoces del equipo, y quita el ruido de fondo. La tecla para hablar es opcional.
+- **Música** a solas o con toda la sala a la vez, con listas que van con la cuenta. Las canciones de YouTube y de Spotify se abren en su sitio y se comparte su sonido; dentro del programa suenan los archivos propios y el catálogo libre de Audius.
+- **Contraseña olvidada:** se avisa al administrador desde el programa, y este da un enlace para poner otra.
+- El administrador puede ver el nombre de cada cuenta, cuándo usa el programa, qué versión tiene, en qué sala está y el chat de las salas. Quien tiene el código de una sala ve quién está dentro. La contraseña no la ve nadie, y la voz y la pantalla van cifradas de un equipo a otro.
 - **Siempre encendido:** el programa se abre solo al encender el PC, sin ventana y sin preguntar nada, y se queda junto al reloj. Así los juegos van optimizados aunque nadie se acuerde de abrirlo. Se puede quitar en Ajustes.
 - **Aspecto nuevo** en todo el programa y en el instalador: en el panel, el dedo del mago va señalando los FPS como la aguja de un velocímetro, con la curva de la partida y lo que ocupaba cada cosa que se quitó de segundo plano. En Ajustes se elige entre cinco colores.
 - **Partidas:** un apartado con la media, el mínimo, los tirones y lo que más frenó cada una de las últimas, y su curva de FPS.

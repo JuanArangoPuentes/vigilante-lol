@@ -24,7 +24,7 @@ namespace VigilanteLoL
     static class Sala
     {
         /// <summary>El servidor que presenta a la gente. Vacio: todavia no hay, y el apartado no se ensena.</summary>
-        const string PUBLICADO = "";
+        const string PUBLICADO = "wss://sala.panas-crew.workers.dev";
         static string servidor = !Datos.EsAdmin && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PANAS_SALA")) ? Environment.GetEnvironmentVariable("PANAS_SALA") : PUBLICADO;
         public static bool Hay { get { return servidor != ""; } }
         /// <summary>La misma direccion, para pedirle cosas.</summary>

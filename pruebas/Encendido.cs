@@ -31,6 +31,7 @@ namespace VigilanteLoL
         static Process Abrir(string args)
         {
             ProcessStartInfo i = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "programa --probar" + args); i.UseShellExecute = false; i.CreateNoWindow = true;
+            i.EnvironmentVariables["PANAS_SALA"] = "ws://127.0.0.1:9";          // con un servidor que contesta y sin cuenta, en vez del menu saldria la hoja para entrar
             Process p = Process.Start(i); abiertos.Add(p); return p;
         }
         static List<IntPtr> Vistas(Process p) { return Foto.Escondidas(p.Id).FindAll(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }); }

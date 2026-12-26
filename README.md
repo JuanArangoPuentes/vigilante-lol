@@ -11,7 +11,8 @@ Programa para Windows 10 y 11 que dedica todo el PC al juego que elijas: cierra 
 1. Descarga **[Instalar-PanasCrewGameBoost.exe](https://github.com/JuanArangoPuentes/vigilante-lol/releases/latest/download/Instalar-PanasCrewGameBoost.exe)** y ábrelo.
 2. Windows mostrará «Windows protegió su PC», porque el programa no tiene firma de pago: pulsa **Más información** y luego **Ejecutar de todas formas**.
 3. Sigue los pasos: dar permiso de administrador, elegir la carpeta e instalar.
-4. Revisa la lista de aplicaciones, desmarca las que quieras conservar y pulsa **Así está bien: empezar**.
+4. Crea tu cuenta: un nombre y una contraseña. Se pide una sola vez en cada equipo.
+5. Revisa la lista de aplicaciones, desmarca las que quieras conservar y pulsa **Así está bien: empezar**.
 
 Desde entonces se abre solo cada vez que se enciende el PC, sin ventana, y se queda junto al reloj. Si algo lo cierra, vuelve en unos minutos. Mientras no se juega no cierra nada: solo está atento. Se puede quitar en Ajustes, y «Salir», en el icono, lo apaga hasta la próxima vez que se encienda el PC.
 
@@ -26,6 +27,7 @@ Las versiones nuevas se instalan solas, con el juego y su cliente cerrados; se p
 - **Gráficos:** si vas por debajo de 70 FPS, baja los gráficos para la siguiente partida. Sabe hacerlo en League of Legends, Team Fortress 2, Minecraft (Java), Roblox y los juegos hechos con Unreal o con Unity. Se puede volver atrás en Ajustes.
 - **Internet:** mientras juegas, pide a Windows que el Wi-Fi no busque otras redes (cada búsqueda corta la conexión una décima de segundo) y pausa las descargas de Windows.
 - **Estado:** busca por qué el juego va lento, arregla lo que puede, explica paso a paso lo que hay que hacer a mano y, si no basta, da un código para pedir ayuda.
+- **Sala de voz:** hablar, compartir la pantalla o una sola ventana con su sonido, chat con imágenes y archivos de cualquier tamaño, y música para todos a la vez. Usa los audífonos si hay unos conectados y quita el ruido de fondo. Se entra con el código que da el administrador, y antes de entrar ya se ve quién hay dentro.
 
 Al terminar de jugar devuelve Windows a como estaba.
 
@@ -35,7 +37,10 @@ Al terminar de jugar devuelve Windows a como estaba.
 - No inyecta nada en el juego, no lee su memoria ni pulsa teclas. Solo cambia opciones normales del juego, con el juego cerrado, y en los de Riot le sube un escalón la prioridad en Windows.
 - No fuerza el cierre de un programa con una ventana abierta: puede haber algo sin guardar. A los demás les avisa antes, como hace Windows al apagar.
 - No corta una llamada en curso.
-- No envía datos tuyos. Pregunta a GitHub si hay una versión nueva y, mientras juegas, hace ping a tu router y a 1.1.1.1 para medir la conexión.
+- No envía a nadie qué programas tienes ni qué haces en el PC. Al servidor de las cuentas van el nombre, un resumen de la contraseña, la versión, en qué sala estás, tus listas de canciones y lo que pones en el chat, con sus imágenes. El administrador puede ver el chat y los datos de la cuenta, y quien tiene el código de una sala ve quién está dentro; la contraseña no la ve nadie.
+- La voz, la pantalla y los archivos no pasan por el servidor: van cifrados de un equipo a otro. Para eso los equipos se conectan entre sí con la ayuda de un servidor de Cloudflare, y quien está en la misma sala puede llegar a saber la dirección IP de los demás.
+- La música que se busca se pide a Audius, y los enlaces de YouTube y de Spotify se abren en su sitio: solo si se usa ese apartado.
+- Pregunta además a GitHub si hay una versión nueva y, mientras juegas, hace ping a tu router y a 1.1.1.1 para medir la conexión.
 
 ## Quitarlo
 
