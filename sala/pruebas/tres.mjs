@@ -11,7 +11,7 @@ const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + 
 const limpia = leer(join(dir, 'limpia.wav')), voz = por(limpia, -22 - nivel(limpia)), n = voz.length, ruido = suma(ventilador(n, -48), teclado(n, -14));
 for (const [f, x] of [['ana', suma(voz, ruido)], ['beto', ruido], ['caro', voz]]) escribir(join(dir, f + parte + '.wav'), x);
 const s = await arrancar(P), gente = [];
-/** Como oye "quien" a cada persona durante unos segundos: parte del tiempo con sonido, y a que volumen. */
+/** Como oye "quien" a cada persona durante unos segundos: parte del tiempo con sonido, y a que volumen. La voz de prueba tiene pausas: en 5 s cualesquiera habla al menos el 32 %; en 4, a veces el 24; en 3, el 18. */
 const oye = (quien, seg) => quien.di(`(async () => {
   const c = new AudioContext(), l = [...__sala.red.gente.values()].map(p => { const a = new AnalyserNode(c, { fftSize: 1024 }); for (const t of p.flujo.getTracks()) new MediaStreamAudioSourceNode(c, { mediaStream: new MediaStream([t]) }).connect(a); return { nombre: p.nombre, a, d: [] }; });
   const x = new Float32Array(1024);
@@ -39,7 +39,7 @@ try {
   await caro.di(`(() => { document.querySelector('[name=modo][value=tecla]').click(); document.getElementById('tecla').click(); dispatchEvent(new KeyboardEvent('keydown', { key: 'm', keyCode: 77 })); })()`); await espera(600);
   ver('se elige la tecla, y se le pide al programa que la mire', suyo.dicho.findLast(m => m.t === 'tecla')?.vk === 77 && JSON.parse(suyo.ajustes).tecla === 'M');
   o = await oye(beto, 2.5); ver('con tecla, sin pulsarla no se oye', o.Caro.suena < 1, t(o.Caro));
-  s.programa('caro', { t: 'tecla', si: true }); await espera(250); o = await oye(beto, 4); ver('mientras se pulsa, sí', o.Caro.suena > 25, t(o.Caro));
+  s.programa('caro', { t: 'tecla', si: true }); await espera(250); o = await oye(beto, 9); ver('mientras se pulsa, sí', o.Caro.suena > 25, t(o.Caro));
   s.programa('caro', { t: 'tecla', si: false }); await espera(1200); o = await oye(beto, 2); ver('y al soltarla se calla', o.Caro.suena < 1, t(o.Caro));
   await caro.di(`document.querySelector('[name=modo][value=voz]').click()`);
   await caro.di(`(e => { e.value = 200; e.dispatchEvent(new Event('input')); })(document.getElementById('mi-voz'))`); await espera(300); const alta = (await oye(beto, 5)).Caro.nivel;
@@ -72,7 +72,7 @@ try {
   s.levantar();
   const pronto = q => q.di(`dispatchEvent(new Event('online'))`), t2 = Date.now(); await pronto(ana); await pronto(caro);
   ver('al volver internet, entran enseguida sin esperar su turno', await juntos([ana, caro], 2) && Date.now() - t2 < 3000, ((Date.now() - t2) / 1000).toFixed(1) + ' s');
-  await espera(14_000); o = await oye(ana, 3); ver('a quien tarda en volver se le sigue oyendo', o.Caro.suena > 10 && await ana.di(`__sala.red.gente.size === 2 && [...__sala.red.gente.values()].every(p => p.pc?.connectionState === 'connected')`), t(o.Caro));
+  await espera(12_000); o = await oye(ana, 5); ver('a quien tarda en volver se le sigue oyendo', o.Caro.suena > 10 && await ana.di(`__sala.red.gente.size === 2 && [...__sala.red.gente.values()].every(p => p.pc?.connectionState === 'connected')`), t(o.Caro));
   await beto.di(`__lejos = false`); await pronto(beto);
   ver('y cuando llega no se ha cortado ninguna llamada', await juntos(gente) && (await Promise.all(gente.map(q => q.di(`[...__sala.red.gente.values()].every(p => p.pc.marca === 1)`)))).every(Boolean));
   await caro.di(`[...__sala.red.gente.values()].find(p => p.nombre === 'Ana').pc.close()`);
