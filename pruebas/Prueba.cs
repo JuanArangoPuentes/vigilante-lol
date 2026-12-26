@@ -531,6 +531,7 @@ namespace VigilanteLoL
             else if (modo == "revision") return Revision.Probar();
             else if (modo == "actualizar") return Actualizar.Probar();
             else if (modo == "encendido") return Encendido.Probar();           // que se abra solo, sin ventana, y siga abierto
+            else if (modo == "ensena") return Encendido.Ensena();
             else if (modo == "programa") return Encendido.Programa(a);         // el programa entero, como lo abre Windows
             else if (modo == "paginas") return Paginas.Correr(a);              // la ventana entera, pagina por pagina
             else if (modo == "dedo") return Dedos.Probar();                    // la mano gira, y lo demas no se mueve

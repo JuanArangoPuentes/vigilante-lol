@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace VigilanteLoL
@@ -46,6 +47,22 @@ namespace VigilanteLoL
             }
             return bien;
         }
+        static int Decir(string exe, string args, out string dice)
+        {
+            ProcessStartInfo i = new ProcessStartInfo(exe, args); i.UseShellExecute = false; i.CreateNoWindow = true; i.RedirectStandardOutput = true;
+            using (Process p = Process.Start(i)) { dice = p.StandardOutput.ReadToEnd().Trim(); return p.WaitForExit(10000) ? p.ExitCode : -1; }
+        }
+        [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr ficha, int que, IntPtr donde, int cabe, out int ocupa);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)] static extern IntPtr Otro(IntPtr h, uint que, IntPtr w, IntPtr l, uint modo, uint espera, out IntPtr r);
+        /// <summary>Lo que hace el doble clic: pedir su ventana al que ya esta encendido. Y dice con que permisos lo ha pedido, y si Windows corta lo demas.</summary>
+        public static int Ensena()
+        {
+            string nivel; IntPtr b = Marshal.AllocHGlobal(200); int n;
+            using (System.Security.Principal.WindowsIdentity yo = System.Security.Principal.WindowsIdentity.GetCurrent()) nivel = GetTokenInformation(yo.Token, 25, b, 200, out n) ? new System.Security.Principal.SecurityIdentifier(Marshal.ReadIntPtr(b)).Value : "?";
+            Marshal.FreeHGlobal(b); bool si = Ventana.Ensenar(), corta = false;
+            for (IntPtr h = IntPtr.Zero, r; (h = Nativo.FindWindowEx(IntPtr.Zero, h, null, Datos.NOMBRE)) != IntPtr.Zero; ) corta |= Otro(h, Nativo.RegisterWindowMessage("PanasPrueba.otro"), IntPtr.Zero, IntPtr.Zero, 2, 1000, out r) == IntPtr.Zero && Marshal.GetLastWin32Error() == 5;
+            Console.WriteLine("nivel " + nivel + ", lo demás " + (corta ? "lo corta" : "pasa")); return si ? 0 : 1;
+        }
         static void Ceder() { EventWaitHandle e; if (EventWaitHandle.TryOpenExisting(Instalacion.UNICO + ".ceder", out e)) using (e) e.Set(); }
 
         public static int Probar()
@@ -84,6 +101,14 @@ namespace VigilanteLoL
                 Ver("al cerrar la ventana sigue encendido", Hasta(5000, delegate { return Vistas(uno).Count == 0; }) && !uno.WaitForExit(1500));
                 Process otra = Abrir("");
                 Ver("abrirlo otra vez enseña el que hay", otra.WaitForExit(10000) && Hasta(5000, delegate { return Vistas(uno).Count == 1; }) && !uno.HasExited, Vistas(uno).Count + " ventanas");
+                foreach (IntPtr h in Vistas(uno)) Nativo.PostMessage(h, 0x112, new IntPtr(0xF060), IntPtr.Zero);
+                Hasta(5000, delegate { return Vistas(uno).Count == 0; });
+                // El programa va con permisos altos y quien hace doble clic, no: Windows corta los avisos de abajo arriba, menos los que el de arriba admita.
+                // Sin administrador se prueba un escalon mas abajo: a un .exe marcado asi, Windows lo abre con menos permisos que los de la persona.
+                string menos = Path.Combine(Datos.Carpeta, "con-menos.exe"), dice = ""; File.Copy(Assembly.GetExecutingAssembly().Location, menos, true);
+                Decir("icacls.exe", "\"" + menos + "\" /setintegritylevel Low", out dice);
+                bool contesta = Decir(menos, "ensena", out dice) == 0;
+                Ver("también si quien lo abre tiene menos permisos que él", contesta && Hasta(5000, delegate { return Vistas(uno).Exists(Suya); }) && !uno.HasExited, dice);
                 foreach (IntPtr h in Vistas(uno)) Nativo.PostMessage(h, 0x112, new IntPtr(0xF060), IntPtr.Zero);
                 Hasta(5000, delegate { return Vistas(uno).Count == 0; });
                 // ------------------------------------------------ se cae
