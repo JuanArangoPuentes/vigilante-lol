@@ -1,15 +1,16 @@
 // La ventana de verdad, la que abre el programa con el navegador integrado de Windows. Lo que importa: cerrarla con la X no corta
 // nada, se puede volver a ella, y salir es salir. Va fuera de la pantalla, sin quitarle el teclado a nadie.
 //   node ventana.mjs <carpeta corta, con las voces> <prueba.exe> sala|oir|caidas|musica : no dependen unas de otras
+//   node ventana.mjs <carpeta corta, con las voces> <prueba.exe> cuadros : esta si se ve, y saca cuadros de Windows. Se pasa sola en GitHub
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
 import { equipo } from './equipo.mjs';
 import { arrancar } from './servidor.mjs';
 import { Participante, cerrarTodos, espera, hasta } from './navegador.mjs';
 import { escribir, leer, nivel, por, HZ } from './sonidos.mjs';
-const [dir, original, parte] = process.argv.slice(2), exe = join(dir, 'panas-' + parte + '.exe'), P = { sala: 8792, musica: 8793, caidas: 8794, oir: 8796 }[parte], SALA = 'Sala de Panas crew', MUSICA = 'Música de Panas crew', S = JSON.stringify;
+const [dir, original, parte] = process.argv.slice(2), exe = join(dir, 'panas-' + parte + '.exe'), P = { sala: 8792, musica: 8793, caidas: 8794, oir: 8796, cuadros: 8797 }[parte], SALA = 'Sala de Panas crew', MUSICA = 'Música de Panas crew', S = JSON.stringify;
 let mal = 0;
 const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que + (dato != null ? '  (' + dato + ')' : '')); if (!ok) mal++; };
 const hay = ['HKLM\\SOFTWARE\\WOW6432Node', 'HKLM\\SOFTWARE', 'HKCU\\SOFTWARE'].some(r => { try { return /EBWebView/.test(execFileSync('reg', ['query', r + '\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', '/v', 'EBWebView'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return false; } });
@@ -23,7 +24,11 @@ const quieta = async (titulo, debe, que) => { const c = await como(titulo, debe)
 /** El menu del icono junto al reloj, y lo que dice al pasar por encima. */
 const icono = async (tiene, no) => { let t; await hasta(async () => { t = await pc.ventana('icono'); return tiene.every(x => t.includes(x)) && !no?.some(x => t.includes(x)); }, 4000); return t; };
 const pide = async (que = '') => (await pc.manda('abre', que)).mal;               // como al pulsar «Entrar»: si no hay ventana, el programa lanza una
-const abre = async (nombre, voz, que = '') => { const r = await pide(que); if (r !== 'lanza') ver('el programa abre su ventana', false, r); return Participante.ventana(exe, nombre, dir, join(dir, voz), pc.url.trim() + que); };
+// Que pantalla compartir se elige por un trozo de su nombre, que va en el idioma de Windows: «Toda la pantalla», «Entire screen».
+const ventanas = [], opciones = parte === 'cuadros' ? '--auto-select-desktop-capture-source=' + (/^es/.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'pantalla' : 'creen') : '';
+const abre = async (nombre, voz, que = '') => { const r = await pide(que); if (r !== 'lanza') ver('el programa abre su ventana', false, r); const p = await Participante.ventana(exe, nombre, dir, join(dir, voz), pc.url.trim() + que, opciones); ventanas.push(p); return p; };
+/** Lo que se le atragante a la ventana no sale en ningun cuadro: lo apunta el programa en su registro. */
+const sinErrores = () => { const l = ventanas.map(p => join(p.carpeta, 'registro.txt')).filter(existsSync).flatMap(f => readFileSync(f, 'utf8').split('\n')).filter(x => /Error|No se pudo/.test(x)); ver('ni en la ventana', !l.length, l[0]); };
 
 /** Lo que le llega a q del otro: si suena, y cuanto ha habido que inventarse porque no llegaba a tiempo. */
 const oye = (q, ms) => q.di(`(async () => {
@@ -46,7 +51,7 @@ async function dosEnLaSala() {
   /** Abre la ventana y espera a que los dos se vean. */
   r.entra = async nombre => { r.ana = await abre(nombre + parte, 'ana-' + parte + '.wav'); return await hasta(() => r.ana.di(`__sala.red?.unida && __sala.red.gente.size === 1 && document.body.className === 'dentro'`), 20000) && await hasta(async () => await r.solos() === 1, 8000); };
   r.esconde = async () => { await pc.ventana('equis', SALA); return await como(SALA, 'escondida'); };
-  r.limpio = () => { const f = r.beto.fallos.filter(x => !/WebSocket connection to/.test(x)); ver('sin errores en las páginas', f.length === 0, f.slice(0, 3).join(' | ') || undefined); };
+  r.limpio = () => { const f = r.beto.fallos.filter(x => !/WebSocket connection to/.test(x)); ver('sin errores en las páginas', f.length === 0, f.slice(0, 3).join(' | ') || undefined); sinErrores(); };
   return r;
 }
 
@@ -114,7 +119,8 @@ async function deCaidas() {
   const vuelve = async () => await hasta(() => beto.di(`(l => l.length === 1 && l[0].pc?.connectionState === 'connected' && !l[0].pc.vieja)([...__sala.red.gente.values()])`), 30000) && await hasta(async () => (await oye(beto, 800)).suena, 10000);
   ver('entra en la sala', await c.entra('ana')); await c.esconde();
   await marca(); let t = Date.now(); void c.ana.orden('Page.crash').catch(() => {}); ver('si se cae la página estando escondida, vuelve sola a la sala', await vuelve(), Date.now() - t + ' ms');
-  const suyo = +execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'").ProcessId`], { encoding: 'utf8' }).trim().split(/\s+/)[0];
+  const [suyo, escala] = execFileSync('powershell', ['-NoProfile', '-Command', `$n = Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'"; $n.ProcessId; $n.CommandLine -match 'dpi-awareness=2'`], { encoding: 'utf8' }).trim().split(/\s+/).map((x, i) => i ? x : +x);
+  ver('su navegador va a la escala de cada pantalla: así se abre aunque otro programa haya hecho que Windows lo marque', escala === 'True', escala);
   await marca(); t = Date.now(); if (suyo) process.kill(suyo); ver('y si se cae el navegador entero, también', !!suyo && await vuelve(), Date.now() - t + ' ms'); await quieta(SALA, 'escondida', 'sin ponerse delante de nada');
   // ---------------------------------------------- solo se cae su parte de red: la pagina sigue, y se vuelve a enganchar a todo
   await c.ana.cerrar(); await hasta(async () => await c.solos() === 0, 15000); ver('entra otra vez', await c.entra('sinred')); await c.esconde(); await c.ana.di(`void (globalThis.marca = 1)`);
@@ -125,6 +131,25 @@ async function deCaidas() {
   t = Date.now(); await pc.ventana('icono', 'Salir'); ver('al salir del programa sale también de la sala, y se ve enseguida', await hasta(async () => await c.solos() === 0, 6000), Date.now() - t + ' ms');
   ver('y no queda ninguna ventana', await hasta(async () => c.ana.proceso.exitCode !== null, 5000));
   c.limpio();
+}
+
+/** A la vista, porque los cuadros de Windows lo estan: compartir la pantalla y guardar un archivo, de verdad. */
+async function deCuadros() {
+  const c = await dosEnLaSala(); ver('entra en la sala', await c.entra('ana')); const { ana, beto } = c;
+  const marca = () => { try { return execFileSync('reg', ['query', 'HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').some(l => /msedgewebview2/i.test(l)); } catch { return false; } }, habia = marca();
+  await ana.di(`document.getElementById('compartir').click()`);
+  ver('comparte su pantalla', await hasta(() => ana.di(`__sala.red.pantalla?.getVideoTracks()[0]?.getSettings().displaySurface === 'monitor'`), 10000), await ana.di(`document.getElementById('aviso').textContent || undefined`));
+  await hasta(() => beto.di(`(b => b ? (b.click(), true) : false)([...document.querySelectorAll('button')].find(b => /Ver su pantalla/.test(b.textContent) && !b.hidden))`), 8000);
+  let v; ver('y a los demás les llega', await hasta(async () => (v = await beto.di(`(v => v.videoWidth && v.getVideoPlaybackQuality().totalVideoFrames ? v.videoWidth + 'x' + v.videoHeight : '')(document.getElementById('pantalla'))`)) !== '', 15000), v);
+  await ana.di(`document.getElementById('compartir').click()`); ver('la deja de compartir', await hasta(() => ana.di(`!__sala.red.pantalla`), 4000));
+  ver('sin que Windows marque el navegador integrado: otro día no dejaría abrirlo', habia || !marca());
+  // ---------------------------------------------- guardar. El navegador no deja en las carpetas del sistema, y la temporal lo es
+  const f = join(process.env.PUBLIC, `panas-prueba-${process.pid}.txt`), dice = 'Hola desde la sala. '.repeat(5000); rmSync(f, { force: true });
+  await beto.di(`__sala.charla.ofrecer([new File([${S(dice)}], 'nota de Beto.txt', { type: 'text/plain' })])`);
+  await hasta(() => ana.di(`document.querySelector('.archivo button')?.textContent === 'Descargar'`), 8000); await ana.di(`document.querySelector('.archivo button').click()`);
+  let r; await hasta(async () => (r = await pc.ventana('guarda', f)) === 'escrito', 10000); ver('al descargar un archivo pregunta dónde', r === 'escrito', r);
+  ver('y ahí queda, entero', await hasta(async () => existsSync(f) && readFileSync(f, 'utf8') === dice, 10000), existsSync(f) ? readFileSync(f).length + ' bytes' : 'no está'); rmSync(f, { force: true });
+  ver('la ventana sigue como si nada', await ana.di(`__sala.red.gente.size === 1`)); c.limpio();
 }
 
 async function deMusica() {
@@ -144,8 +169,8 @@ async function deMusica() {
   await pc.ventana('icono', 'Ver la música'); await quieta(MUSICA, 'a la vista', 'desde él se vuelve a ver');
   await pc.ventana('equis', MUSICA); await como(MUSICA, 'escondida'); await pc.ventana('icono', 'Parar la música'); await quieta(MUSICA, 'no está', '«Parar la música» la quita del todo'); i = await icono(['Panas crew'], ['Suena', 'Parar']); ver('y el icono vuelve a estar como siempre', !/Suena|Parar/.test(i), i);
   q = await pon('musica2'); await hasta(() => va(q), 12000); await q.di(`document.getElementById('pausa').click()`); ver('en pausa ya no hay nada que oír', await hasta(async () => !/Suena/.test(await pc.ventana('icono')), 4000));
-  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'no está', 'así que la X la cierra del todo');
+  await pc.ventana('equis', MUSICA); await quieta(MUSICA, 'no está', 'así que la X la cierra del todo'); sinErrores();
 }
-try { await { sala: deSala, oir: deOir, caidas: deCaidas, musica: deMusica }[parte](); } catch (e) { ver('sin tropiezos', false, e.stack); }
+try { await { sala: deSala, oir: deOir, caidas: deCaidas, musica: deMusica, cuadros: deCuadros }[parte](); } catch (e) { ver('sin tropiezos', false, e.stack); }
 await cerrarTodos(); for (const e of equipos) await e.cerrar(); s.cerrar();
 console.log(mal ? mal + ' FALLOS' : 'TODO BIEN'); process.exit(mal ? 1 : 0);

@@ -256,6 +256,23 @@ namespace VigilanteLoL
             string era = (string)f.GetValue(null); f.SetValue(null, cual); return era;
         }
 
+        /// <summary>Donde sale la ventana de la sala. Se crea, pero no llega a verse.</summary>
+        static bool Sitios(string url)
+        {
+            string f = Path.Combine(Sala.Carpeta, "ventana de sala.txt"); bool bien = true; Directory.CreateDirectory(Sala.Carpeta);
+            System.Drawing.Rectangle z = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Control.MousePosition).WorkingArea, dejada = new System.Drawing.Rectangle(z.X + 20, z.Y + 10, z.Width - 60, z.Height - 40);
+            foreach (string s in new string[] { null, dejada.X + " " + dejada.Y + " " + dejada.Width + " " + dejada.Height + " 0", "90000 90000 900 600 0", "basura" })
+            {
+                if (s == null) File.Delete(f); else File.WriteAllText(f, s);
+                using (System.Windows.Forms.Form w = (System.Windows.Forms.Form)Activator.CreateInstance(typeof(VentanaWeb), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new object[] { url }, null))
+                {
+                    GC.KeepAlive(w.Handle); System.Drawing.Rectangle r = w.Bounds;
+                    bool va = s != null && s.EndsWith(" 0") && !s.StartsWith("9") ? r == dejada : z.Contains(r) && Math.Abs(r.Left + r.Right - z.Left - z.Right) < 4 && Math.Abs(r.Top + r.Bottom - z.Top - z.Bottom) < 4;
+                    if (!va) { Console.WriteLine("         con «" + s + "» sale en " + r + ", y la pantalla es " + z); bien = false; }
+                }
+            }
+            File.Delete(f); return bien;
+        }
         /// <summary>Lo que el programa sirve a la ventana de la sala: a quien contesta, a quien no, y lo que le cuenta.</summary>
         public static int SalaLocal(bool conTecla)
         {
@@ -285,6 +302,10 @@ namespace VigilanteLoL
                     using (MemoryStream m = new MemoryStream()) { try { c.GetStream().CopyTo(m); } catch (IOException) { } return System.Text.Encoding.UTF8.GetString(m.ToArray()); }
                 }
             };
+            ver("la primera vez su ventana sale centrada y cabe entera; despues, donde se dejo; y si esa pantalla ya no esta, centrada", Sitios(Sala.Direccion));
+            string escapa = ""; System.Reflection.MethodInfo no = typeof(Integrado).GetMethod("Bien", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            foreach (uint q in new uint[] { 0x80070057, 0x80070005, 0x80004001, 0x80004003, 0x8000FFFF, 0x8007139F, 0x8007000E }) try { no.Invoke(null, new object[] { unchecked((int)q) }); escapa += q.ToString("X") + " "; } catch (System.Reflection.TargetInvocationException e) { if (!(e.InnerException is System.Runtime.InteropServices.COMException)) escapa += q.ToString("X") + " "; }
+            ver("si el navegador integrado se niega a algo, la ventana no se cae " + escapa, escapa == "");
             string r = pide("GET " + ficha + " HTTP/1.1\nHost: " + casa + "\n\n");
             ver("sirve la ventana", r.StartsWith("HTTP/1.1 200") && r.Contains("<title>Sala de Panas crew") && r.TrimEnd().EndsWith("</html>"));
             foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "listas.js", "pestana.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "admin.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
@@ -379,6 +400,7 @@ namespace VigilanteLoL
                 else if (o[0] == "ventana") AbrirVentana();
                 else if (o[0] == "abre") r = PideVentana(o.Length > 1 ? o[1] : "");
                 else if (o[0] == "equis" || o[0] == "como") { Console.WriteLine(DeFuera(o[0], o[1])); continue; }
+                else if (o[0] == "guarda") { Console.WriteLine(Guardar(o[1])); continue; }
                 else if (o[0] == "icono") { Console.WriteLine(((string)laVentana.Invoke(new Func<string>(delegate { return ElIcono(o.Length > 1 ? o[1] : null); }))).Replace("\n", " / ")); continue; }
                 else if (" textos pulsa escribe foto ".Contains(" " + o[0] + " ")) { try { r = (string)laVentana.Invoke(new Func<string>(delegate { return EnLaVentana(o); })); } catch (Exception e) { r = "ERROR " + e.Message; } Console.WriteLine(r.Replace("\t", " ").Replace("\r", "").Replace("\n", " ")); continue; }
                 Console.WriteLine((r ?? "") + "\t" + Cuenta.Vale + "\t" + Cuenta.Nombre + "\t" + Cuenta.Codigo + "\t" + Cuenta.Bloqueada + "\t" + Cuenta.Salas.Count + "\t" + Sala.Listas + "\t" + Datos.Texto("cuenta " + Instalacion.Usuario, ""));
@@ -413,6 +435,24 @@ namespace VigilanteLoL
                 return !Nativo.IsWindowVisible(h) ? "escondida" : (Nativo.GetWindowLong(h, -16) & 0x20000000) != 0 ? "minimizada" : "a la vista";
             }
             return "no está";
+        }
+        /// <summary>El cuadro de «Guardar como» que ha abierto la ventana de la sala: escribe la ruta letra a letra, como una persona, y acepta.</summary>
+        static string Guardar(string ruta)
+        {
+            List<Proc> foto = Foto.Tomar(); string yo = System.Reflection.Assembly.GetExecutingAssembly().Location, r = "no está";
+            Nativo.EnumWindows(delegate(IntPtr h, IntPtr nada)
+            {
+                if (Mirilla.Clase(h) != "#32770" || !Nativo.IsWindowVisible(h)) return true;
+                int pid; Nativo.GetWindowThreadProcessId(h, out pid);
+                // El cuadro no lo saca el navegador, sino un ayudante suyo: se sube por la familia hasta dar con esta prueba.
+                Proc de = foto.Find(delegate(Proc x) { return x.Pid == pid; });
+                for (int i = 0; i < 4 && de != null && !yo.Equals(de.Ruta, StringComparison.OrdinalIgnoreCase); i++) { Proc hijo = de; de = foto.Find(delegate(Proc x) { return x.Pid == hijo.Padre && x.Creado <= hijo.Creado; }); }
+                if (de == null || !yo.Equals(de.Ruta, StringComparison.OrdinalIgnoreCase)) return true;
+                IntPtr caja = Mirilla.Dentro(h).Find(delegate(IntPtr c) { return Mirilla.Clase(c) == "Edit"; });          // la unica que se ve: el nombre
+                if (caja == IntPtr.Zero) return true;
+                Mirilla.Escribe(caja, ruta); Thread.Sleep(300); Nativo.PostMessage(h, 0x111, new IntPtr(1), IntPtr.Zero); r = "escrito"; return false;
+            }, IntPtr.Zero);
+            return r;
         }
         /// <summary>El icono junto al reloj: lo que dice y su menu; o pulsa una de sus opciones.</summary>
         static string ElIcono(string pulsa)

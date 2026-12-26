@@ -13,24 +13,26 @@ export const cerrarTodos = () => Promise.all([...abiertos].map(p => p.cerrar()))
 // Si quien lanza las pruebas se corta o se cansa de esperar, no se quedan navegadores abiertos.
 if (process.channel) { process.once('disconnect', async () => { await Promise.race([cerrarTodos(), espera(8000)]); process.exit(1); }); process.channel.unref(); }
 export class Participante {
-  static async abrir(nombre, carpeta, sonido, url, extra = [], antes = null) {
-    const p = new Participante(), d = join(carpeta, 'edge-' + nombre + '-' + process.pid);
+  static async abrir(nombre, carpeta, sonido, url, extra = [], antes = null, otra = '') {
+    const p = new Participante(), d = join(carpeta, 'edge-' + nombre + otra + '-' + process.pid);
     mkdirSync(d, { recursive: true });
     Object.assign(p, { nombre, carpeta: d, n: 0, espera: new Map() });
     p.proceso = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + d, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--disable-background-networking',
       '--mute-audio', '--window-size=980,680', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + sonido, ...extra, 'about:blank'], { stdio: 'ignore' });
-    await p.engancha(join(d, 'DevToolsActivePort'));
+    // Muy de vez en cuando un Edge invisible arranca sin ninguna pagina. No es lo que se prueba: se abre otro, una sola vez.
+    try { await p.engancha(join(d, 'DevToolsActivePort')); }
+    catch (e) { if (otra) throw e; console.log(`         (${e.message}: se abre otro)`); await p.cerrar(); return Participante.abrir(nombre, carpeta, sonido, url, extra, antes, '-2'); }
     await p.orden('Page.addScriptToEvaluateOnNewDocument', { source: 'window.close = () => {};' });         // que «Salir» no cierre la hoja de la prueba
     await antes?.(p);
     if (url) await p.ir(url);
     return p;
   }
-  /** La ventana de verdad, la que abre el programa (VentanaWeb.cs), fuera de la pantalla. */
-  static async ventana(exe, nombre, carpeta, sonido, url) {
+  /** La ventana de verdad, la que abre el programa (VentanaWeb.cs), fuera de la pantalla. Con opciones, a la vista y con ellas. */
+  static async ventana(exe, nombre, carpeta, sonido, url, opciones = '') {
     const p = new Participante(), d = join(carpeta, 'ventana-' + nombre + '-' + process.pid), datos = join(d, 'sala', 'ventana');
     mkdirSync(datos, { recursive: true });
     Object.assign(p, { nombre, propia: true, carpeta: d, n: 0, espera: new Map() });
-    p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido } });
+    p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: opciones ? '0' : '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido + ' ' + opciones } });
     await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort'));
     return p;
   }
@@ -39,7 +41,8 @@ export class Participante {
     abiertos.add(p);                                            // desde ya: si algo falla, tambien hay que cerrarlo
     if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'), 30_000)) throw new Error('no arranca: ' + p.nombre + ' (' + f + ')');
     const puerto = readFileSync(f, 'utf8').split('\n')[0];
-    const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page'), 30_000);
+    const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page' && x.webSocketDebuggerUrl), 30_000);
+    if (!hoja) throw new Error('sin ninguna página: ' + p.nombre);
     p.ws = new WebSocket(hoja.webSocketDebuggerUrl);
     await new Promise((r, x) => { p.ws.onopen = r; p.ws.onerror = x; });
     p.fallos = [];

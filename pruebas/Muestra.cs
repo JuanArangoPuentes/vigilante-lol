@@ -51,7 +51,7 @@ namespace VigilanteLoL
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Console.WriteLine(e.Exception); fallos++; };
             ventana = new Fuera(); ventana.AutoScaleMode = AutoScaleMode.None; ventana.FormBorderStyle = FormBorderStyle.None; ventana.ShowInTaskbar = false; ventana.StartPosition = FormStartPosition.Manual; ventana.Location = new Point(-20000, 0);
-            Tema.Medir(ventana); Tema.ElegirColor(color); Tema.Barra(ventana);
+            Tema.Medir(); Tema.ElegirColor(color); Tema.Barra(ventana);
             ventana.BackColor = Tema.Fondo; ventana.Font = Tema.F(10.5f); ventana.ClientSize = new Size(P(1000), P(660));
             suelo = new Panel(); suelo.BackColor = Tema.Fondo; suelo.Size = new Size(P(1000), P(660)); ventana.Controls.Add(suelo);
             ventana.Show();

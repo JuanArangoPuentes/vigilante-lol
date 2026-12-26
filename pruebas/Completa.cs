@@ -442,7 +442,30 @@ namespace VigilanteLoL
             r = Orden(puesto, "--quitar --silencio");
             Thread.Sleep(12000);
             Ver("se desinstala sin dejar rastro (" + r + ")", r == 0 && !EnArranque && Abierto(0) == null && !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && !File.Exists(lnk) && !File.Exists(menu) && Instalacion.Instalada == null);
+            AMano(exe);
             Publicada(exe);
+        }
+
+        /// <summary>Como lo instala una persona: abre lo que ha descargado y va pulsando los botones.</summary>
+        static void AMano(string exe)
+        {
+            Console.WriteLine("SE INSTALA A MANO, PULSANDO LOS BOTONES");
+            string bajado = Path.Combine(dir, "Instalar-PanasCrewGameBoost (1).exe"), carpeta = Instalacion.Defecto, puesto = Path.Combine(carpeta, Instalacion.EXE); File.Copy(exe, bajado, true);
+            Process p = Process.Start(new ProcessStartInfo(bajado) { UseShellExecute = false }), otro = null; IntPtr w = IntPtr.Zero;
+            Func<string, bool> pulsa = delegate(string que) { bool ya = Hasta(20, delegate { w = Foto.Escondidas(p.Id).Find(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }); return w != IntPtr.Zero && Mirilla.Pulsa(w, que); }); Thread.Sleep(700); return ya; };
+            Ver("empieza", pulsa("Siguiente"));
+            Ver("sin permitirlo no deja seguir", w != IntPtr.Zero && Mirilla.Que(w, "Siguiente") == IntPtr.Zero && pulsa("Permitir todo lo anterior") && pulsa("Siguiente"));
+            Ver("instala", pulsa("Instalar") && pulsa("Terminar") && p.WaitForExit(20000));
+            Ver("queda puesto y se abrira con Windows", File.Exists(puesto) && Instalacion.VersionDe(puesto) == Instalacion.VersionDe(exe) && EnArranque);
+            Ver("y se abre solo al terminar", Hasta(30, delegate { return (otro = Abierto(0)) != null && Vistas(otro) > 0; }));
+            if (otro != null)
+            {
+                w = Foto.Escondidas(otro.Id).Find(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }); string donde;
+                Ver("centrado, entero y con el menu en su sitio", Mirilla.Centrada(w, out donde) & Encendido.MenuEnSuSitio(w, out bajado)); Console.WriteLine("         " + donde + "; " + bajado);
+                Ver("y lo primero que pide es revisar la lista", Mirilla.Que(w, "Así está bien: empezar") != IntPtr.Zero);
+            }
+            int r = Orden(puesto, "--quitar --silencio");
+            Ver("se quita entero (" + r + ")", r == 0 && Hasta(30, delegate { return !Directory.Exists(carpeta) && !Directory.Exists(Datos.Carpeta) && Abierto(0) == null; }));
         }
 
         /// <summary>

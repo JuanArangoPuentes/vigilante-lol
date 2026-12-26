@@ -25,14 +25,30 @@ namespace VigilanteLoL
             protected override bool ShowWithoutActivation { get { return true; } }
             protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80; return p; } }
             protected override void WndProc(ref Message m) { base.WndProc(ref m); Crecer(ref m); }
+            protected override void SetBoundsCore(int x, int y, int ancho, int alto, BoundsSpecified que) { Entera(this, x, y, ancho, alto, que); }
         }
         class Asiste : Instalador
         {
             public Asiste(string antes) : base(false, antes) { }
             protected override bool ShowWithoutActivation { get { return true; } }
             protected override void WndProc(ref Message m) { base.WndProc(ref m); Crecer(ref m); }
+            protected override void SetBoundsCore(int x, int y, int ancho, int alto, BoundsSpecified que) { Entera(this, x, y, ancho, alto, que); }
         }
-        /// <summary>Windows no deja pasar del tamano de la pantalla, y para probar escalas grandes hace falta.</summary>
+        class Hojita : Nuevo
+        {
+            protected override void WndProc(ref Message m) { base.WndProc(ref m); Crecer(ref m); }
+            protected override void SetBoundsCore(int x, int y, int ancho, int alto, BoundsSpecified que) { Entera(this, x, y, ancho, alto, que); }
+        }
+        /// <summary>
+        /// Windows Forms recorta las ventanas al tamano de la pantalla, y entonces cada equipo probaria otra cosa (en GitHub es de
+        /// 1024x768). Se le pide el tamano a su clase base, que no recorta nada.
+        /// </summary>
+        static void Entera(Form f, int x, int y, int ancho, int alto, BoundsSpecified que)
+        {
+            Type t = typeof(Action<int, int, int, int, BoundsSpecified>);
+            ((Action<int, int, int, int, BoundsSpecified>)Activator.CreateInstance(t, f, typeof(Control).GetMethod("SetBoundsCore", DENTRO).MethodHandle.GetFunctionPointer()))(x, y, ancho, alto, que);
+        }
+        /// <summary>Y Windows tampoco deja pasar de ahi si no se le dice otra cosa.</summary>
         static void Crecer(ref Message m) { if (m.Msg == 0x24) { System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 32, 9000); System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 36, 9000); } }
 
         const BindingFlags DENTRO = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
@@ -189,8 +205,10 @@ namespace VigilanteLoL
             w = new Muda(v); Campo<NotifyIcon>(w, "bandeja").Visible = false; Campo<System.Windows.Forms.Timer>(w, "reloj").Stop();
             string[] t = tamano.Split('x');
             w.StartPosition = FormStartPosition.Manual; w.Location = new Point(-9000, 0); w.ShowInTaskbar = false;
-            w.MinimumSize = Size.Empty; w.ClientSize = new Size(Tema.P(int.Parse(t[0])), Tema.P(int.Parse(t[1])));
+            Size pide = new Size(Tema.P(int.Parse(t[0])), Tema.P(int.Parse(t[1])));
+            w.MinimumSize = Size.Empty; w.ClientSize = pide;
             w.Show(); Espera(200);
+            if (w.ClientSize != pide) Mal("la ventana de la prueba mide " + w.ClientSize + " y tenia que medir " + pide);
         }
         /// <summary>Como se ve mientras la sala no este publicada: sin su apartado, sin cuenta y sin nombrarla.</summary>
         static void SinSala(string tamano)
@@ -205,7 +223,7 @@ namespace VigilanteLoL
                 Mira("sinsala-" + p.ToLower()); Nombrada("sinsala-" + p.ToLower(), w);
             }
             Pon(w, "salir", true); w.Dispose();
-            using (Nuevo n = new Nuevo()) { Fuera(n); n.Show(); Mira("sinsala-novedades", n); Nombrada("sinsala-novedades", n); n.Close(); }
+            using (Nuevo n = new Hojita()) { Fuera(n); n.Show(); Mira("sinsala-novedades", n); Nombrada("sinsala-novedades", n); n.Close(); }
             using (Instalador i = new Asiste(null))
             {
                 Abre(i); Mira("sinsala-instalar-1", i); Nombrada("sinsala-instalar-1", i);
@@ -348,7 +366,7 @@ namespace VigilanteLoL
         static void Sueltas()
         {
             File.WriteAllText(Path.Combine(Datos.Carpeta, "codigo.txt"), "[GRAVE] El PC se apagó de golpe mientras dormía 7 veces en 2 semanas");
-            using (Nuevo n = new Nuevo()) { Fuera(n); n.Show(w); Mira("novedades", n); n.Close(); }
+            using (Nuevo n = new Hojita()) { Fuera(n); n.Show(w); Mira("novedades", n); n.Close(); }
             using (Form f = Cuadro.Hacer(null, "Quitado. Todo quedó como antes.", "Aceptar", null)) { Fuera(f); f.Show(); Mira("cuadro", f); }
             using (Form f = Cuadro.Hacer(null, "Windows y tus juegos vuelven a como estaban y se quita " + Datos.NOMBRE + ". ¿Seguro?", "Desinstalar", "Cancelar")) { Fuera(f); f.Show(); Mira("cuadro-pregunta", f); }
             using (Form f = Cuadro.Hacer(null, string.Join("\n", new string[60]).Replace("\n", "Una línea de un aviso larguísimo que no cabe entero en la pantalla y hay que poder bajar.\n"), "Aceptar", "Cancelar")) { Fuera(f); f.Show(); Mira("cuadro-largo", f); }

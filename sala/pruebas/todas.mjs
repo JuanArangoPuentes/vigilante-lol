@@ -1,10 +1,11 @@
 // Todas las pruebas de la sala. Cada una usa su puerto y su carpeta, asi que pueden ir varias a la vez si el equipo da para ello.
 //   node todas.mjs <carpeta corta, con las voces> <prueba.exe> [cuantas a la vez, 1 si no se dice]
+// «ventana cuadros» enseña ventanas: en el equipo de alguien solo se pasa a mano; en GitHub, siempre.
 import { spawn } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const [dir, exe, veces = '1'] = process.argv.slice(2), aqui = dirname(fileURLToPath(import.meta.url));
-const cola = [['charla', dir, 'archivos'], ['tres', dir, 'voz'], ['tres', dir, 'cortes'], ['charla', dir, 'mensajes'], ['musica', dir], ['admin', dir], ['percances', dir], ['callado', dir], ['entero', dir, exe], ['acceso', dir, exe], ['ventana', dir, exe, 'sala'], ['ventana', dir, exe, 'caidas'], ['prisa', dir], ['servidor-solo'], ['central'], ['nube'], ['buscador'], ['ritmo'], ['aparatos'], ['aspecto', join(dir, 'asp', '1'), '-', 'sala,clave'], ['aspecto', join(dir, 'asp', '2'), '-', 'musica,admin,color']];
+const cola = [['charla', dir, 'archivos'], ['tres', dir, 'voz'], ['tres', dir, 'cortes'], ['charla', dir, 'mensajes'], ['musica', dir], ['admin', dir], ['percances', dir], ['callado', dir], ['entero', dir, exe], ['acceso', dir, exe], ['ventana', dir, exe, 'sala'], ['ventana', dir, exe, 'caidas'], ...(process.env.CI ? [['ventana', dir, exe, 'cuadros']] : []), ['prisa', dir], ['servidor-solo'], ['central'], ['nube'], ['buscador'], ['ritmo'], ['aparatos'], ['aspecto', join(dir, 'asp', '1'), '-', 'sala,clave'], ['aspecto', join(dir, 'asp', '2'), '-', 'musica,admin,color']];
 const solas = [['ventana', dir, exe, 'musica'], ['ventana', dir, exe, 'oir'], ['tres', dir, 'fluida'], ['puerta', join(dir, 'limpia.wav')]];             // miden velocidad y gasto, o llenan el procesador: con otras al lado saldrian mal
 let bien = 0; const malas = [], empieza = Date.now(), segundos = t => ((Date.now() - t) / 1000).toFixed(0) + ' s';
 const fila = async cola => {

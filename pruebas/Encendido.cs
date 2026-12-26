@@ -34,6 +34,18 @@ namespace VigilanteLoL
         }
         static List<IntPtr> Vistas(Process p) { return Foto.Escondidas(p.Id).FindAll(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }); }
         static bool Suya(IntPtr h) { return Nativo.Titulo(h) == Datos.NOMBRE; }
+        /// <summary>Las opciones del menu, de arriba abajo como se leen. Mal si dos se pisan o falta alguna.</summary>
+        internal static bool MenuEnSuSitio(IntPtr ventana, out string donde)
+        {
+            string[] l = { "Panel", "Juego", "Aplicaciones", "Partidas", "Estado", "Ajustes" }; int y = Mirilla.Sitio(ventana).Top, x = Mirilla.Sitio(ventana).Left; bool bien = true; donde = "";
+            foreach (string que in l)
+            {
+                IntPtr h = Mirilla.Dentro(ventana).Find(delegate(IntPtr q) { return Mirilla.Sitio(q).Left - x < 20 && Mirilla.Texto(q) == que; }); System.Drawing.Rectangle r = Mirilla.Sitio(h);
+                if (h == IntPtr.Zero) { bien = false; continue; }
+                donde += (donde == "" ? "" : ", ") + que + " " + (r.Top - Mirilla.Sitio(ventana).Top); bien &= r.Top >= y && r.Height > 0; y = r.Bottom;
+            }
+            return bien;
+        }
         static void Ceder() { EventWaitHandle e; if (EventWaitHandle.TryOpenExisting(Instalacion.UNICO + ".ceder", out e)) using (e) e.Set(); }
 
         public static int Probar()
@@ -65,6 +77,8 @@ namespace VigilanteLoL
                 Stopwatch reloj = Stopwatch.StartNew();
                 bool si = Ventana.Ensenar(), sale = Hasta(5000, delegate { return Vistas(uno).Exists(Suya); });
                 Ver("al abrirlo desde el escritorio enseña su ventana, sin abrir otro", si && sale, reloj.ElapsedMilliseconds + " ms");
+                string donde; Ver("centrada, y cabe entera en la pantalla", Mirilla.Centrada(Vistas(uno).Find(Suya), out donde), donde);
+                donde = ""; Ver("y con el menú en su sitio", Hasta(3000, delegate { return Vistas(uno).Exists(delegate(IntPtr h) { string d; bool si2 = MenuEnSuSitio(h, out d); if (d != "") donde = d; return si2; }); }), donde);
                 Ver("y entonces cuenta lo que ha cambiado", Hasta(5000, delegate { return Vistas(uno).Count == 2; }));
                 foreach (IntPtr h in Vistas(uno)) Nativo.PostMessage(h, 0x112, new IntPtr(0xF060), IntPtr.Zero);
                 Ver("al cerrar la ventana sigue encendido", Hasta(5000, delegate { return Vistas(uno).Count == 0; }) && !uno.WaitForExit(1500));
@@ -92,6 +106,18 @@ namespace VigilanteLoL
                 Ceder(); tres.WaitForExit(15000);
                 string f = File.ReadAllText(Path.Combine(Datos.Carpeta, "ajustes.txt"));
                 Ver("y ya no consta como cerrado", f.Contains("cerrado " + Instalacion.Usuario + "=\r\n") || !f.Contains("cerrado " + Instalacion.Usuario));
+                // ------------------------------------------------ el asistente, como lo ve quien lo acaba de descargar. Sin llegar a instalar nada
+                {
+                    ProcessStartInfo i = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "programa"); i.UseShellExecute = false; i.CreateNoWindow = true;
+                    Process asiste = Process.Start(i); abiertos.Add(asiste); IntPtr a = IntPtr.Zero; const string SI = "Permitir todo lo anterior", PIDE = "Dar permiso de administrador";
+                    Hasta(15000, delegate { a = Vistas(asiste).Find(delegate(IntPtr h) { return Nativo.Titulo(h) == "Instalar " + Datos.NOMBRE; }); return a != IntPtr.Zero && Mirilla.Que(a, "Siguiente") != IntPtr.Zero; });
+                    Ver("el instalador sale centrado y entero", Mirilla.Centrada(a, out donde) && a != IntPtr.Zero, donde);
+                    bool pasa = Mirilla.Pulsa(a, "Siguiente") && Hasta(3000, delegate { return Mirilla.Que(a, SI) != IntPtr.Zero; });
+                    bool espera = Mirilla.Que(a, "Siguiente") == IntPtr.Zero && Mirilla.Que(a, PIDE) == IntPtr.Zero;
+                    bool sigue = Mirilla.Pulsa(a, SI) && Hasta(3000, delegate { return Mirilla.Que(a, "Siguiente") != IntPtr.Zero || Mirilla.Que(a, PIDE) != IntPtr.Zero; });
+                    Ver("sus botones responden, y sin permitirlo no deja seguir", pasa && espera && sigue, pasa + " " + espera + " " + sigue);
+                    Ver("y «Cancelar» lo cierra", Mirilla.Pulsa(a, "Cancelar") && asiste.WaitForExit(5000));
+                }
             }
             finally { foreach (Process p in abiertos) try { if (!p.HasExited) p.Kill(); } catch (Exception) { } }
             Console.WriteLine(fallos == 0 ? "TODO BIEN" : "FALLOS: " + fallos);
