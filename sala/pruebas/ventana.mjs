@@ -18,7 +18,7 @@ const hay = ['HKLM\\SOFTWARE\\WOW6432Node', 'HKLM\\SOFTWARE', 'HKCU\\SOFTWARE'].
 if (!hay) { console.log('  ok     este equipo no tiene el navegador integrado: la sala se abre con Edge, que es lo que miran las demás pruebas'); process.exit(0); }
 
 copyFileSync(original, exe);                                      // cada prueba con el suyo: el programa busca su ventana por el titulo y por el .exe
-const s = await arrancar(P), equipos = [];
+const s = await arrancar(P), equipos = []; process.env.PANAS_SITIO = P - 8790;          // cada prueba, su sitio: van varias a la vez y una ventana taparia a la otra
 let pc; const enciende = async () => { equipos.push(pc = await equipo(exe, dir, 'ventana-' + parte, `ws://127.0.0.1:${P}`)); }; await enciende();
 /** El programa se cae, sin despedirse de nadie, y se vuelve a abrir. */
 const seCae = async () => { pc.p.kill(); await enciende(); await pc.manda('latir'); await pc.manda('ventana'); };
@@ -133,7 +133,8 @@ async function deCaidas() {
   const vuelve = async () => await hasta(() => beto.di(`(l => l.length === 1 && l[0].pc?.connectionState === 'connected' && !l[0].pc.vieja)([...__sala.red.gente.values()])`), 30000) && await hasta(async () => (await oye(beto, 800)).suena, 10000);
   ver('entra en la sala', await c.entra('ana')); await c.esconde();
   await marca(); let t = Date.now(); void c.ana.orden('Page.crash').catch(() => {}); ver('si se cae la página estando escondida, vuelve sola a la sala', await vuelve(), Date.now() - t + ' ms');
-  const [suyo, escala, sigue] = execFileSync('powershell', ['-NoProfile', '-Command', `$n = Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'"; $n.ProcessId; $n.CommandLine -match 'dpi-awareness=2'; $n.CommandLine -match 'disable-renderer-backgrounding'`], { encoding: 'utf8' }).trim().split(/\s+/).map((x, i) => i ? x : +x);
+  const [suyo, escala, sigue, letras] = execFileSync('powershell', ['-NoProfile', '-Command', `$n = Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'"; if ($n) { $n.ProcessId; $n.CommandLine -match 'dpi-awareness=2'; $n.CommandLine -match 'disable-renderer-backgrounding'; $n.CommandLine.Length }`], { encoding: 'utf8' }).trim().split(/\s+/).map((x, i) => i ? x : +x);
+  ver('su navegador lo abre ella misma', !!suyo, suyo ? 'la orden mide ' + letras + ' letras' : 'no cuelga de ella: con permisos altos, Windows no admite ordenes de mas de 1024 letras');
   ver('su navegador va a la escala de cada pantalla: así se abre aunque otro programa haya hecho que Windows lo marque', escala === 'True', escala);
   ver('y con las opciones que evitan los cortes al esconderse, también con permisos altos', sigue === 'True', sigue);
   await marca(); t = Date.now(); if (suyo) process.kill(suyo); ver('y si se cae el navegador entero, también', !!suyo && await vuelve(), Date.now() - t + ' ms'); await quieta(SALA, 'escondida', 'sin ponerse delante de nada');
@@ -143,7 +144,7 @@ async function deCaidas() {
   t = Date.now(); if (red) process.kill(red); await espera(2500); ver('si se cae solo la red del navegador, se la vuelve a oír', !!red && await hasta(async () => (await oye(beto, 800)).suena && (await oye(c.ana, 800)).suena, 30000), Date.now() - t + ' ms');
   ver('sin decir que el programa se ha cerrado, que no es verdad', await c.ana.di(`globalThis.marca === 1 && document.getElementById('aviso').textContent === ''`)); await quieta(SALA, 'escondida', 'ni asomar la ventana'); const i = await icono(['En la sala Los panas']); ver('y el icono sigue diciendo que está en la sala', /En la sala Los panas/.test(i), i);
   // ---------------------------------------------- se cae el programa: la voz no pasa por el, pero sin el icono no habria manera de volver a una ventana escondida
-  await seCae(); await quieta(SALA, 'minimizada', 'si se cae el programa, la ventana vuelve a la barra de tareas'); ver('se siguen oyendo', (await oye(beto, 1500)).suena); await persona('equis', SALA); await quieta(SALA, 'no está', 'y la X la cierra de verdad'); ver('sin dejar el micrófono abierto', await hasta(async () => await c.solos() === 0, 6000));
+  await seCae(); await quieta(SALA, 'minimizada', 'si se cae el programa, la ventana vuelve a la barra de tareas'); ver('se siguen oyendo', await hasta(async () => (await oye(beto, 1500)).suena, 5000)); await persona('equis', SALA); await quieta(SALA, 'no está', 'y la X la cierra de verdad'); ver('sin dejar el micrófono abierto', await hasta(async () => await c.solos() === 0, 6000));
   await pc.manda('unirse', c.sala.codigo); ver('con el programa otra vez en marcha, vuelve a entrar', await c.entra('tras'), c.pasos); await c.esconde();
   // ---------------------------------------------- se cierra el programa con ella dentro
   t = Date.now(); await persona('icono', 'Salir'); ver('al salir del programa sale también de la sala, y se ve enseguida', await hasta(async () => await c.solos() === 0, 6000), Date.now() - t + ' ms');

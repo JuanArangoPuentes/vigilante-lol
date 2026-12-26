@@ -94,6 +94,7 @@ namespace VigilanteLoL
         /// Lo justo para una llamada: nada de extensiones, sincronizar ni traducir. Y que al esconder la ventana la pagina no pase a un
         /// segundo plano: con el procesador lleno, por un juego, la voz y la musica se cortaban hasta tres segundos al cerrarla. Lo
         /// ultimo deja mandar a los audifonos elegidos lo que suena en el reproductor de YouTube, que es de otra pagina (sala.js).
+        /// Que no crezca mucho: con permisos altos Windows no admite ordenes de mas de 1.024 letras, y la mitad las pone el navegador.
         /// </summary>
         public const string LIGERO = " --no-first-run --no-default-browser-check --disable-extensions --disable-sync --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding"
             + " --disable-features=Translate,msEdgeSidebarV2,msUndersideButton,msEdgeShoppingAssistant,SpareRendererForSitePerProcess --enable-features=PreferredAudioOutputDevices";

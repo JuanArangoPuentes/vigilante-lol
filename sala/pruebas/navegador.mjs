@@ -35,10 +35,11 @@ export class Participante {
   }
   /** La ventana de verdad, la que abre el programa (VentanaWeb.cs), fuera de la pantalla. Con opciones, a la vista y con ellas. */
   static async ventana(exe, nombre, carpeta, sonido, url, opciones = '') {
-    const p = new Participante(), d = join(carpeta, 'ventana-' + nombre + '-' + process.pid), datos = join(d, 'sala', 'ventana');
+    // Con permisos altos, como en GitHub, Windows no admite mas de 1.024 letras en la orden del navegador: la acaba dando el Explorador, y el navegador ya no cuelga de la ventana como en la de verdad. Por eso aqui los nombres y las opciones son cortos.
+    const p = new Participante(), d = join(carpeta, 'v-' + nombre + '-' + process.pid), datos = join(d, 'sala', 'ventana');
     mkdirSync(datos, { recursive: true });
     Object.assign(p, { nombre, propia: true, carpeta: d, n: 0, espera: new Map() });
-    p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: opciones ? '0' : '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--host-resolver-rules="${SOLA}"` + ' --remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido + ' ' + opciones } });
+    p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: opciones ? '0' : process.env.PANAS_SITIO ?? '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--host-resolver-rules="MAP * ~NOTFOUND,EXCLUDE 127.0.0.1" --remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido + ' ' + opciones } });
     try { await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort')); }
     catch (e) { const f = join(d, 'registro.txt'); throw new Error(`${e.message}; ${existsSync(join(datos, 'EBWebView')) ? 'el navegador se abrió' : 'sin navegador'}; la ventana ${p.proceso.exitCode === null ? 'sigue' : 'salió con ' + p.proceso.exitCode}; dice: ${existsSync(f) ? readFileSync(f, 'utf8').trim().slice(-800) : 'nada'}`); }
     return p;

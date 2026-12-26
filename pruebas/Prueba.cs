@@ -292,6 +292,7 @@ namespace VigilanteLoL
             Action<string, object> pon = delegate(string q, object v) { typeof(Cuenta).GetField(q, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, v); };
             ver("la contraseña se estira igual que en la pagina para cambiarla", Cuenta.Estirar("José Ñandú", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42" && Cuenta.Estirar("JOSE nandu", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42");
             pon("sesion", new string('a', 64)); pon("nombre", "Ana \"la\" Ñata"); pon("codigo", "4B9A-Y287");
+            ver("la orden que abre el navegador cabe de sobra en lo que admite Windows con permisos altos", Sala.LIGERO.Length + 520 < 1024);          // las otras las pone el navegador, con la carpeta de la persona
             Sala.Servir();
             Uri u = new Uri(Sala.Direccion);
             string casa = u.Host + ":" + u.Port, ficha = u.AbsolutePath;
@@ -420,13 +421,13 @@ namespace VigilanteLoL
         /// </summary>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         static string PideVentana(string que) { bool lanza = false; Sala.Lanzar = delegate { lanza = true; }; return Sala.Abrir(que, null) ?? (lanza ? "lanza" : "ya está"); }
-        /// <summary>La ventana de verdad de la sala. Con PANAS_LEJOS se abre fuera de la pantalla y sin ponerse delante: no molesta a quien use el equipo.</summary>
+        /// <summary>La ventana de verdad de la sala. Con PANAS_LEJOS se abre fuera de la pantalla y sin ponerse delante: no molesta a quien use el equipo. El numero es su sitio, para que las de dos pruebas a la vez no se tapen.</summary>
         static int LaVentana(string url)
         {
             int r = 1; string otra = Environment.GetEnvironmentVariable("PANAS_DATOS");
             if (!string.IsNullOrEmpty(otra)) { EnCarpeta(otra); typeof(Sala).GetField("Carpeta").SetValue(null, Path.Combine(otra, "sala")); }
             const string MAS = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"; VentanaWeb.Extra = " " + Environment.GetEnvironmentVariable(MAS); Environment.SetEnvironmentVariable(MAS, null);          // por el mismo camino que las del programa
-            if (Environment.GetEnvironmentVariable("PANAS_LEJOS") == "1") VentanaWeb.Antes = delegate(System.Windows.Forms.Form f) { f.StartPosition = System.Windows.Forms.FormStartPosition.Manual; f.Location = new System.Drawing.Point(-4000, 0); f.ShowInTaskbar = false; };
+            int lejos; if (int.TryParse(Environment.GetEnvironmentVariable("PANAS_LEJOS"), out lejos) && lejos > 0) VentanaWeb.Antes = delegate(System.Windows.Forms.Form f) { f.StartPosition = System.Windows.Forms.FormStartPosition.Manual; f.Location = new System.Drawing.Point(-2500 - 1500 * lejos, 0); f.ShowInTaskbar = false; };
             Thread h = new Thread(delegate() { System.Windows.Forms.Application.EnableVisualStyles(); r = VentanaWeb.Correr(url); });
             h.SetApartmentState(ApartmentState.STA); h.Start(); h.Join();
             return r;
