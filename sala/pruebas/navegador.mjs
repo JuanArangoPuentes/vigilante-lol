@@ -40,16 +40,17 @@ export class Participante {
     mkdirSync(datos, { recursive: true });
     Object.assign(p, { nombre, propia: true, carpeta: d, n: 0, espera: new Map() });
     p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: opciones ? '0' : process.env.PANAS_SITIO ?? '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--host-resolver-rules="MAP * ~NOTFOUND,EXCLUDE 127.0.0.1" --remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido + ' ' + opciones } });
-    try { await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort')); }
+    try { await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort'), url); }
     catch (e) { const f = join(d, 'registro.txt'); throw new Error(`${e.message}; ${existsSync(join(datos, 'EBWebView')) ? 'el navegador se abrió' : 'sin navegador'}; la ventana ${p.proceso.exitCode === null ? 'sigue' : 'salió con ' + p.proceso.exitCode}; dice: ${existsSync(f) ? readFileSync(f, 'utf8').trim().slice(-800) : 'nada'}`); }
     return p;
   }
-  async engancha(f) {
+  /** @param url con dos ventanas en el mismo navegador, cual de las dos */
+  async engancha(f, url) {
     const p = this;
     abiertos.add(p);                                            // desde ya: si algo falla, tambien hay que cerrarlo
     if (!await hasta(async () => existsSync(f) && readFileSync(f, 'utf8').includes('\n'), 30_000)) throw new Error('no arranca: ' + p.nombre + ' (' + f + ')');
     const puerto = p.puerto = readFileSync(f, 'utf8').split('\n')[0];
-    const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page' && x.webSocketDebuggerUrl), 30_000);
+    const hoja = await hasta(async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find(x => x.type === 'page' && x.webSocketDebuggerUrl && (!url || x.url === url)), 30_000);
     if (!hoja) throw new Error('sin ninguna página: ' + p.nombre);
     p.ws = new WebSocket(hoja.webSocketDebuggerUrl);
     await new Promise((r, x) => { p.ws.onopen = r; p.ws.onerror = x; });

@@ -55,7 +55,7 @@ export class Red extends EventTarget {
         w.send(JSON.stringify({ t: 'hola', sesion: this.yo.sesion, estado: this.estado }));
         latido = setInterval(() => {
           if (performance.now() - visto > 45_000 || !this.unida) return w.close();   // hay cortes que no avisan, y servidores que abren y no contestan
-          w.send('ping');
+          if (w.readyState === 1) w.send('ping');
         }, 15_000);
       };
       w.onmessage = e => {

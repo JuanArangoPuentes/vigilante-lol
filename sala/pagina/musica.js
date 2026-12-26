@@ -30,7 +30,7 @@ export class Musica extends EventTarget {
   /** @param x { red, la sala, o null para escuchar a solas; charla; yo; tele, el reproductor de YouTube; catalogo, para buscar } */
   constructor({ red = null, charla = null, yo, tele, catalogo }) {
     super();
-    Object.assign(this, { red, charla, yo, tele, catalogo, sala: nada(), mia: nada(), solo: !red, callada: false, audio: new Audio(), puesta: '', ultima: '', vueltas: 0, atasco: 0.15, intentos: 0, fallos: 0, buscando: '', espera: 0, vetada: false, sinRed: 0 });
+    Object.assign(this, { red, charla, yo, tele, catalogo, sala: nada(), mia: nada(), solo: !red, cede: false, callada: false, audio: new Audio(), puesta: '', ultima: '', vueltas: 0, atasco: 0.15, intentos: 0, fallos: 0, buscando: '', espera: 0, vetada: false, sinRed: 0 });
     Object.assign(this, { direcciones: new Map(), malas: new Map(), propias: new Map(), colas: new Map(), piezas: new Map(), desde: new Map(), probadas: new Map() });
     this.audio.preload = 'auto';
     this.audio.onerror = () => {
@@ -110,6 +110,7 @@ export class Musica extends EventTarget {
     p.desfase ??= alli - (ya - 20);                                          // aun no se sabe que hora es alli: se corrige en cuanto conteste
     this.sala = { v, por, cv, cola, i: Math.min(Math.max(0, Math.floor(+x.i) || 0), cola.length), suena: !!x.suena, rep: [1, 2].includes(x.rep) ? x.rep : 0, t: Math.max(-5, +x.t || 0), en: Math.min(ya, alli - p.desfase), fuente: p };
     if (cv) this.#apuntaCola(cv, cola);
+    if (this.cede && this.sala.suena && cola[this.sala.i]) { this.solo = this.cede = false; this.#cuenta('cede'); }
     if (this.solo) return this.#avisa();
     if (this.ahora?.id !== sonaba || Math.abs(this.donde() - iba) > 0.5) this.mueve = true; if (!x.suena) this.callada = false;
     // Si dos añaden algo a la vez solo queda lo de uno: el otro lo vuelve a poner.
@@ -187,7 +188,17 @@ export class Musica extends EventTarget {
   /** 0 nada, 1 todas, 2 esta. */
   repetir(n) { this.#cambia(e => { e.rep = n; }); }
   ir(seg) { this.#cambia(e => { e.t = seg; }); }
-  aSolas(si) { this.solo = si || !this.red; this.callada = false; this.mueve = true; this.#toca(); this.#avisa(); }
+  aSolas(si) { this.solo = si || !this.red; this.callada = this.cede = false; this.mueve = true; this.#toca(); this.#avisa(); }
+  /** Lo que se oye a solas, para seguir con ello en otra ventana. Nada, si no lo hay. */
+  get equipaje() { const e = this.mia; return this.solo && e.cola[e.i] ? { cola: e.cola, i: e.i, t: this.donde(e), suena: e.suena, rep: e.rep } : null; }
+  /** Sigue por donde iba. En una sala, solo aqui y mientras alli no pongan otra cosa: quien entra quiere oir lo mismo que los demas. */
+  seguir({ cola, i, t, suena, rep }) { this.mia = { ...nada(), v: 1, por: this.yo.codigo, cola: cola.map(valida).filter(Boolean), i, t, suena, rep }; this.aSolas(true); this.cede = !!this.red; }
+  /** Lo que se oia a solas pasa a la sala, por donde iba. Si alli ya suena algo, va detras. Devuelve cuantas canciones. */
+  paraTodos() {
+    const e = this.mia, l = e.cola.slice(e.i), t = this.donde(e); if (!this.red || !l.length) return 0;
+    this.mia = nada(); this.solo = this.callada = this.cede = false; if (this.ahora) { this.mueve = true; return this.#mete(l); }
+    this.#cambia(s => { s.cola = l; s.i = 0; s.t = t; s.rep = e.rep; s.suena = true; }); return l.length;
+  }
   set volumen(v) { this.audio.volume = v; this.tele.volumen = v; }
 
   // ---------------------------------------------------------------- tocar

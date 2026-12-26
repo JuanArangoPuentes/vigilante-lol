@@ -67,6 +67,7 @@ const PANTALLAS = {
   'musica-pista': { ...BASE, haz: MUSICA + `;const q = document.getElementById('que'), d = new DataTransfer(); d.setData('text', 'https://www.youtube.com/playlist?list=PLcien'); q.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }))`, espera: 500, tam: ['1026x686', '466x384'] },
   'musica-cola-abajo': { ...BASE, listas: LISTAS, haz: MUSICA + `;document.querySelector('.lista').open = true; setTimeout(() => document.getElementById('musica').scrollTop = 1e9, 60)` },
   'musica-nada': { ...BASE, cola: null, haz: MUSICA },
+  'musica-traida': { ...BASE, cola: null, haz: MUSICA + `;localStorage.setItem('lo que sonaba', JSON.stringify({ cola: ${JSON.stringify(COLA.slice(0, 3).map((c, i) => ({ ...c, id: 'traida' + i })))}, i: 0, t: 30, suena: true, rep: 0, cuando: Date.now() })); dispatchEvent(new StorageEvent('storage', { key: 'lo que sonaba', newValue: 'x' }))`, espera: 500, tam: ['1026x686', '640x470', '466x384'] },
   'musica-programas': { ...BASE, suenan: [{ pid: 1, nombre: 'Spotify' }, { pid: 2, nombre: 'Un navegador con nombre largo' }, { pid: 3, nombre: 'Brave' }], haz: MUSICA + `;document.getElementById('compartir-sonido').click()` },
   'musica-sola': { hash: '#musica', listas: LISTAS, haz: busca('perro andaluz') + `;__sala.musica.poner(${JSON.stringify(COLA.slice(0, 2))})`, espera: 500, tam: [...TAMANOS, '430x700', '466x384'] },
   'musica-sola-nada': { hash: '#musica' },

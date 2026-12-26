@@ -175,6 +175,7 @@ async function deCuadros() {
 const PROPIA = `(() => { const hz = 8000, n = hz * 60, b = new DataView(new ArrayBuffer(44 + n * 2)), t = (p, s) => [...s].forEach((c, i) => b.setUint8(p + i, c.charCodeAt(0))), l = (p, v) => b.setUint32(p, v, true), c = (p, v) => b.setUint16(p, v, true);
   t(0, 'RIFF'); l(4, 36 + n * 2); t(8, 'WAVEfmt '); l(16, 16); c(20, 1); c(22, 1); l(24, hz); l(28, hz * 2); c(32, 2); c(34, 16); t(36, 'data'); l(40, n * 2); for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, 6000 * Math.sin(2 * Math.PI * 440 * i / hz), true);
   return __sala.musica.ponerArchivos([new File([b.buffer], 'Quien canta - Canción larga.wav', { type: 'audio/wav' })]); })()`;
+const pega = q => q.di(`(e => { const d = new DataTransfer(); d.setData('text', 'https://youtu.be/larga000001'); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })(document.getElementById('que'))`);
 /** Con su ventana solo para la musica. */
 async function conMusica() {
   await pc.manda('crear', 'Ana', 'cuatro'); await pc.manda('ventana'); await pc.manda('desvio', `http://127.0.0.1:${P}/fuera/`);
@@ -192,12 +193,16 @@ async function deMusica() {
   let i = await icono(['Suena música', 'Ver la música', 'Parar la música']); ver('el icono junto al reloj lo dice', /Suena música/.test(i) && /Ver la música/.test(i), i);
   await persona('icono', 'Ver la música'); await quieta(MUSICA, 'a la vista', 'desde él se vuelve a ver'); await persona('equis', MUSICA); await como(MUSICA, 'escondida'); await persona('pulsa', 'Música'); await quieta(MUSICA, 'a la vista', 'y con «Música», en el menú del programa'); ver('sin que se corte', await va(q), cuanto());
   await persona('equis', MUSICA); await como(MUSICA, 'escondida'); await persona('icono', 'Parar la música'); await quieta(MUSICA, 'no está', '«Parar la música» la quita del todo'); i = await icono(['Panas crew'], ['Suena', 'Parar']); ver('y el icono vuelve a estar como siempre', !/Suena|Parar/.test(i), i);
+  // Se entra en una sala con la musica puesta: se abre otra ventana, y la cancion se va con ella.
+  const antes = await pon('muda'), sala = await s.admin('crearsala', { nombre: 'Los panas' }); await pega(antes); await hasta(() => va(antes), 12000); await antes.di(`__sala.musica.ir(15)`); await espera(400); await pc.manda('unirse', sala.codigo);
+  const nueva = await abre('muda', 'limpia.wav'); await nueva.responde('https://www.youtube.com/iframe_api', () => ({ tipo: 'text/javascript', cuerpo: Buffer.from(REPRODUCTOR) })); ver('al entrar en una sala con la música puesta, la de antes se cierra', await hasta(async () => antes.proceso.exitCode !== null, 10000));
+  ver('y la canción sigue en la nueva por donde iba', await hasta(() => va(nueva), 15000) && await nueva.di(`__sala.musica.solo && __sala.musica.donde() > 15 && __sala.musica.donde() < 32`), cuanto() + ', por el segundo ' + await nueva.di(`__sala.musica.donde().toFixed(0)`)); await nueva.sal(); await quieta(SALA, 'no está', 'al salir de la sala se cierra todo');
   // Una ventana que se ha quedado sin programa ya no puede preguntar por ninguna cancion.
   const vieja = await pon('vieja'); await vieja.di(PROPIA); await hasta(() => va(vieja), 12000); await seCae(); const r = await pide('#musica'); ver('si se cayó el programa, «Música» cambia la ventana que quedaba por otra', r === 'lanza' && await hasta(async () => vieja.proceso.exitCode !== null, 3000), r); sinErrores();
 }
 /** Un video de YouTube: su reproductor no puede sonar escondido del todo. */
 async function deVideo() {
-  const { pon, va, cuanto } = await conMusica(), q = await pon('video'); let i; await q.di(`(e => { const d = new DataTransfer(); d.setData('text', 'https://youtu.be/larga000001'); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })(document.getElementById('que'))`);
+  const { pon, va, cuanto } = await conMusica(), q = await pon('video'); let i; await pega(q);
   ver('se pega un enlace de YouTube y suena', await hasta(() => va(q), 12000)); await q.di(PROPIA); await persona('equis', MUSICA); await quieta(MUSICA, 'minimizada', 'con un vídeo, la X la deja en la barra de tareas'); ver('y sigue sonando', await va(q) && await va(q), cuanto()); i = await icono(['Suena música']); ver('también lo dice el icono', /Suena música/.test(i), i);
   // El navegador no carga lo primero que suena en una pagina que no se ve: la ventana le dice que se ve hasta que arranca, y ni un momento mas.
   await q.di(`void (globalThis.visto = [], document.addEventListener('visibilitychange', () => visto.push(document.visibilityState)))`); await q.pulsa('otra'); await quieta(MUSICA, 'escondida', 'si después suena una canción propia, desaparece'); ver('y suena, aunque sea la primera y no se vea la ventana', await hasta(() => va(q), 5000), cuanto()); const visto = await q.di(`visto.join()`); ver('el navegador solo cree que se ve mientras arranca', visto === 'visible,hidden', visto);

@@ -217,11 +217,11 @@ const escribiendo = () => document.hasFocus() && document.activeElement === $('t
 programa.addEventListener('tecla', e => voz?.pulsar(e.dato.si && !escribiendo()));
 programa.addEventListener('juego', e => { estado.juego = e.dato.si; red?.decir({ juego: e.dato.si }); if (charla) charla.jugando = e.dato.si; });
 // La nueva se queda con el programa, y a esta se le corta: aqui ya no se puede hacer nada.
-programa.addEventListener('otra', () => { repetida = true; if (red) fuera(REPETIDA); else { voz?.cerrar(); musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = REPETIDA; } $('volver').hidden = true; if (propia) window.close(); });
+programa.addEventListener('otra', () => { repetida = true; empaca(); if (red) fuera(REPETIDA); else { voz?.cerrar(); musica?.cerrar(); document.body.className = 'fuera'; $('dice').textContent = REPETIDA; } $('volver').hidden = true; if (propia) window.close(); });
 programa.addEventListener('corte', () => voz?.pulsar(false));      // ya no se sabria cuando se suelta la tecla
 /** Era solo un corte. El programa ha olvidado lo de esta ventana: se le cuenta otra vez. */
 programa.addEventListener('vuelta', ({ dato: d }) => {
-  if (d.sesion !== yo.sesion || d.sala?.id !== yo.sala?.id) return location.reload();
+  if (d.sesion !== yo.sesion || d.sala?.id !== yo.sala?.id) { empaca(); return location.reload(); }
   const sala = donde; viva = donde = ''; vive(); if (sala) estoy(sala);
   if (red) { tecla(); if (red.programa) callaPrograma(); }
   if (d.juego !== estado.juego) programa.dispatchEvent(Object.assign(new Event('juego'), { dato: { si: d.juego } }));
@@ -266,8 +266,23 @@ function conMusica(r, quien) {
   listas ??= new Listas(programa, yo.listas);
   pestana = monta({ musica, catalogo, listas, avisa, regula });
   musica.addEventListener('cambio', () => { vive(); teclado(); });
-  regula($('volumen-musica'), aj.musica);
+  regula($('volumen-musica'), aj.musica); desempaca();
 }
+/** Al entrar en una sala con la musica puesta, o al cambiar de sala, se abre otra hoja: lo que se oia a solas se va con ella. */
+const MUDANZA = 'lo que sonaba';
+function empaca() { const m = musica?.equipaje; if (m) try { localStorage.setItem(MUDANZA, JSON.stringify({ ...m, cuando: Date.now() })); } catch { /* no cabe: habra que ponerla otra vez */ } }
+async function desempaca() {
+  let m; try { m = JSON.parse(localStorage.getItem(MUDANZA)); localStorage.removeItem(MUDANZA); } catch { /* como si no hubiera nada */ }
+  if (!m || Math.abs(Date.now() - m.cuando) > 60_000) return;
+  const aqui = musica, l = []; let { i, t } = m;
+  for (const [k, c] of m.cola.entries()) {                    // de las canciones propias, solo se pueden llevar las que esten guardadas en una lista
+    const f = c.tipo === 'archivo' && await listas.archivo(c.ref); if (f) aqui.tengo(c.ref, f);
+    if (c.tipo !== 'archivo' || f) l.push(c); else if (k < m.i) i--; else if (k === m.i) t = 0;
+  }
+  if (aqui !== musica || !l[i] || aqui.mia.cola.length) return;          // mientras tanto se ha salido, o ya se ha puesto otra cosa
+  aqui.seguir({ ...m, cola: l, i, t }); if (red) pestana.dice('Sigue lo que estaba sonando, solo en este equipo.');
+}
+addEventListener('storage', e => { if (e.key === MUDANZA && e.newValue && musica) desempaca(); });          // la ventana de antes ha tardado mas en irse que esta en llegar
 /** Que video es cada cancion que ya se ha buscado, para no volver a preguntarlo. Se queda en este equipo; las mas viejas se olvidan. */
 class Memoria extends Map {
   constructor() { let l; try { l = JSON.parse(localStorage.encontradas); } catch { /* todavia no hay */ } super(Array.isArray(l) ? l : []); this.lista = true; }
@@ -520,7 +535,7 @@ for (const e of document.querySelectorAll('input[type=range]')) desliza(e);
   const tinta = c => { if (/^#[0-9a-f]{6}$/i.test(c)) document.documentElement.style.setProperty('--ac', c); };       // el color del programa, tambien si se cambia con esto abierto
   tinta(yo.color); programa.addEventListener('color', e => tinta(e.dato.color));
   programa.addEventListener('listas', e => listas?.poner(e.dato.listas));
-  programa.addEventListener('sala', () => location.reload());                      // en el programa se ha elegido otra sala
+  programa.addEventListener('sala', () => { empaca(); location.reload(); });       // en el programa se ha elegido otra sala
   programa.addEventListener('musica', () => verMusica(true));                      // o «Música», en su menú
   programa.addEventListener('cierra', () => { fuera('Se ha salido desde el programa.'); window.close(); });
   try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; } catch { /* los de fabrica */ }

@@ -77,6 +77,13 @@ async function propias() {
   await ana.sal(); await ana.cerrar(); x = await juntos([beto, caro], 'Canción larga', 12000); ver('si quien la puso se va, sigue sonando', x.ok, x.dato);
   await beto.di(`__sala.musica.siguiente()`); x = await juntos([beto, caro], 'Gato montés', 20000); ver('y las que faltaban por buscar las busca otro', x.ok, x.dato);
 
+  // -------------------------------------------------------------- lo que ya se oia al entrar
+  const nada = () => beto.di(`(m => { m.vaciar(); m.quitar(m.ahora?.id); })(__sala.musica)`), sigue = t => beto.di(`__sala.musica.seguir({ cola: [{ id: crypto.randomUUID(), tipo: 'youtube', ref: 'larga000001', titulo: 'La de antes', artista: '', dura: 40, de: __sala.musica.yo.codigo, puso: 'Beto' }], i: 0, t: ${t}, suena: true, rep: 0 })`), ofrece = () => beto.di(`!document.getElementById('a-todos').hidden`);
+  await nada(); await hasta(async () => !(await suena(caro)).titulo, 4000); ver('sin nada puesto no se ofrece ponerlo para todos', !await ofrece()); await sigue(10); ver('lo que se oía a solas sigue al entrar, sin que lo oigan los demás', await hasta(async () => (x = await suena(beto)).va && x.titulo === 'La de antes' && x.t >= 10, 8000) && !(await suena(caro)).titulo && await ofrece());
+  await beto.pulsa('a-todos'); x = await juntos([beto, caro], 'La de antes', 12000, 10); ver('y con un botón la oye toda la sala, por donde iba', x.ok && !await ofrece() && /oyen todos/.test(await pista(beto)), x.dato);
+  await nada(); await hasta(async () => !(await suena(caro)).titulo, 4000); await sigue(5); await hasta(async () => (await suena(beto)).va, 6000); await pega(caro, 'https://youtu.be/sola0000001'); x = await juntos([beto, caro], 'Solo mía', 12000); ver('si en la sala ponen otra cosa, se oye la de la sala', x.ok && /En la sala hay música/.test(await pista(beto)), x.dato);
+  await sigue(5); await hasta(async () => (await suena(beto)).va, 6000); await beto.pulsa('a-todos'); ver('y si ya hay algo puesto, la de antes va detrás', await hasta(async () => (x = await suena(caro)).cola === 2 && x.titulo === 'Solo mía', 4000) && /detrás/.test(await pista(beto)), await pista(beto)); await nada();
+
   // -------------------------------------------------------------- el sonido de un programa
   await caro.pulsa('compartir-sonido');
   ver('se ve qué programas están sonando', await hasta(() => caro.di(`[...document.querySelectorAll('#suenan button')].map(b => b.textContent).join() === 'Spotify,Brave'`)));

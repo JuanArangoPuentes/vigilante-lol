@@ -87,7 +87,7 @@ export function monta(x) {
       const k = q === c, mal = MAL[q.mal ?? musica.malas.get(q.id)], parada = k && !mal && musica.callada, nota = mal ?? (musica.buscando === q.id ? 'Buscándola en YouTube…' : parada ? 'En pausa solo en este equipo' : '');
       const f = fila(q, nota, parada ? mando('Seguir', () => musica.pausar(false), 'suave') : k && !mal ? null : mando(mal ? 'Probar otra vez' : 'Poner ya', () => musica.saltar(q.id), 'suave'), mando('Quitar', () => musica.quitar(q.id), 'suave'), aLista(q, () => musica.archivoDe(q.ref))); if (k) f.classList.add('suena'); return f;
     }).children);
-    for (const r of document.getElementsByName('para')) r.checked = r.value === (musica.solo ? 'mi' : 'sala');
+    for (const r of document.getElementsByName('para')) r.checked = r.value === (musica.solo ? 'mi' : 'sala'); $('a-todos').hidden = !(musica.red && musica.solo && c);
   }
   let mueve = false;                                            // mientras se arrastra, la barra es de quien la arrastra
   const tiempo = () => {
@@ -100,6 +100,7 @@ export function monta(x) {
   $('pausa').onclick = () => musica.pausar(musica.sonando); $('otra').onclick = () => musica.siguiente(); $('anterior').onclick = () => musica.anterior();
   $('repetir').onclick = () => musica.repetir((musica.e.rep + 1) % 3); $('mezclar').onclick = () => musica.mezclar(); $('vaciar').onclick = () => musica.vaciar();
   for (const r of document.getElementsByName('para')) r.onchange = () => musica.aSolas(r.value === 'mi');
+  $('a-todos').onclick = () => { const hay = !!musica.sala.cola[musica.sala.i], n = musica.paraTodos(); dice(!n ? `No caben más: en la cola hay sitio para ${TOPE} canciones.` : hay ? `En la sala ya hay música: ${n === 1 ? 'se ha añadido' : `se han añadido ${cuantas(n)}`} detrás.` : 'Ahora la oyen todos en la sala.'); };
   $('mias').onclick = () => $('canciones').click(); $('canciones').onchange = e => { musica.ponerArchivos([...e.target.files]); e.target.value = ''; };
   document.addEventListener('visibilitychange', () => { if (pinta) cola(); tiempo(); });
   let dicho = 0;
@@ -108,6 +109,7 @@ export function monta(x) {
     ['saltada', e => { const m = MAL[e.dato.mal]; dice(`«${e.dato.titulo}»: ${m[0].toLowerCase() + m.slice(1)}. Se ha pasado a la siguiente.`); }],
     ['nobusca', e => dice(porque({ por: e.dato }, 'YouTube'))],
     ['sinyoutube', () => { if (performance.now() - dicho > 60_000) { dicho = performance.now(); dice('YouTube no carga en este equipo ahora mismo. Se sigue probando. Si hay conexión y no se arregla, conviene comprobar que la fecha, la hora y la zona horaria de Windows estén bien.'); } }],
+    ['cede', () => dice('En la sala hay música, y ahora suena esa. La de antes sigue en «Solo en este equipo».')],
     ['mudo', () => dice('Hay que pulsar una vez en el vídeo para que empiece a sonar.')],
     ['cambio', () => { cola(); tiempo(); }]
   ]) musica.addEventListener(que, f);
