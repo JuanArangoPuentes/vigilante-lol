@@ -90,6 +90,8 @@ namespace VigilanteLoL
         }
         /// <summary>En las pruebas, para ponerla fuera de la pantalla y que no le quite el teclado a nadie.</summary>
         internal static Action<Form> Antes = null;
+        /// <summary>Y para que el navegador lleve ademas un microfono de mentira.</summary>
+        internal static string Extra = "";
         protected override bool ShowWithoutActivation { get { return Antes != null; } }
 
         // ---------------------------------------------------------------- donde se deja
@@ -135,11 +137,10 @@ namespace VigilanteLoL
                 web.Agrandar = delegate { Luego(Agrandar); };
                 web.Enlace = Abrir;
                 web.Caido = delegate(bool entero) { Luego(delegate { Levantar(entero); }); };
-                web.Crear(perfil, Sala.LIGERO + " " + extra);
+                web.Crear(perfil, Sala.LIGERO + Extra);
             }
             catch (Exception e) { Rendirse(e.Message); }
         }
-        static readonly string extra = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? "";
         /// <summary>Cuando acabe de avisar: cerrar el navegador mientras esta hablando lo deja a medias.</summary>
         void Luego(MethodInvoker que) { if (IsHandleCreated && !IsDisposed) BeginInvoke(que); }
 

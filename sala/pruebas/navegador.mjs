@@ -17,6 +17,8 @@ export class Participante {
     const p = new Participante(), d = join(carpeta, 'edge-' + nombre + otra + '-' + process.pid);
     mkdirSync(d, { recursive: true });
     Object.assign(p, { nombre, carpeta: d, n: 0, espera: new Map() });
+    // Sin esto, cada Edge invisible le deja al Explorador de Windows una ventanita de Alt+Tab que no se va hasta reiniciar. Solo vale la ultima lista que se le da, asi que va en la misma.
+    const NO = '--disable-features=', sin = extra.findLast(x => x.startsWith(NO)) ?? NO; extra = [...extra.filter(x => !x.startsWith(NO)), sin + (sin === NO ? '' : ',') + 'msWindowTabManagerPublic'];
     p.proceso = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + d, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-extensions', '--disable-background-networking',
       '--mute-audio', '--window-size=980,680', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + sonido, ...extra, 'about:blank'], { stdio: 'ignore' });
     // Muy de vez en cuando un Edge invisible arranca sin ninguna pagina. No es lo que se prueba: se abre otro, una sola vez.
@@ -33,7 +35,8 @@ export class Participante {
     mkdirSync(datos, { recursive: true });
     Object.assign(p, { nombre, propia: true, carpeta: d, n: 0, espera: new Map() });
     p.proceso = spawn(exe, ['--sala', url], { stdio: 'ignore', env: { ...process.env, PANAS_DATOS: d, PANAS_LEJOS: opciones ? '0' : '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=' + sonido + ' ' + opciones } });
-    await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort'));
+    try { await p.engancha(join(datos, 'EBWebView', 'DevToolsActivePort')); }
+    catch (e) { const f = join(d, 'registro.txt'); throw new Error(`${e.message}; ${existsSync(join(datos, 'EBWebView')) ? 'el navegador se abrió' : 'sin navegador'}; la ventana ${p.proceso.exitCode === null ? 'sigue' : 'salió con ' + p.proceso.exitCode}; dice: ${existsSync(f) ? readFileSync(f, 'utf8').trim().slice(-800) : 'nada'}`); }
     return p;
   }
   async engancha(f) {

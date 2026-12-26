@@ -119,8 +119,9 @@ async function deCaidas() {
   const vuelve = async () => await hasta(() => beto.di(`(l => l.length === 1 && l[0].pc?.connectionState === 'connected' && !l[0].pc.vieja)([...__sala.red.gente.values()])`), 30000) && await hasta(async () => (await oye(beto, 800)).suena, 10000);
   ver('entra en la sala', await c.entra('ana')); await c.esconde();
   await marca(); let t = Date.now(); void c.ana.orden('Page.crash').catch(() => {}); ver('si se cae la página estando escondida, vuelve sola a la sala', await vuelve(), Date.now() - t + ' ms');
-  const [suyo, escala] = execFileSync('powershell', ['-NoProfile', '-Command', `$n = Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'"; $n.ProcessId; $n.CommandLine -match 'dpi-awareness=2'`], { encoding: 'utf8' }).trim().split(/\s+/).map((x, i) => i ? x : +x);
+  const [suyo, escala, sigue] = execFileSync('powershell', ['-NoProfile', '-Command', `$n = Get-CimInstance Win32_Process -Filter "ParentProcessId=${c.ana.proceso.pid} and Name='msedgewebview2.exe'"; $n.ProcessId; $n.CommandLine -match 'dpi-awareness=2'; $n.CommandLine -match 'disable-renderer-backgrounding'`], { encoding: 'utf8' }).trim().split(/\s+/).map((x, i) => i ? x : +x);
   ver('su navegador va a la escala de cada pantalla: así se abre aunque otro programa haya hecho que Windows lo marque', escala === 'True', escala);
+  ver('y con las opciones que evitan los cortes al esconderse, también con permisos altos', sigue === 'True', sigue);
   await marca(); t = Date.now(); if (suyo) process.kill(suyo); ver('y si se cae el navegador entero, también', !!suyo && await vuelve(), Date.now() - t + ' ms'); await quieta(SALA, 'escondida', 'sin ponerse delante de nada');
   // ---------------------------------------------- solo se cae su parte de red: la pagina sigue, y se vuelve a enganchar a todo
   await c.ana.cerrar(); await hasta(async () => await c.solos() === 0, 15000); ver('entra otra vez', await c.entra('sinred')); await c.esconde(); await c.ana.di(`void (globalThis.marca = 1)`);

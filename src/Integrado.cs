@@ -40,6 +40,26 @@ namespace VigilanteLoL
             public void Invoke(IntPtr de, IntPtr con) { que(con); }
         }
 
+        // ---------------------------------------------------------------- con que opciones se abre
+        [ComImport, Guid("2FDE08A8-1E9A-4766-8C05-95A9CEB9D1C5"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IOpciones
+        {
+            [return: MarshalAs(UnmanagedType.LPWStr)] string DaArgumentos(); void PonArgumentos([MarshalAs(UnmanagedType.LPWStr)] string v);
+            [return: MarshalAs(UnmanagedType.LPWStr)] string DaIdioma(); void PonIdioma([MarshalAs(UnmanagedType.LPWStr)] string v);
+            [return: MarshalAs(UnmanagedType.LPWStr)] string DaVersion(); void PonVersion([MarshalAs(UnmanagedType.LPWStr)] string v);
+            int DaCuenta(); void PonCuenta(int v);
+        }
+        /// <summary>Tambien se le pueden dejar en una variable del sistema, pero si el programa va con permisos altos (con el control de cuentas de Windows apagado) no la mira.</summary>
+        sealed class Opciones : IOpciones
+        {
+            readonly string argumentos;
+            public Opciones(string argumentos) { this.argumentos = argumentos; }
+            public string DaArgumentos() { return argumentos; } public void PonArgumentos(string v) { }
+            public string DaIdioma() { return null; } public void PonIdioma(string v) { }          // el de Windows
+            public string DaVersion() { return "86.0.616.0"; } public void PonVersion(string v) { }          // la mas antigua que vale: la primera que salio
+            public int DaCuenta() { return 0; } public void PonCuenta(int v) { }
+        }
+
         // ---------------------------------------------------------------- hablarle por numeros
         [StructLayout(LayoutKind.Sequential)] struct MARCO { public int Izquierda, Arriba, Derecha, Abajo; }
         delegate int FMotor([MarshalAs(UnmanagedType.Bool)] bool mira, int tipo, [MarshalAs(UnmanagedType.LPWStr)] string carpeta, IntPtr opciones, IntPtr aviso);
@@ -107,11 +127,10 @@ namespace VigilanteLoL
         /// <summary>Tarda alrededor de un segundo: avisa por Lista o por Mal.</summary>
         public void Crear(string carpeta, string argumentos)
         {
-            Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", argumentos);
             IntPtr dll = LoadLibraryEx(Motor, IntPtr.Zero, 8), f = dll == IntPtr.Zero ? dll : GetProcAddress(dll, "CreateWebViewEnvironmentWithOptionsInternal");
             if (f == IntPtr.Zero) throw new Win32Exception();
-            IntPtr p = Marshal.GetComInterfaceForObject(new Llega(TengoMotor), typeof(IAlTenerMotor));
-            try { Bien(((FMotor)Marshal.GetDelegateForFunctionPointer(f, typeof(FMotor)))(true, 0, carpeta, IntPtr.Zero, p)); } finally { Marshal.Release(p); }
+            IntPtr p = Marshal.GetComInterfaceForObject(new Llega(TengoMotor), typeof(IAlTenerMotor)), o = Marshal.GetComInterfaceForObject(new Opciones(argumentos), typeof(IOpciones));
+            try { Bien(((FMotor)Marshal.GetDelegateForFunctionPointer(f, typeof(FMotor)))(true, 0, carpeta, o, p)); } finally { Marshal.Release(p); Marshal.Release(o); }
         }
 
         void Falla(Exception e) { if (!suelto && Mal != null) Mal(e.Message); }

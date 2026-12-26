@@ -417,7 +417,8 @@ namespace VigilanteLoL
         static int LaVentana(string url)
         {
             int r = 1; string otra = Environment.GetEnvironmentVariable("PANAS_DATOS");
-            if (!string.IsNullOrEmpty(otra)) typeof(Sala).GetField("Carpeta").SetValue(null, Path.Combine(otra, "sala"));
+            if (!string.IsNullOrEmpty(otra)) { EnCarpeta(otra); typeof(Sala).GetField("Carpeta").SetValue(null, Path.Combine(otra, "sala")); }
+            const string MAS = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"; VentanaWeb.Extra = " " + Environment.GetEnvironmentVariable(MAS); Environment.SetEnvironmentVariable(MAS, null);          // por el mismo camino que las del programa
             if (Environment.GetEnvironmentVariable("PANAS_LEJOS") == "1") VentanaWeb.Antes = delegate(System.Windows.Forms.Form f) { f.StartPosition = System.Windows.Forms.FormStartPosition.Manual; f.Location = new System.Drawing.Point(-4000, 0); f.ShowInTaskbar = false; };
             Thread h = new Thread(delegate() { System.Windows.Forms.Application.EnableVisualStyles(); r = VentanaWeb.Correr(url); });
             h.SetApartmentState(ApartmentState.STA); h.Start(); h.Join();
