@@ -18,6 +18,13 @@ Desde entonces se abre solo cada vez que se enciende el PC, sin ventana, y se qu
 
 Las versiones nuevas se instalan solas, con el juego y su cliente cerrados; se puede apagar en Ajustes. Antes se comprueba que lo descargado es lo que se publicó y, si la versión nueva no funciona, vuelve sola la anterior.
 
+### Si el antivirus lo borra
+
+El programa no tiene firma de pago y lo usa poca gente, así que el antivirus de Windows puede tomar una versión por sospechosa sin que tenga nada malo (el aviso suele llamarse `Bearfoos`, un nombre genérico). Cada versión se instala con el antivirus encendido antes de publicarse. Si aun así la borra:
+
+- No hace falta apagar el antivirus.
+- Descarga el instalador con el navegador, desde el enlace de arriba. De lo que baja una orden o un guion desconfía mucho más.
+
 ## Qué hace
 
 - **Panel:** FPS, procesador, gráfica y memoria, y qué aplicaciones quitó de segundo plano. Compara además las partidas jugadas con el programa y sin él, y dice si hay diferencia o no.

@@ -16,5 +16,6 @@ Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque 
 - **Actualizarse es más seguro:** se comprueba que lo descargado es lo que se publicó. Si la versión nueva no funciona, vuelve sola la anterior. Ya no se reintenta sin parar ni vuelve a poner el icono del escritorio a quien lo quitó.
 - La ventana ya no se queda parada al abrirla ni al marcar todas las aplicaciones a la vez, y sale centrada: en pantallas pequeñas, la parte de abajo quedaba detrás de la barra de tareas.
 - Al abrir un instalador más antiguo que lo que ya está puesto, avisa antes de cambiarlo.
+- Al desinstalarse ya no deja ninguna orden pendiente, un motivo para que el antivirus de Windows desconfiara. Además, cada versión se instala con él encendido antes de publicarse.
 
 `VigilanteLoL.exe` es el mismo instalador, para quien tenga el enlace antiguo.
