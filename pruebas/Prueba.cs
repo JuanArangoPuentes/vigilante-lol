@@ -249,6 +249,9 @@ namespace VigilanteLoL
             return mal;
         }
 
+        /// <summary>El programa que se instala sale con servidor, aunque aqui dentro se haya quitado para probar otra cosa.</summary>
+        public static bool Publicado { get { return (string)typeof(Sala).GetField("PUBLICADO", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetRawConstantValue() != ""; } }
+
         /// <summary>Cambia el servidor de las cuentas y devuelve el que habia. Con servidor hace falta una cuenta para todo; con el vacio, no.</summary>
         public static string Servidor(string cual)
         {

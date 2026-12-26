@@ -461,7 +461,7 @@ namespace VigilanteLoL
             if (otro != null)
             {
                 w = Foto.Escondidas(otro.Id).Find(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }); string donde;
-                if (Sala.Hay)
+                if (Prueba.Publicado)
                 {
                     Func<string, bool> dentro = delegate(string que) { IntPtr h = Mirilla.Que(w, que); return h != IntPtr.Zero && Mirilla.Sitio(w).Contains(Mirilla.Sitio(h)); };
                     Ver("centrado y entero", Mirilla.Centrada(w, out donde)); Console.WriteLine("         " + donde);
