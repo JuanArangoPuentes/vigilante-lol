@@ -157,8 +157,8 @@ namespace VigilanteLoL
         public static volatile bool EnPartida;
 
         /// <summary>
-        /// «Microsoft Edge para Game Bar» abre un Edge con cada juego. En la partida, si se cierra, vuelve a abrirlo y su
-        /// ventana asoma; fuera de ella no, y Edge sigue la regla de cualquier navegador.
+        /// «Microsoft Edge para Game Bar» esta en marcha: mantiene un Edge entero, y si se cierra lo vuelve a abrir al medio minuto. Entre
+        /// cerrarlo y que vuelva, el cliente de LoL se queda a tirones, y en la partida su ventana asoma. Ese no se cierra: se frena.
         /// </summary>
         static bool EdgeDeJuegos()
         {
@@ -226,6 +226,15 @@ namespace VigilanteLoL
                     object fin = a == null ? null : a.GetValue("LastUsedTimeStop");
                     if (fin is long && (long)fin == 0) microfono.Add(n);
                 }
+        }
+
+        /// <summary>
+        /// El Edge que mantiene la barra de juegos de Windows, sin ventana ninguna. Con ventana es el navegador de la persona, y sigue la
+        /// regla de cualquier otro.
+        /// </summary>
+        public static bool LoMantieneWindows(App a)
+        {
+            return a.Procesos.Exists(delegate(Proc p) { return p.Nombre.Equals("msedge", StringComparison.OrdinalIgnoreCase); }) && EdgeDeJuegos() && !a.ConVentana && !Foto.TieneVentana(a);
         }
 
         public static bool EsDeRiot(Proc p) { return riot.IsMatch(p.Nombre); }
@@ -315,6 +324,7 @@ namespace VigilanteLoL
                 if (v.ContainsKey(p.Pid) || (padres.TryGetValue(p.Pid, out hijo) && p.Creado <= hijo)) a.ConVentana = true;
             }
             List<App> l = new List<App>(d.Values);
+            foreach (App a in l) if (a.Trato == Trato.Cerrar && Reglas.LoMantieneWindows(a)) a.Trato = Trato.Frenar;
             l.Sort(delegate(App x, App y) { return y.Memoria.CompareTo(x.Memoria); });
             return l;
         }

@@ -33,6 +33,7 @@ namespace VigilanteLoL
 
         static void Escribir(string f, string t)
         {
+            if (Datos.Ajeno(f)) return;
             if ((File.GetAttributes(Path.GetDirectoryName(f)) & FileAttributes.ReparsePoint) != 0) throw new IOException("la carpeta Config de LoL está desviada");
             string n = f + ".vigilante";
             File.Delete(n);

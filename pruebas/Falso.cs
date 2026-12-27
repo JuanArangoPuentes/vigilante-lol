@@ -5,15 +5,22 @@ class Falso : Form
 {
     static string modo;
     static string Nota { get { return Application.ExecutablePath + ".guardado"; } }
+    static readonly bool lejos = Environment.GetEnvironmentVariable("PANAS_LEJOS") != null;         // en el equipo de una persona: fuera de la pantalla y sin quitarle el teclado
+    protected override bool ShowWithoutActivation { get { return lejos; } }
 
     [STAThread] static void Main(string[] a)
     {
         modo = a.Length > 0 ? a[0] : "fondo";
         if (modo == "fondo") { Thread.Sleep(900000); return; }
         Falso f = new Falso();
-        f.Text = "Ventana de prueba"; f.StartPosition = FormStartPosition.Manual; f.Left = -1; f.Top = 0; f.Width = 200; f.Height = 100; f.ShowInTaskbar = false;
+        f.Text = "Ventana de prueba"; f.StartPosition = FormStartPosition.Manual; f.Left = lejos ? -5000 : -1; f.Top = 0; f.Width = 200; f.Height = 100; f.ShowInTaskbar = false;
         if (modo == "terca") f.FormClosing += delegate(object o, FormClosingEventArgs e) { e.Cancel = true; };
         if (modo == "bandeja" || modo == "noquiere") { IntPtr h = f.Handle; Application.Run(); GC.KeepAlive(h); return; }   // ventana que no se ve
+        if (modo == "asoma")            // de fondo, y con ventana mientras exista un archivo al lado
+        {
+            IntPtr h = f.Handle; System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 200;
+            t.Tick += delegate { f.Visible = File.Exists(Application.ExecutablePath + ".asoma"); }; t.Start(); Application.Run(); GC.KeepAlive(h); return;
+        }
         if (modo == "dibuja") { f.Shown += delegate { Thread t = new Thread(delegate() { f.Dibujar(); }); t.IsBackground = true; h2 = f.Handle; t.Start(); }; }
         Application.Run(f);
     }

@@ -1,13 +1,14 @@
 // La musica: lo que pone una persona lo oyen todos, a la vez y sin que nadie abra nada; y las listas se guardan. YouTube y Spotify
 // son de mentira (mentira.mjs).
-//   node musica.mjs <carpeta> <enlaces | propias | solo>
+//   node musica.mjs <carpeta> <enlaces | propias | solo | teclas>
 import { arrancar } from './servidor.mjs';
 import { Participante, cerrarTodos, espera, hasta } from './navegador.mjs';
 import { escribir, ventilador, HZ } from './sonidos.mjs';
 import { REPRODUCTOR } from './mentira.mjs';
+import { lee } from '../pagina/atajos.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-const [dir, parte = 'enlaces'] = process.argv.slice(2), P = { enlaces: 8779, propias: 8780, solo: 8781 }[parte], CLAVE = 'la musica de prueba', API = 'https://www.youtube.com/iframe_api';
+const [dir, parte = 'enlaces'] = process.argv.slice(2), P = { enlaces: 8779, propias: 8780, solo: 8781, teclas: 8782 }[parte], CLAVE = 'la musica de prueba', API = 'https://www.youtube.com/iframe_api';
 let mal = 0;
 const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que + (dato != null ? '  (' + dato + ')' : '')); if (!ok) mal++; return ok; };
 const tono = (hz, seg) => { const x = new Float32Array(HZ * seg); for (let i = 0; i < x.length; i++) x[i] = 0.2 * Math.sin(2 * Math.PI * hz * i / HZ); return x; };
@@ -124,9 +125,39 @@ async function solo() {
   s.fuera.caido = true; await pega(ana, 'https://youtu.be/ultima00001'); ver('sin conexión se dice', await hasta(async () => /No se ha podido llegar a YouTube/.test(await pista(ana)), 3000)); s.fuera.caido = false; await pega(ana, 'https://ejemplo.com/x'); ver('y un enlace que no es de música, también', await hasta(async () => /no lleva a ninguna canción/.test(await pista(ana)), 3000));
   await ana.di(`(m => { m.tele.quita(); m.puesta = ''; })(__sala.musica)`); await ana.di(`__sala.musica.vaciar()`); await ana.di(`__sala.musica.quitar(__sala.musica.ahora.id)`); ver('sin nada que poner, el reproductor se quita', await hasta(() => ana.di(`!document.querySelector('#video iframe') && document.getElementById('sonando').hidden`), 3000) && await hasta(async () => suyo.ana.dicho.findLast(m => m.t === 'vive')?.que === '', 3000));
 }
+/** Las teclas para no salir del juego. Las vigila el programa, que aqui es de mentira: se mira lo que se le pide y lo que se hace cuando avisa. */
+async function teclas() {
+  const con = (keyCode, key, m = '', gr = false) => lee({ keyCode, key, altKey: m.includes('A'), ctrlKey: m.includes('C'), shiftKey: m.includes('M'), metaKey: m.includes('W'), getModifierState: x => gr && x === 'AltGraph' });
+  const son = [[[75, 'k', 'CA'], [3, 75, 'Ctrl + Alt + K']], [[120, 'F9'], [0, 120, 'F9']], [[188, ',', 'CA'], [3, 188, 'Ctrl + Alt + coma']], [[49, '!', 'CM'], [6, 49, 'Ctrl + Mayús + 1']], [[101, '5', 'C'], [2, 101, 'Ctrl + 5 del teclado numérico']], [[37, 'ArrowLeft', 'CAM'], [7, 37, 'Ctrl + Alt + Mayús + Flecha izquierda']]].filter(([a, r]) => JSON.stringify(con(...a)) !== JSON.stringify(r));
+  ver('entiende lo que se pulsa y le pone un nombre claro', !son.length, son.map(([a, r]) => r[2] + ': ' + JSON.stringify(con(...a))).join(' | ') || undefined);
+  ver('no admite una letra sola, ni con una sola tecla más, ni AltGr, ni las de Windows', [[77, 'm'], [77, 'M', 'M'], [67, 'c', 'C'], [9, 'Tab', 'A'], [50, '@', 'CA', true], [115, 'F4', 'A'], [76, 'l', 'W']].every(a => con(...a)?.mal)); ver('y espera a la tecla en sí', [[17, 'Control', 'C'], [18, 'Alt', 'CA'], [16, 'Shift', 'M'], [225, 'AltGraph', 'CA'], [0, '']].every(a => con(...a) === null));
+
+  const ana = await abre('ana'), pedidas = () => suyo.ana.dicho.filter(m => m.t === 'teclas').map(m => m.l), pide = l => hasta(async () => pedidas().at(-1) === l, 3000), manda = n => s.programa('ana', { t: 'mando', n }), va = async si => (await suena(ana)).va === si, DE = '1:16387:75,2:16387:76,3:3:188,4:3:190';
+  ver('sin ninguna canción no se le quita ninguna tecla a nadie', pedidas().length === 0); await ana.pulsa('ver-musica'); await pega(ana, 'https://youtu.be/larga000001'); await hasta(() => va(true)); ver('con una puesta, se le piden al programa', await pide(DE), pedidas().join(' | '));
+  manda(1); ver('la primera la pausa', await hasta(() => va(false), 3000)); ver('en pausa siguen puestas', pedidas().length === 1); manda(1); ver('y la sigue', await hasta(() => va(true), 3000));
+  const volumen = async () => [await ana.di(`__sala.aj.musica`), +await ana.di(`document.getElementById('volumen-musica').value`), await ana.di(`document.querySelector('#video iframe').contentWindow.__yt.vol`)].join(); manda(3); manda(3); ver('otra baja el volumen', await hasta(async () => await volumen() === '30,30,30', 2000), await volumen()); for (let i = 0; i < 9; i++) manda(4); ver('y otra lo sube, sin pasarse', await hasta(async () => await volumen() === '100,100,100', 2000), await volumen()); for (let i = 0; i < 12; i++) manda(3); ver('ni por abajo', await hasta(async () => await volumen() === '0,0,0', 2000), await volumen());
+  await pega(ana, 'https://youtu.be/sola0000001'); await hasta(async () => (await suena(ana)).cola === 2); manda(2); ver('y la segunda pasa a la siguiente', await hasta(async () => (await suena(ana)).titulo === 'Solo mía' && await va(true), 6000)); manda(9); manda(0);
+
+  // Con el teclado de verdad: 1 Alt, 2 Ctrl, 8 Mayus.
+  const tecla = async (key, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await ana.orden('Input.dispatchKeyEvent', { type, key, windowsVirtualKeyCode: vk, modifiers }); }, pone = q => ana.di(`document.querySelector('[data-que=${q}]').textContent`), elige = q => ana.di(`(document.getElementById('atajos').open = true, document.querySelector('[data-que=${q}]').click())`), explica = () => ana.di(`document.getElementById('como-atajos').textContent`);
+  ver('se ven las cuatro con su nombre', (await Promise.all(['pausa', 'sigue', 'baja', 'sube'].map(pone))).join() === 'Ctrl + Alt + K,Ctrl + Alt + L,Ctrl + Alt + coma,Ctrl + Alt + punto');
+  await elige('pausa'); ver('mientras se elige una, Windows las suelta', await pide('') && await pone('pausa') === 'Pulsa las teclas…'); await tecla('m', 77); ver('una letra sola no vale, y se explica', /^Hacen falta dos de Ctrl, Alt y Mayús/.test(await explica()) && await pone('pausa') === 'Pulsa las teclas…', await explica());
+  await tecla('Control', 17, 2); await tecla('p', 80, 3); ver('se cambia pulsando las nuevas', await pone('pausa') === 'Ctrl + Alt + P' && await pide('1:16387:80,2:16387:76,3:3:188,4:3:190'), pedidas().at(-1));
+  await elige('sigue'); await tecla('Escape', 27); ver('Esc lo deja como estaba', await pone('sigue') === 'Ctrl + Alt + L' && await pide('1:16387:80,2:16387:76,3:3:188,4:3:190'));
+  await elige('sigue'); await tecla('p', 80, 3); ver('la misma no sirve para dos cosas', await pone('sigue') === 'Ctrl + Alt + P' && await pone('pausa') === 'Sin tecla' && await pide('2:16387:80,3:3:188,4:3:190')); await elige('baja'); await tecla('Delete', 46); ver('Supr la deja sin ninguna', await pone('baja') === 'Sin tecla' && await pide('2:16387:80,4:3:190')); await elige('sube'); await tecla('F9', 120); ver('una de las de arriba vale sola', await pone('sube') === 'F9' && await pide('2:16387:80,4:0:120'));
+  await elige('pausa'); await ana.di(`document.querySelector('#atajos summary').click()`); ver('si se cierra el apartado a medias, vuelven a valer', await pide('2:16387:80,4:0:120') && await hasta(async () => await pone('pausa') === 'Sin tecla', 1000)); await ana.di(`document.querySelector('#atajos summary').click()`);
+  s.programa('ana', { t: 'cogidas', l: '4' }); ver('si una la usa otro programa, se dice en esa', await hasta(() => ana.di(`[...document.querySelectorAll('.atajo')].map(f => /La usa otro programa/.test(f.textContent) ? 1 : 0).join('') === '0001'`), 2000)); s.programa('ana', { t: 'cogidas', l: '' }); ver('y al quedar libre, se quita', await hasta(() => ana.di(`!/otro programa/.test(document.getElementById('cuales').textContent)`), 2000));
+  const n = pedidas().length; s.cortarPrograma('ana'); ver('si se corta con el programa, se le piden otra vez', await hasta(async () => pedidas().length > n, 6000) && pedidas().at(-1) === '2:16387:80,4:0:120');
+  s.negar(1); s.cortarPrograma('ana'); await espera(60); await ana.di(`(e => { e.value = 40; e.dispatchEvent(new Event('input')); __sala.listas.crear(); })(document.getElementById('volumen-musica'))`); const llego = () => JSON.parse(suyo.ana.ajustes || '{}').musica === 40 && suyo.ana.listas?.length === 1, antes = llego();
+  ver('lo que se cambia justo con la conexión cortada se guarda al volver', !antes && await hasta(async () => llego(), 6000) && (await espera(300), await ana.di(`__sala.listas.l.length`)) === 1);
+
+  await espera(700); await ana.ir(`http://127.0.0.1:${P}/ana/?m#musica`); const m = pedidas().length; await pega(ana, 'https://youtu.be/larga000001'); await hasta(() => va(true)); ver('las elegidas quedan guardadas, también en la ventana de solo música', await hasta(async () => pedidas().length > m, 3000) && pedidas().at(-1) === '2:16387:80,4:0:120' && await pone('pausa') === 'Sin tecla', pedidas().at(-1));
+  await ana.di(`__sala.musica.vaciar(); __sala.musica.quitar(__sala.musica.ahora.id)`); ver('sin nada puesto vuelven a ser de los demás programas', await pide('')); manda(1); manda(4); await espera(200);
+  await ana.ir(`http://127.0.0.1:${P}/ana/`); await ana.pulsa('ver-musica'); await pega(ana, 'https://youtu.be/larga000001'); await hasta(() => va(true)); await pide('2:16387:80,4:0:120'); await ana.sal(); ver('y al salir de la sala, también', await pide(''));
+}
 try {
   for (const q of ['ana', 'beto', 'caro']) suyo[q] = await s.usuario(q, q[0].toUpperCase() + q.slice(1), CLAVE);
-  await { enlaces, propias, solo }[parte]();
+  await { enlaces, propias, solo, teclas }[parte]();
   const f = gente.flatMap(q => q.fallos.filter(x => !/WebSocket connection to|chat de/.test(x)).map(x => q.nombre + ': ' + x)); ver('sin errores en las páginas', f.length === 0, f.slice(0, 4).join(' | ') || undefined);
 } catch (e) { console.log(e); mal++; }
 finally { await cerrarTodos(); s.cerrar(); }

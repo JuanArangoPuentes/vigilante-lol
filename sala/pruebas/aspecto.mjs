@@ -33,6 +33,7 @@ const SALAS = [{ id: 's1', nombre: 'Los panas', codigo: 'H7KMQ2XT', dentro: 2, m
 const PANEL = { cuentas: CUENTAS, salas: SALAS, avisos: [{ cuenta: 'c4', cuando: HOY - 12 * MIN }] }, MUCHAS = { cuentas: [...CUENTAS, ...Array.from({ length: 33 }, (_, i) => cuenta(i + 8, 'Jugador' + (i + 8), i % 5 ? {} : { activa: true }))], salas: SALAS.slice(0, 1), avisos: [] };
 
 // ---------------------------------------------------------------- las pantallas
+const TECLAS = `document.getElementById('atajos').open = true; setTimeout(() => document.getElementById('atajos').scrollIntoView({ block: 'center' }), 60)`;
 const JEFE = { yo: 'Mando', admin: true }, VER = `document.querySelector('.ver:not([hidden])').click()`, MUSICA = `document.getElementById('ver-musica').click()`;
 const busca = t => `(q => { q.value = ${JSON.stringify(t)}; document.getElementById('buscar').requestSubmit(); })(document.getElementById('que'))`;
 const BAJA = `(() => { const c = __sala.charla, pon = (id, x) => { const m = c.lista.find(m => m.archivo?.id === id); if (m) c.bajadas.set(id, { m, id, tam: m.archivo.tam, hecho: 0, ritmo: 0, estado: 'baja', enDisco: true, escrito: Promise.resolve(), ...x }); c.dispatchEvent(Object.assign(new Event('avance'), { dato: { id } })); };
@@ -41,7 +42,7 @@ const BASE = { gente: GENTE, chat: CHAT, cola: COLA }, TAMANOS = ['1026x686', '8
 const PANTALLAS = {
   'sala': { ...JEFE, ...BASE, haz: VER + ';' + BAJA, tam: TAMANOS },
   'sala-sin-pantalla': { ...BASE, haz: BAJA },
-  'sala-sola': { yo: 'Ana', sala: 'La sala de los que juegan los jueves' },
+  'sala-sola': { yo: 'Ana', sala: 'La sala de los que juegan los jueves', tam: ['1026x686', '466x384'] },
   'sala-diez': { ...JEFE, ...BASE, gente: DIEZ, sala: 'Madrugadores & amigos', tam: ['1026x686', '860x560'] },
   'sala-diez-invitado': { ...BASE, gente: DIEZ },
   'sala-callada': { ...BASE, bluetooth: true, haz: `document.getElementById('sonido').click(); __sala.red.compartir({ getTracks: () => [] }); document.getElementById('compartir').textContent = 'Dejar de compartir'; document.getElementById('compartir').classList.add('activo')` },
@@ -69,6 +70,9 @@ const PANTALLAS = {
   'musica-nada': { ...BASE, cola: null, haz: MUSICA },
   'musica-traida': { ...BASE, cola: null, haz: MUSICA + `;localStorage.setItem('lo que sonaba', JSON.stringify({ cola: ${JSON.stringify(COLA.slice(0, 3).map((c, i) => ({ ...c, id: 'traida' + i })))}, i: 0, t: 30, suena: true, rep: 0, cuando: Date.now() })); dispatchEvent(new StorageEvent('storage', { key: 'lo que sonaba', newValue: 'x' }))`, espera: 500, tam: ['1026x686', '640x470', '466x384'] },
   'musica-programas': { ...BASE, suenan: [{ pid: 1, nombre: 'Spotify' }, { pid: 2, nombre: 'Un navegador con nombre largo' }, { pid: 3, nombre: 'Brave' }], haz: MUSICA + `;document.getElementById('compartir-sonido').click()` },
+  'musica-teclas': { ...BASE, cogidas: '3', ajustes: { atajos: { pausa: null } }, haz: MUSICA + ';' + TECLAS, tam: [...TAMANOS, '466x384'] },
+  'musica-teclas-mal': { ...BASE, haz: MUSICA + ';' + TECLAS + `;document.querySelector('[data-que=sigue]').click(); dispatchEvent(new KeyboardEvent('keydown', { key: 'm', keyCode: 77 }))`, tam: ['1026x686', '466x384'] },
+  'musica-sola-teclas': { hash: '#musica', haz: `__sala.musica.poner(${JSON.stringify(COLA.slice(0, 2))});` + TECLAS, espera: 400, tam: ['1026x686', '430x700'] },
   'musica-sola': { hash: '#musica', listas: LISTAS, haz: busca('perro andaluz') + `;__sala.musica.poner(${JSON.stringify(COLA.slice(0, 2))})`, espera: 500, tam: [...TAMANOS, '430x700', '466x384'] },
   'musica-sola-nada': { hash: '#musica' },
   'admin': { ...JEFE, hash: '#admin', api: { 'admin/panel': PANEL }, tam: ['1086x686', '860x640', '1280x672'] },

@@ -48,6 +48,7 @@ namespace VigilanteLoL
             string rbx = tf == null && ini == null && uni == null && mine == null ? Roblox(c) : null;
             string donde = tf ?? ini ?? uni ?? mine ?? rbx;
             if (donde == null) return "No se sabe cambiar los gráficos de este juego.";
+            if (Datos.Ajeno(c)) return "Listo (simulado).";
             Deshacer(donde);
             if (nivel > 0)
             {

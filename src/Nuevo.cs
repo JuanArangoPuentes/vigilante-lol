@@ -45,7 +45,8 @@ namespace VigilanteLoL
     /// </summary>
     class Nuevo : Form
     {
-        public Nuevo()
+        /// <param name="antes">La version que habia puesta.</param>
+        public Nuevo(string antes = "")
         {
             AutoScaleMode = AutoScaleMode.None;
             Tema.Medir();                                           // la hoja puede abrirse antes que el panel
@@ -63,7 +64,7 @@ namespace VigilanteLoL
 
             // Lo que cambia va en un hueco que se desplaza: en una pantalla baja no cabe entero, y el boton tiene que verse siempre.
             Panel hueco = new Panel(); hueco.AutoScroll = true; Tema.Oscuro(hueco);
-            Vinetas v = new Vinetas(Tema.F(10.5f), Novedades.Cambios);
+            Vinetas v = new Vinetas(Tema.F(10.5f), Novedades.Cambios(antes));
             y = v.AltoPara(util); v.SetBounds(0, 0, util, y); hueco.Controls.Add(v);
             // Lo que le pasaba a ESTE equipo y ya no. A quien no le pasaba no se le ensena.
             List<string> tuyos = Novedades.Tuyos();

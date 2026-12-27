@@ -175,9 +175,10 @@ namespace VigilanteLoL
                 : cerrando ? "Cerrando lo que no hace falta…"
                 : Cuenta.SinServidor ? "Sin conexión con el servidor: el programa funciona igual. La cuenta se pedirá cuando vuelva."
                 : control ? "La próxima partida se juega sin cerrar nada, para comparar. Si se prefiere con todo activado, basta con pulsar «Cerrar lo que sobra ya»."
+                : e.Fase == Fase.Cliente && Vigilante.ConBateria ? "El cargador no está puesto: con batería, el juego pierde muchos FPS. Conviene enchufarlo antes de empezar."
                 : e.Fase == Fase.Cliente && cierraLol ? "Cierra el cliente de LoL del todo y vuelve a abrirlo una vez: así gastará menos procesador mientras se juega."
                 : e.Fase == Fase.Cliente && e.Limpio ? "Ya se cerró lo que se podía cerrar. Todo listo para jugar."
-                : e.Fase == Fase.Cliente ? "Cuando Vanguard termine de arrancar se cerrarán las aplicaciones marcadas" + (Vigilante.SubeEnCliente ? " y se subirá la energía." : ".")
+                : e.Fase == Fase.Cliente ? "Lo que está de fondo ya le cede el paso a LoL. Cuando Vanguard termine de arrancar se cerrarán las aplicaciones marcadas."
                 : falta ? "Elige otro juego en el apartado Juego, o instálalo." : "Abre el juego cuando quieras: del resto se encarga el programa.");
 
             double cpu = p ? e.Cpu : 0, gpu = p ? e.Grafica : 0;                      // sin medir todavia, la barra vacia

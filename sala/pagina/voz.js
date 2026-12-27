@@ -8,8 +8,8 @@ const micros = lista => lista.filter(d => d.kind === 'audioinput').length;
 export class Voz extends EventTarget {
   constructor({ fijos = {}, limpieza = 'alta', volumen = 1, conTecla = false } = {}) {
     super();
-    Object.assign(this, { fijos, limpieza, volumen, conTecla, encendido: true, bajo: false, envia: true, hay: true, dormida: false, cerrada: false, quedan: INTENTOS, rato: 12_000 });
-    this.micro = this.sonido = this.fallo = null; this.puesto = false; this.turno = Promise.resolve();
+    Object.assign(this, { fijos, limpieza, volumen, conTecla, encendido: true, bajo: false, envia: true, hay: true, dormida: false, sola: false, suelto: false, cerrada: false, quedan: INTENTOS, rato: 12_000 });
+    this.micro = this.sonido = this.fallo = null; this.puesto = false; this.oido = ''; this.turno = Promise.resolve();
   }
 
   async abrir() {
@@ -82,7 +82,7 @@ export class Voz extends EventTarget {
     for (;;) {
       e = elegir(l, this.fijos);
       const d = e.micro, ya = this.#vivo && d?.deviceId === this.micro?.deviceId;
-      if (!d || (ya && !this.rehacer)) break;
+      if (!d || this.suelto || (ya && !this.rehacer)) break;     // suelto: se sabe cual se usara, y basta
       try { await this.#usar(d); break; } catch (x) { if (x.name === 'NotAllowedError') throw x; fallo ??= x; if (ya) break; l = l.filter(o => o !== d); }
     }
     if (this.cerrada) return;
@@ -96,11 +96,11 @@ export class Voz extends EventTarget {
     const flujo = await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: { exact: d.deviceId }, channelCount: 1, echoCancellation: true, noiseSuppression: this.limpieza !== 'nada', autoGainControl: false }
     });
-    if (this.cerrada) { for (const t of flujo.getTracks()) t.stop(); return; }         // se ha salido de la sala mientras se abria
+    if (this.cerrada || this.suelto) { for (const t of flujo.getTracks()) t.stop(); return; }         // mientras se abria se ha salido de la sala, o se han ido los demas
     this.#soltar();                                             // no queda abierto ningun microfono que no se use
     this.flujo = flujo; this.rehacer = false;
     this.fuente = new MediaStreamAudioSourceNode(this.ctx, { mediaStream: flujo });
-    this.puerta.port.postMessage({ otro: true });
+    const cual = d.deviceId + this.limpieza; if (cual !== this.oido) this.puerta.port.postMessage({ otro: true }); this.oido = cual;          // si es el de antes, ya sabe como suena esta voz
     this.fuente.connect(this.graves);
     const pista = flujo.getAudioTracks()[0], desde = performance.now();
     pista.enabled = this.encendido;
@@ -120,12 +120,23 @@ export class Voz extends EventTarget {
   }
   /** Por el mismo motor pasa el sonido de un programa que se comparte con la sala: mientras tanto no para, aunque el microfono este silenciado. */
   prestar(si) { this.prestado = si; this.#descansa(); }
-  /** Silenciado un buen rato no se envia nada, diga lo que diga la puerta (sin la supresion alta esta siempre abierta), ni hace falta el motor de sonido. Al volver arranca antes de que de tiempo a decir nada. */
+  /** No hay nadie mas en la sala: lo que se diga no lo oye nadie. */
+  aSolas(si) { if (si !== this.sola) { this.sola = si; this.#descansa(); } }
+  /**
+   * Silenciado un buen rato no se envia nada, diga lo que diga la puerta (sin la supresion alta esta siempre abierta), ni hace falta el motor de
+   * sonido: al volver arranca antes de que de tiempo a decir nada. Y sin nadie mas en la sala sobra tambien el microfono, que con su limpieza es
+   * lo que mas gasta: se suelta, y se abre otra vez en cuanto entra alguien, mientras todavia se esta conectando.
+   */
   #descansa() {
-    clearTimeout(this.siesta);
-    const duerme = si => { this.dormida = si; this.#manda(); };
-    if (this.encendido) duerme(false); else this.siesta = setTimeout(() => { duerme(true); if (!this.prestado) this.ctx?.suspend(); }, this.rato);
-    if ((this.encendido || this.prestado) && this.ctx?.state === 'suspended') this.ctx.resume();
+    clearTimeout(this.siesta); if (this.cerrada) return;
+    const nadie = this.sola && !this.midiendo, para = nadie || !this.encendido, duerme = si => { this.dormida = si; this.#manda(); };
+    if (!nadie && this.suelto) { this.suelto = false; this.revisar(); }
+    if (!para) duerme(false);
+    else this.siesta = setTimeout(() => {
+      duerme(true); if (!this.prestado) this.ctx?.suspend();
+      if (nadie && !this.suelto) { this.suelto = true; this.#soltar(); if (this.hablando) { this.hablando = false; this.dispatchEvent(new Event('hablando')); } this.dispatchEvent(new Event('cambio')); }
+    }, this.rato);
+    if ((!para || this.prestado) && this.ctx?.state === 'suspended') this.ctx.resume();
   }
   /** Si hay que enviar: lo que dice la puerta, salvo que se lleve un buen rato silenciado. */
   #manda() { const si = this.hay && !this.dormida; if (si !== this.envia) { this.envia = si; this.dispatchEvent(new Event('envia')); } }
@@ -140,7 +151,7 @@ export class Voz extends EventTarget {
     clearTimeout(this.suelta);
     if (si) this.puerta.port.postMessage({ tecla: true }); else this.suelta = setTimeout(() => this.puerta.port.postMessage({ tecla: false }), 250);
   }
-  medir(si) { this.puerta.port.postMessage({ medir: si ? 1 : 0 }); }
+  medir(si) { this.midiendo = si; this.puerta.port.postMessage({ medir: si ? 1 : 0 }); this.#descansa(); }          // con la configuracion delante se prueba el microfono, haya alguien o no
 
   /** El navegador solo cambia la limpieza abriendo el microfono otra vez. */
   limpiar(como) { this.limpieza = como; this.puerta.port.postMessage({ activa: como === 'alta' }); this.rehacer = true; return this.revisar(); }

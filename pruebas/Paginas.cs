@@ -251,7 +251,7 @@ namespace VigilanteLoL
                 cerradas.Add(new KeyValuePair<string, long>(s.Split(';')[0], long.Parse(s.Split(';')[1]) << 20));
             prueba.Text = "Con el programa: 61 FPS de media en 14 partidas. Sin él: 60 en 5. Sin diferencia clara todavía."; semana.Text = "Esta semana: 9 partidas a 62 FPS de media, 3 más que la anterior.";
             Pon(w, "serieVieja", Serie(150, 61, 2)); Refresca(); Llama(Campo<Dictionary<string, Hoja>>(w, "paginas")["Panel"], "Acomodar"); Mira("panel");
-            Pon(w, "hayNueva", true); Campo<Boton>(w, "nueva").Text = "Descargar la versión nueva (2.9)"; Llama(Campo<Dictionary<string, Hoja>>(w, "paginas")["Panel"], "Acomodar"); Mira("panel-version-nueva"); Pon(w, "hayNueva", false);
+            Pon(w, "hayNueva", true); Campo<Boton>(w, "nueva").Text = "Descargar la versión nueva (3.1)"; Llama(Campo<Dictionary<string, Hoja>>(w, "paginas")["Panel"], "Acomodar"); Mira("panel-version-nueva"); Pon(w, "hayNueva", false);
             Pon(v, "ahora", Un(Fase.Cliente, 0)); Pon(w, "cierraLol", true); Refresca(); Mira("panel-cliente"); Pon(w, "cierraLol", false);
             Pon(v, "control", true); Refresca(); Mira("panel-cliente-control"); Pon(v, "control", false);
             Estado e = Un(Fase.Partida, 64); e.Motivo = "otro programa: Google Chrome"; Pon(v, "ahora", e); Refresca(); Mira("panel-jugando-64");

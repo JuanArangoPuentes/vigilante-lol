@@ -1,5 +1,6 @@
 // Quien lleva un rato callado no gasta: ningun codificador trabaja y no sale nada hacia los demas. Y al volver a hablar, lo que
 // dice llega igual de entero y de pronto que si nunca se hubiera parado. Ana es como todos; Caro, para comparar, no para nunca.
+// Y si se queda sola en la sala, ni siquiera tiene el microfono abierto.
 //   node callado.mjs <carpeta con las voces>
 import { join } from 'node:path';
 import { arrancar } from './servidor.mjs';
@@ -72,6 +73,18 @@ try {
     ver('del todo: ni un instante avanza', v.anda === 0, v.anda + ' s'); ver('y al volver arranca enseguida', v.tarda < 250, v.tarda.toFixed(0) + ' ms');
     const m = await salen(ana); ver('y vuelve a enviar', await hasta(async () => !(await parada(ana)) && await salen(ana) > m + 5, 4000));
   }
+
+  // Sin nadie mas en la sala sobra hasta el microfono: la limpieza que le hace el navegador es lo que mas gasta de todo.
+  await ana.di(`(m => { const da = m.getUserMedia.bind(m); globalThis.__abre = 0; globalThis.__era = __sala.voz.flujo.getAudioTracks()[0]; m.getUserMedia = c => (__abre++, da(c)); })(navigator.mediaDevices)`);
+  const suelta = () => ana.di(`(v => v.suelto && !v.flujo && v.ctx.state === 'suspended')(__sala.voz)`), abierta = () => ana.di(`(v => v.flujo?.getAudioTracks()[0]?.readyState === 'live' && v.ctx.state === 'running')(__sala.voz)`), cuantos = () => ana.di(`document.getElementById('cuantos').textContent`);
+  const oye = q => q.di(`(async () => { const p = [...__sala.red.gente.values()].find(p => p.nombre === 'Ana'); if (!p?.flujo) return false; const x = new AudioContext({ sinkId: { type: 'none' } }), a = new AnalyserNode(x, { fftSize: 8192 }), d = new Float32Array(8192); let m = 0; for (const t of p.flujo.getTracks()) new MediaStreamAudioSourceNode(x, { mediaStream: new MediaStream([t]) }).connect(a); for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 120)); a.getFloatTimeDomainData(d); for (const v of d) m = Math.max(m, Math.abs(v)); } x.close(); return m > 0.03; })()`);
+  await Promise.all([beto.cerrar(), caro.cerrar()]);
+  ver('sin nadie más en la sala, suelta el micrófono y para el motor de sonido', await hasta(suelta, 8000) && await ana.di(`__era.readyState === 'ended'`)); ver('y lo dice', await cuantos() === 'Nadie más en la sala por ahora. El micrófono está apagado hasta que entre alguien.', await cuantos());
+  await ana.di(`navigator.mediaDevices.dispatchEvent(new Event('devicechange'))`); await espera(1300); ver('no lo abre por enchufar otro aparato, pero sabe cuál usará', await suelta() && await ana.di(`__abre === 0 && !!__sala.voz.micro && !__sala.voz.fallo`));
+  await ana.pulsa('configurar'); ver('en Configuración se abre, para poder probarlo', await hasta(async () => await abierta() && await ana.di(`__sala.voz.nivel > -90`), 5000)); await espera(900); ver('y no se duerme mientras se prueba', await abierta()); await ana.pulsa('cerrar-config'); ver('al cerrarla se suelta otra vez', await hasta(suelta, 4000));
+  const vuelve = async (q, antes) => { const t = ana.di(`(async () => { const v = __sala.voz, e = () => new Promise(r => setTimeout(r, 4)), t0 = performance.now(), va = () => performance.now() - t0 < 25000; while (va() && !__sala.red.gente.size) await e(); const t = performance.now(); while (va() && !v.flujo) await e(); const abre = performance.now() - t; while (va() && [...__sala.red.gente.values()][0]?.pc?.connectionState !== 'connected') await e(); return { abre, conecta: performance.now() - t }; })()`), p = await Participante.abrir(q + '-vuelve', dir, join(dir, 'nadie.wav'), `http://127.0.0.1:${P}/${q}/`); gente.push(p); return [p, await t]; };
+  let [otra, r] = await vuelve('beto'); ver('en cuanto entra alguien se abre, sin esperar a que se conecte', r.abre < 1500 && r.abre < r.conecta + 300, `a los ${r.abre.toFixed(0)} ms; la conexión tarda ${r.conecta.toFixed(0)}`); ver('y se le oye', await hasta(() => oye(otra), 20_000)); ver('sin decir ya que está apagado', await cuantos() === '2 en la sala', await cuantos());
+  await ana.pulsa('micro'); await otra.cerrar(); await hasta(suelta, 8000); await ana.di(`__abre = 0`); [otra, r] = await vuelve('caro'); ver('si estaba silenciada, sigue silenciada cuando entra alguien', await hasta(() => ana.di(`__sala.voz.flujo?.getAudioTracks()[0]?.enabled === false`), 4000) && !await oye(otra)); await ana.pulsa('micro'); ver('y al volver a hablar se le oye', await hasta(() => oye(otra), 20_000));
   const e = gente.flatMap(q => q.fallos.filter(x => !/WebSocket connection to/.test(x)).map(x => q.nombre + ': ' + x)); ver('sin errores en las páginas', e.length === 0, e.slice(0, 4).join(' | ') || undefined);
 } catch (e) { console.log(e); mal++; }
 await cerrarTodos(); s.cerrar();

@@ -33,6 +33,8 @@ namespace VigilanteLoL
         public static event Action<string> Anotado;
         /// <summary>Con true solo se anota lo que se haria; no se cierra ni se cambia nada.</summary>
         public static bool Simular;
+        /// <summary>En las pruebas solo se escribe en los juegos que ponen ellas en su carpeta, nunca en los de verdad.</summary>
+        public static bool Ajeno(string ruta) { return Simular && !Path.GetFullPath(ruta).StartsWith(Path.GetFullPath(Carpeta) + @"\", StringComparison.OrdinalIgnoreCase); }
 
         static Datos()
         {

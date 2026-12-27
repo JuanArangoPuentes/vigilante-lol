@@ -311,7 +311,7 @@ namespace VigilanteLoL
             bool esPanel = que == "panel";
             NetworkStream otra = esPanel ? panel : ventana;
             string[] q = cual;
-            if (!esPanel) { jugando = Reglas.EnPartida; tecla = 0; }
+            if (!esPanel) { jugando = Reglas.EnPartida; tecla = 0; Teclas.Poner("", null, null); }
             Decir(s, "{\"t\":\"hola\",\"usuario\":" + Comillas(Cuenta.Nombre) + ",\"codigo\":" + Comillas(Cuenta.Codigo) + ",\"admin\":" + (Cuenta.Admin ? "true" : "false") + ",\"sesion\":" + Comillas(Cuenta.Sesion)
                 + ",\"sala\":" + (q == null ? "null" : "{\"id\":" + Comillas(q[0]) + ",\"nombre\":" + Comillas(q[1]) + "}") + ",\"servidor\":" + Comillas(servidor)
                 + ",\"juego\":" + (Reglas.EnPartida ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto(AJUSTES, "")) + ",\"color\":" + Comillas(Tema.ColorWeb) + "}");
@@ -344,7 +344,7 @@ namespace VigilanteLoL
             }
             catch (Exception) { }                                       // la ventana se ha cerrado
             if (panel == s) { panel = null; hora = -99999; }
-            if (ventana == s) { ventana = null; enSala = false; Dentro(""); Vive(""); tecla = 0; abierta.Reset(); hora = -99999; Sonido.Callar(); lock (suenan) suenan.Clear(); }
+            if (ventana == s) { ventana = null; enSala = false; Dentro(""); Vive(""); tecla = 0; abierta.Reset(); hora = -99999; Teclas.Poner("", null, null); Sonido.Callar(); lock (suenan) suenan.Clear(); }
         }
 
         const int MUCHO = 1 << 20;                                       // 500 canciones por lista caben de sobra
@@ -408,6 +408,13 @@ namespace VigilanteLoL
                 NetworkStream s = ventana;
                 if (m.Groups[1].Value == "tecla") tecla = n > 0 && n < 255 ? n : 0;
                 else if (s != null) ThreadPool.QueueUserWorkItem(delegate { if (m.Groups[1].Value == "suenan") Decir(s, LosQueSuenan(n)); else Captar(s, n); });
+                return;
+            }
+            m = Regex.Match(t, "^\\{\"t\":\"teclas\",\"l\":\"((?:[1-9]:\\d{1,5}:\\d{1,3}(?:,(?=[1-9])|(?=\")))*)\"\\}$");
+            if (m.Success)
+            {
+                NetworkStream s = ventana;
+                if (s != null) Teclas.Poner(m.Groups[1].Value, delegate(int n) { Decir(s, "{\"t\":\"mando\",\"n\":" + n + "}"); }, delegate(string no) { Decir(s, "{\"t\":\"cogidas\",\"l\":\"" + no + "\"}"); });
                 return;
             }
             m = Regex.Match(t, "^\\{\"t\":\"dentro\",\"sala\":\"([0-9a-f]{0,64})\"\\}$");

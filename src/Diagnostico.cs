@@ -525,14 +525,14 @@ namespace VigilanteLoL
         }
 
         /// <summary>
-        /// El programa sube la energia durante la partida. En un portatil, que es donde salen estos avisos, solo lo hace con LoL: con
-        /// otro juego, decir que ya se encarga quitaria el motivo para dejarlo puesto.
+        /// El programa sube la energia con LoL abierto (en un portatil con Windows 10, solo en la partida). En un portatil, que es donde
+        /// salen estos avisos, solo lo hace con LoL: con otro juego, decir que ya se encarga quitaria el motivo para dejarlo puesto.
         /// </summary>
         static bool SubeEnergia { get { return Datos.Si("energía", true) && Juegos.EsLol; } }
 
         public void Enchufe()
         {
-            Poner(Nivel.Aviso, "Enchufado, Windows no está en «Mejor rendimiento»", "En los otros modos el procesador recibe menos energía: en un portátil de 15 W va un 20 % más lento, y se nota en todo, también en el cliente del juego. " + (SubeEnergia ? "Durante la partida el programa ya lo sube; con el botón queda así" : "Con el botón queda así") + " siempre que esté enchufado (con batería no cambia nada).", "Ponerlo siempre", delegate { return Ajustes.EnchufeAlMaximo(); });
+            Poner(Nivel.Aviso, "Enchufado, Windows no está en «Mejor rendimiento»", "En los otros modos el procesador recibe menos energía: en un portátil de 15 W va un 20 % más lento, y se nota en todo, también en el cliente del juego. " + (SubeEnergia ? "Con LoL abierto el programa ya lo sube; con el botón queda así" : "Con el botón queda así") + " siempre que esté enchufado (con batería no cambia nada).", "Ponerlo siempre", delegate { return Ajustes.EnchufeAlMaximo(); });
         }
 
         /// <param name="rinde">A que parte de su velocidad aguanto la prueba, en %.</param>
@@ -657,7 +657,20 @@ namespace VigilanteLoL
                 PonerUnaVez(Cambios.Buscar(false, "cliente", "potatoModeEnabled") != null, "El cliente de LoL no está en modo de bajos recursos", "Quita animaciones del cliente, que abre antes y pesa menos. No cambia nada en la partida.", "Activarlo", delegate { return Config.PonerCliente("potatoModeEnabled", true); });
             string vs = Config.Leer("WaitForVerticalSync"), modo = Config.Leer("WindowMode");
             ficha.AppendLine("LoL: " + Config.Leer("Width") + "x" + Config.Leer("Height") + ", ventana " + modo + ", vsync " + vs + ", sombras " + Config.Leer("ShadowQuality") + ", efectos " + Config.Leer("EffectsQuality") + ", entorno " + Config.Leer("EnvironmentQuality") + ", tope " + Config.Leer("FrameCapType"));
+            int salidas;
+            if (int.TryParse(Datos.Texto("ultima_salidas", "0"), out salidas)) Salidas(salidas, modo);
             if (vs == "1") Poner(Nivel.Aviso, "LoL tiene puesta la sincronización vertical", "Con un PC justo baja los FPS de golpe a la mitad. El modo rápido de gráficos la quita.", "Gráficos en modo rápido", delegate { return Config.Graficos(Math.Max(1, Config.Nivel)); });
+        }
+
+        /// <param name="veces">Las que se cambio de ventana en la ultima partida.</param>
+        /// <param name="modo">Como esta puesto LoL: 0, a pantalla completa.</param>
+        public void Salidas(int veces, string modo)
+        {
+            if (veces < 2 || modo != "0") return;
+            Poner(Nivel.Aviso, "En la última partida se salió del juego " + veces + " veces", "A pantalla completa, LoL se queda parado uno o dos segundos cada vez que se cambia a otra ventana, y otra vez al volver. Esos tirones no son por falta de FPS.");
+            Pasos("La música y su volumen se pueden manejar sin salir del juego: las teclas están en la ventana de la música, en «Teclas para manejarla sin salir del juego».",
+                "Si hace falta cambiar de ventana a menudo, dentro de una partida: Esc > Video > Modo de ventana, y elegir «Sin bordes». Así el cambio es inmediato.",
+                "«Sin bordes» puede costar algún FPS. Conviene jugar una partida con cada modo y quedarse con el que vaya mejor.");
         }
 
         void Windows()

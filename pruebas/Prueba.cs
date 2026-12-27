@@ -289,6 +289,7 @@ namespace VigilanteLoL
             ver("lo que apunta otro usuario de Windows en el mismo archivo no se pierde", File.ReadAllText(mismo).Contains("cuenta de otro=lo suyo") && File.ReadAllText(mismo).Contains(AJUSTES + "=lo mio") && Datos.Texto("cuenta de otro", "") == "lo suyo");
             Datos.Poner("cuenta de otro", ""); Datos.Poner(AJUSTES, "");
             string era = Servidor("ws://127.0.0.1:9");              // uno que no contesta
+            bool suya1 = false;
             Action<string, object> pon = delegate(string q, object v) { typeof(Cuenta).GetField(q, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, v); };
             ver("la contraseña se estira igual que en la pagina para cambiarla", Cuenta.Estirar("José Ñandú", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42" && Cuenta.Estirar("JOSE nandu", "clave de prueba") == "1e3ca85032d9df1ac83e03afb5bcf5ee73b884fb182773b449761686d67d4b42");
             pon("sesion", new string('a', 64)); pon("nombre", "Ana \"la\" Ñata"); pon("codigo", "4B9A-Y287");
@@ -312,7 +313,7 @@ namespace VigilanteLoL
             ver("si el navegador integrado se niega a algo, la ventana no se cae " + escapa, escapa == "");
             string r = pide("GET " + ficha + " HTTP/1.1\nHost: " + casa + "\n\n");
             ver("sirve la ventana", r.StartsWith("HTTP/1.1 200") && r.Contains("<title>Sala de Panas crew") && r.TrimEnd().EndsWith("</html>"));
-            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "tele.js", "catalogo.js", "listas.js", "pestana.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "admin.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
+            foreach (string f in new string[] { "sala.js", "voz.js", "red.js", "charla.js", "ritmo.js", "musica.js", "tele.js", "catalogo.js", "listas.js", "pestana.js", "atajos.js", "grifo.js", "puerta.js", "aparatos.js", "programa.js", "admin.js", "estilo.css", "logo.jpg" }) if (!pide("GET " + ficha + f + " HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 200")) ver("falta " + f, false);
             ver("sin la ficha no contesta", pide("GET /" + new string('0', 32) + "/ HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET / HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a una web que se haga pasar por este equipo", pide("GET " + ficha + " HTTP/1.1\nHost: malo.example\n\n").StartsWith("HTTP/1.1 404"));
             ver("ni a rutas raras", pide("GET " + ficha + "../ajustes.txt HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404") && pide("GET " + ficha + "nada.js HTTP/1.1\nHost: " + casa + "\n\n").StartsWith("HTTP/1.1 404"));
@@ -343,6 +344,19 @@ namespace VigilanteLoL
                     ver("avisa al pulsar y al soltar la tecla elegida", baja == "{\"t\":\"tecla\",\"si\":true}" && sube == "{\"t\":\"tecla\",\"si\":false}");
                     keybd_event(125, 0, 0, UIntPtr.Zero); Thread.Sleep(60); keybd_event(125, 0, 2, UIntPtr.Zero);
                 }
+                // Las teclas de la musica. Con Ctrl, Alt y Mayus a la vez y las teclas F13 a F15, que no estan en casi ningun teclado: no se le quitan a nadie.
+                bool libres = Libre(124) && Libre(125) && Libre(126); RegisterHotKey(IntPtr.Zero, 78, 7, 125);
+                di("{\"t\":\"teclas\",\"l\":\"1:16391:124,2:16391:125,3:7:126\"}"); string cg = oye(3000);
+                ver("las teclas de la musica se le encargan a Windows, y dice cual tiene ya otro programa " + cg, libres && cg == "{\"t\":\"cogidas\",\"l\":\"2\"}" && !Libre(124) && !Libre(126)); UnregisterHotKey(IntPtr.Zero, 78);
+                if (conTecla)
+                {
+                    Action<byte> pulsa = delegate(byte k) { foreach (byte x in new byte[] { 17, 18, 16, k }) keybd_event(x, 0, 0, UIntPtr.Zero); Thread.Sleep(60); foreach (byte x in new byte[] { k, 16, 18, 17 }) keybd_event(x, 0, 2, UIntPtr.Zero); };
+                    pulsa(124); string una = oye(2000); pulsa(126); string tres = oye(2000);
+                    ver("y al pulsarlas avisa a la ventana, tenga lo que tenga delante", una == "{\"t\":\"mando\",\"n\":1}" && tres == "{\"t\":\"mando\",\"n\":3}");
+                }
+                di("{\"t\":\"teclas\",\"l\":\"9:16391:999,8:x:1\"}"); di("{\"t\":\"teclas\",\"l\":\"4:7:255\"}"); cg = oye(3000); ver("no se cree cualquier cosa " + cg, cg == "{\"t\":\"cogidas\",\"l\":\"4\"}");
+                di("{\"t\":\"teclas\",\"l\":\"\"}"); cg = oye(3000); ver("sin musica, vuelven a ser de los demas", cg == "{\"t\":\"cogidas\",\"l\":\"\"}" && Libre(124) && Libre(126));
+                di("{\"t\":\"teclas\",\"l\":\"1:16391:124\"}"); oye(3000); suya1 = !Libre(124);
                 string larga = "{\"t\":\"listas\",\"listas\":[{\"id\":\"1\",\"nombre\":\"Lista 1\",\"canciones\":[" + new string(' ', 90000) + "]}]}";
                 byte[] largo = System.Text.Encoding.UTF8.GetBytes(larga);          // a trozos, como lo manda Edge
                 for (int i = 0; i < largo.Length; i += 30000) w.SendAsync(new ArraySegment<byte>(largo, i, Math.Min(30000, largo.Length - i)), System.Net.WebSockets.WebSocketMessageType.Text, i + 30000 >= largo.Length, CancellationToken.None).Wait(3000);
@@ -359,6 +373,8 @@ namespace VigilanteLoL
                 Reglas.EnPartida = true; string j = oye(2000); Reglas.EnPartida = false;
                 ver("de otras teclas no dice nada, y avisa de que empieza una partida", j == "{\"t\":\"juego\",\"si\":true}");
                 w.Abort();
+                bool suelta = false; for (int i = 0; i < 30 && !suelta; i++) { Thread.Sleep(100); suelta = Libre(124); }
+                ver("al cerrarse la ventana se sueltan solas", suya1 && suelta);
             }
             pon("sesion", ""); pon("nombre", ""); pon("codigo", ""); Datos.Poner(AJUSTES, ""); Datos.Poner("cuenta" + de, suya); Datos.Poner("listas por subir" + de, false);
             Servidor(era);
@@ -546,6 +562,10 @@ namespace VigilanteLoL
         }
         static bool ProtegeYo(string ruta) { LosQueSuenan.Add(ruta); bool r = Sala.PoneMusica(ruta.ToUpperInvariant()); LosQueSuenan.Clear(); return r && !Sala.PoneMusica(ruta); }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte tecla, byte codigo, uint como, UIntPtr extra);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr ventana, int id, uint con, uint tecla);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr ventana, int id);
+        /// <summary>Si nadie tiene cogida esa tecla con Ctrl, Alt y Mayus. La suelta enseguida.</summary>
+        static bool Libre(uint tecla) { bool si = RegisterHotKey(IntPtr.Zero, 77, 7, tecla); if (si) UnregisterHotKey(IntPtr.Zero, 77); return si; }
 
         static int Main(string[] a)
         {

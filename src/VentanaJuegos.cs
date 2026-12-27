@@ -307,7 +307,7 @@ namespace VigilanteLoL
             verInstaladas.Text = "Instaladas (" + l.Count + ")"; verSistema.Text = "Del sistema (" + s.Count + ")";
             resumenApps.Text = (Datos.PorJuego ? "Esta es la lista para " + Juegos.Nombre + ". " : "")
                 + (Juegos.EsLol ? "Marcada: se cierra al abrir el cliente de LoL, y en la partida solo se frena." : "Marcada: se frena mientras se juega, y se cierra con «Cerrar lo que sobra ya», en el Panel.")
-                + " Desmarca las que quieras conservar. Las del sistema nunca se cierran; algunas solo ceden el paso durante la partida. LoL, Vanguard y los controladores no se cierran ni se frenan.";
+                + " Desmarca las que quieras conservar. Las del sistema nunca se cierran; algunas solo ceden el paso mientras se juega o con LoL abierto. LoL, Vanguard y los controladores no se cierran ni se frenan.";
             paginas["Aplicaciones"].Acomodar();
             Iconos(instaladas, exes);
         }

@@ -10,6 +10,7 @@ import { Tele } from './tele.js';
 import { Catalogo, enlace } from './catalogo.js';
 import { Listas } from './listas.js';
 import { monta } from './pestana.js';
+import { atajos, DE_FABRICA } from './atajos.js';
 
 const $ = id => document.getElementById(id);
 const crea = (e, clase, texto) => { const x = document.createElement(e); if (clase) x.className = clase; if (texto != null) x.textContent = texto; return x; };
@@ -26,12 +27,12 @@ const avisa = (t, mal) => { dicho = t; grave = !!mal; cartel(); };
 const sigue = (que, t) => { if (pasa[que] !== t) { pasa[que] = t; cartel(); } };
 
 // Lo de fabrica: se entra y se habla. Lo demas lo cambia cada uno en Configuracion.
-const aj = { modo: 'voz', vk: 0, tecla: '', ruido: 'alta', miVoz: 100, otros: 100, micro: '', sonido: '', calidad: 'fluida', musica: 50, volumenes: {} };
-let guardando;
-const guarda = () => { clearTimeout(guardando); guardando = setTimeout(() => programa.decir({ t: 'ajustes', ajustes: aj }), 400); };
+const aj = { modo: 'voz', vk: 0, tecla: '', ruido: 'alta', miVoz: 100, otros: 100, micro: '', sonido: '', calidad: 'fluida', musica: 50, volumenes: {}, atajos: { ...DE_FABRICA } };
+let guardando, cambiado = false;
+const guarda = () => { cambiado = true; clearTimeout(guardando); guardando = setTimeout(() => programa.decir({ t: 'ajustes', ajustes: aj }), 400); };
 
 const programa = new Programa(), caras = new Map(), estado = { micro: true, sonido: true, pantalla: false, juego: false, musica: false };
-let yo, voz, red, charla, musica, catalogo, listas, pestana, reloj, ultima = 0, mirando = null, tarde = 0, repetida = false;
+let yo, voz, red, charla, musica, catalogo, listas, pestana, mandos, reloj, ultima = 0, mirando = null, tarde = 0, repetida = false;
 
 // ---------------------------------------------------------------- la ventana
 // La del programa (VentanaWeb.cs) no se cierra con la X si se esta en una sala o suena musica: se esconde, y todo sigue. Si es de Edge no hay nada de esto, y cerrar es salir.
@@ -76,7 +77,7 @@ async function entrar() {
   charla = new Charla(red, quien); charla.jugando = estado.juego;
   conMusica(red, quien);
   red.addEventListener('sonido', e => { const c = cara(e.dato); c.otro.srcObject = e.dato.otro; alSonido(c.otro); otros(); });
-  red.addEventListener('cambio', () => { if (red?.unida) estoy(yo.sala.id); pinta(); tarda(); });
+  red.addEventListener('cambio', () => { if (red?.unida) estoy(yo.sala.id); if (red) voz.aSolas(!red.gente.size); pinta(); tarda(); });
   red.addEventListener('voz', e => suena(e.dato));
   red.addEventListener('seva', e => { const c = caras.get(e.dato); c?.caja.remove(); c?.audio.pause(); c?.otro.pause(); caras.delete(e.dato); if (mirando === e.dato) cierraVisor(); pita(330); });
   red.addEventListener('fuera', e => echado({ llena: 'La sala está llena: caben 10 personas a la vez.', otra: 'Se ha entrado en la sala con esta cuenta desde otra ventana u otro equipo.', usuario: 'Hay que volver a entrar con la cuenta en el programa.', expulsado: 'El administrador ha sacado esta cuenta de la sala.', sala: 'Esta sala ya no existe.' }[e.dato]));
@@ -101,7 +102,7 @@ function estoy(sala) { if (donde !== sala) programa.decir({ t: 'dentro', sala: d
 function fuera(texto) {
   if (!red) return;
   estoy('');
-  clearInterval(reloj); parar(); callaPrograma(); musica.cerrar(); cierraVisor(); red.salir(); voz.cerrar(); programa.decir({ t: 'tecla', vk: 0 });
+  clearInterval(reloj); parar(); callaPrograma(); musica.cerrar(); cierraVisor(); red.salir(); voz.cerrar(); mandos.hay(false); programa.decir({ t: 'tecla', vk: 0 });
   for (const c of caras.values()) { c.audio.pause(); c.otro.pause(); }
   caras.clear(); $('gente').replaceChildren(); red = null;
   document.body.className = 'fuera'; avisa(''); sigue('micro', ''); tarda(); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false; vive();
@@ -173,7 +174,7 @@ function usando() {
   $('usando').title = `${voz.micro?.label ?? ''}\n${voz.sonido?.label ?? ''}`;
 }
 /** El microfono ha cambiado, ha dejado de ir o ha vuelto. */
-function alMicro() { sigue('micro', voz.fallo ? porque(voz.fallo) : ''); aparatos(); }
+function alMicro() { sigue('micro', voz.fallo ? porque(voz.fallo) : ''); aparatos(); pinta(); }
 function aparatos() {
   usando();
   for (const [id, tipo, k] of [['elige-micro', 'audioinput', 'micro'], ['elige-sonido', 'audiooutput', 'sonido']]) {
@@ -222,8 +223,9 @@ programa.addEventListener('corte', () => voz?.pulsar(false));      // ya no se s
 /** Era solo un corte. El programa ha olvidado lo de esta ventana: se le cuenta otra vez. */
 programa.addEventListener('vuelta', ({ dato: d }) => {
   if (d.sesion !== yo.sesion || d.sala?.id !== yo.sala?.id) { empaca(); return location.reload(); }
+  if (cambiado && d.ajustes !== JSON.stringify(aj)) programa.decir({ t: 'ajustes', ajustes: aj }); programa.cumple();          // lo que se cambio justo entonces no le habia llegado
   const sala = donde; viva = donde = ''; vive(); if (sala) estoy(sala);
-  if (red) { tecla(); if (red.programa) callaPrograma(); }
+  mandos?.otraVez(); if (red) { tecla(); if (red.programa) callaPrograma(); }
   if (d.juego !== estado.juego) programa.dispatchEvent(Object.assign(new Event('juego'), { dato: { si: d.juego } }));
 });
 programa.addEventListener('cerrado', () => { if (!yo || repetida) return; sigue('programa', CERRADO + (red && aj.modo === 'tecla' ? ' La tecla para hablar tampoco funciona: en Configuración se puede hablar sin ella.' : '')); ensena(); });
@@ -265,7 +267,7 @@ function conMusica(r, quien) {
   musica = new Musica({ red: r, charla: r && charla, yo: quien, tele: new Tele($('video'), web + '/reproductor'), catalogo }); musica.volumen = aj.musica / 100; musica.tele.addEventListener('marco', () => { vive(); porOtro(); });
   listas ??= new Listas(programa, yo.listas);
   pestana = monta({ musica, catalogo, listas, avisa, regula });
-  musica.addEventListener('cambio', () => { vive(); teclado(); });
+  mandos ??= atajos({ aj, guarda, pide: l => programa.decir({ t: 'teclas', l }) }); musica.addEventListener('cambio', () => { vive(); teclado(); });
   regula($('volumen-musica'), aj.musica); desempaca();
 }
 /** Al entrar en una sala con la musica puesta, o al cambiar de sala, se abre otra hoja: lo que se oia a solas se va con ella. */
@@ -288,13 +290,20 @@ class Memoria extends Map {
   constructor() { let l; try { l = JSON.parse(localStorage.encontradas); } catch { /* todavia no hay */ } super(Array.isArray(l) ? l : []); this.lista = true; }
   set(k, v) { if (!this.lista) return super.set(k, v); this.delete(k); super.set(k, v); while (this.size > 3000) this.delete(this.keys().next().value); try { localStorage.encontradas = JSON.stringify([...this]); } catch { /* no cabe: se vuelve a buscar */ } return this; }
 }
-/** Las teclas de musica del teclado y el cuadro del volumen de Windows: con la ventana escondida, es lo que hay a mano. */
+/** Las teclas de musica del teclado y el cuadro del volumen de Windows: con la ventana escondida, es lo que hay a mano. Y las elegidas aqui, que valen tambien con un juego delante. */
 function teclado() {
-  const s = navigator.mediaSession, c = musica.ahora, m = musica; if (!s) return;
+  const s = navigator.mediaSession, c = musica.ahora, m = musica; mandos.hay(!!c); if (!s) return;
   s.metadata = c ? new MediaMetadata({ title: c.titulo, artist: c.artista }) : null; s.playbackState = !c ? 'none' : m.sonando ? 'playing' : 'paused';
   for (const [que, f] of [['play', () => m.pausar(false)], ['pause', () => m.pausar(true)], ['nexttrack', () => m.siguiente()], ['previoustrack', () => m.anterior()]]) s.setActionHandler(que, c ? f : null);
 }
-$('volumen-musica').oninput = e => { aj.musica = +e.target.value; musica.volumen = aj.musica / 100; otros(); guarda(); };
+function suben(v) { aj.musica = v; musica.volumen = v / 100; otros(); guarda(); }
+$('volumen-musica').oninput = e => suben(+e.target.value);
+programa.addEventListener('mando', e => {
+  const que = mandos?.cual(e.dato.n), m = musica; if (!m?.ahora) return;
+  if (que === 'pausa') m.pausar(m.sonando); else if (que === 'sigue') m.siguiente();
+  else { suben(Math.max(0, Math.min(100, aj.musica + (que === 'sube' ? 10 : -10)))); regula($('volumen-musica'), aj.musica); }
+});
+programa.addEventListener('cogidas', e => mandos?.cogidas(e.dato.l));
 setInterval(() => { pestana?.tiempo(); vive(); }, 1000);
 function verMusica(si) {
   $('musica').hidden = !si; $('mensajes').hidden = $('escribir').hidden = si;
@@ -379,7 +388,7 @@ function pinta() {
     if (mirando === p && !p.estado.pantalla) cierraVisor();
     else if (mirando === p && !p.viendo && !document.hidden && va === 'connected') pide(p);           // la llamada se rehizo
   }
-  $('cuantos').textContent = red.unida ? (red.gente.size ? `${red.gente.size + 1} en la sala` : 'Nadie más en la sala por ahora') : 'Conectando con la sala…';
+  $('cuantos').textContent = red.unida ? (red.gente.size ? `${red.gente.size + 1} en la sala` : 'Nadie más en la sala por ahora' + (voz.suelto ? '. El micrófono está apagado hasta que entre alguien.' : '')) : 'Conectando con la sala…';
 }
 /** El nombre de la sala, en grande; si es largo, mas pequeño y en dos renglones. */
 function titula(t) { const e = $('nombre-sala'); if (e.textContent === t && e.title) return; e.textContent = e.title = t; e.className = /\S{22}/.test(t) ? 'larguisima' : t.length > 16 ? 'larga' : ''; }
@@ -538,7 +547,7 @@ for (const e of document.querySelectorAll('input[type=range]')) desliza(e);
   programa.addEventListener('sala', () => { empaca(); location.reload(); });       // en el programa se ha elegido otra sala
   programa.addEventListener('musica', () => verMusica(true));                      // o «Música», en su menú
   programa.addEventListener('cierra', () => { fuera('Se ha salido desde el programa.'); window.close(); });
-  try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; } catch { /* los de fabrica */ }
+  try { const a = JSON.parse(yo.ajustes || '{}'); for (const k in aj) if (typeof a[k] === typeof aj[k] && a[k] !== null) aj[k] = a[k]; aj.atajos = { ...DE_FABRICA, ...aj.atajos }; } catch { /* los de fabrica */ }
   estado.juego = yo.juego;
   await new Promise(r => { programa.addEventListener('listas', e => { yo.listas = e.dato.listas; r(); }, { once: true }); setTimeout(r, 1500); });
   if (repetida) return;

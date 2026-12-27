@@ -152,6 +152,7 @@ namespace VigilanteLoL
 
             Datos.Anotado += Anotado;
             v.Termino += delegate(Resumen r) { EnVentana(delegate { Terminada(r); }); };
+            v.SinCargador += delegate { EnVentana(delegate { Aviso("Panel", "El cargador no está puesto", "Con batería, Windows le da menos energía al procesador y el juego pierde muchos FPS. Conviene enchufarlo antes de empezar la partida.", ToolTipIcon.Warning); }); };
             v.Desocupado += Desocupado;
             v.Libre += EntrePartidas;
             Inventario.Leido += Leido;
@@ -240,11 +241,11 @@ namespace VigilanteLoL
         }
         void Contar()
         {
-            porContar = false; Datos.Poner("novedades", Novedades.Version);
+            string antes = Datos.Texto("novedades", ""); porContar = false; Datos.Poner("novedades", Novedades.Version);
             // Dentro del bucle de mensajes y sin bloquear: el panel y el icono del reloj tienen que seguir funcionando.
             BeginInvoke(new MethodInvoker(delegate
             {
-                Nuevo n = new Nuevo();
+                Nuevo n = new Nuevo(antes);
                 n.FormClosed += delegate { n.Dispose(); };
                 n.Show();
                 n.Activate();
@@ -381,7 +382,7 @@ namespace VigilanteLoL
             // Se bajan graficos por la media de FPS, salvo que buena parte de la partida la frenara otra cosa.
             int veces;
             r.Causas.TryGetValue(r.Causa, out veces);
-            bool ajeno = Regex.IsMatch(r.Causa, "^(otro programa|poca memoria|el disco|el portátil|el antivirus|Windows)") && veces * 2 > r.Segundos / 10;
+            bool ajeno = Regex.IsMatch(r.Causa, "^(otro programa|poca memoria|el disco|el portátil|el antivirus|Windows|salir del juego)") && veces * 2 > r.Segundos / 10;
             if (r.Juego == Juegos.LOL && Config.Reponer()) { Datos.Poner("bajar_a", Config.Nivel); Datos.Poner("reponer", true); }
             else if (r.Topado && r.Media < OBJETIVO)
                 Aviso("Panel", "El juego está limitado a " + r.Media.ToString("0") + " FPS", "No lo frena el equipo. Quita la sincronización vertical o sube el límite de FPS en los ajustes de video del juego.", ToolTipIcon.Info);

@@ -65,6 +65,10 @@ namespace VigilanteLoL
         [DllImport("user32.dll")]
         public static extern uint GetWindowThreadProcessId(IntPtr v, out int pid);
         [DllImport("user32.dll")]
+        static extern IntPtr GetForegroundWindow();
+        /// <summary>El proceso de la ventana que esta delante. Cero mientras se cambia de una a otra.</summary>
+        public static int Delante() { IntPtr v = GetForegroundWindow(); int pid = 0; if (v != IntPtr.Zero) GetWindowThreadProcessId(v, out pid); return pid; }
+        [DllImport("user32.dll")]
         public static extern bool IsWindowVisible(IntPtr v);
         [DllImport("user32.dll")]
         public static extern int GetWindowTextLength(IntPtr v);

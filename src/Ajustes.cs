@@ -31,6 +31,8 @@ namespace VigilanteLoL
         public static uint PrioridadBuscada { get { return SOBRE_NORMAL; } }
 
         const int BaseBuscada = 10;
+        /// <summary>La que se ve en la lista de procesos cuando uno esta frenado.</summary>
+        public const int BaseFrenada = 6;
 
         /// <summary>Se mira en la lista de procesos de Windows: no hace falta abrir el juego para saberlo.</summary>
         public static bool JuegoBajo(Proc juego)
@@ -63,6 +65,7 @@ namespace VigilanteLoL
                 if (antes == BAJO_NORMAL) antes = 0x20;         // heredada de un padre ya frenado: lo suyo es Normal
                 Cambios.Apuntar(true, "proceso", p.Pid + ":" + p.Creado, antes.ToString(CultureInfo.InvariantCulture));
                 Nativo.SetPriorityClass(h, BAJO_NORMAL);
+                p.Base = BaseFrenada;                           // esta foto ya esta atendida
                 Ahorro(h, 1);
                 int disco = 1;                                  // 1 = baja; 2 = normal
                 Nativo.NtSetInformationProcess(h, 33, ref disco, 4);
@@ -201,16 +204,18 @@ namespace VigilanteLoL
                 Guid e = EQUILIBRADO;
                 hizo = Nativo.PowerSetActiveScheme(IntPtr.Zero, ref e) == 0;
             }
-            string f = Fuente();
-            if (ModoDe(f, out modo))
+            // En Windows 11, el de enchufado y el de bateria a la vez: si se quita o se pone el cargador a mitad, el juego sigue igual.
+            if (PorFuente)
             {
-                if (modo != MAXIMO)
-                {
-                    Cambios.Apuntar(true, "modo", f, modo.ToString());
-                    hizo |= PonerModo(f, MAXIMO);
-                }
+                foreach (string cual in new string[] { "enchufe", "bateria" })
+                    if (!(cual == "bateria" && DeMesa) && ModoDe(cual, out modo) && modo != MAXIMO)
+                    {
+                        Cambios.Apuntar(true, "modo", cual, modo.ToString());
+                        hizo |= PonerModo(cual, MAXIMO);
+                    }
                 return hizo;
             }
+            string f = Fuente();
             try
             {
                 if (Nativo.PowerGetActualOverlayScheme(out modo) == 0 && modo != MAXIMO)
@@ -277,20 +282,18 @@ namespace VigilanteLoL
 
         // ---------- vuelta atras ----------
         /// <summary>Devuelve Windows a como estaba antes de la partida. Se puede llamar siempre.</summary>
-        public static int Restaurar() { return Restaurar(false); }
+        public static int Restaurar() { return Restaurar(false, false); }
 
-        /// <param name="dejarEnergia">
-        /// true: el cliente de LoL sigue abierto y enchufado, y la energia de enchufe (o el plan del PC de mesa) se queda
-        /// alta. El modo de bateria y todo lo demas se devuelve.
-        /// </param>
-        public static int Restaurar(bool dejarEnergia)
+        /// <param name="dejarEnergia">true: el cliente de LoL sigue abierto, y la energia se queda alta mientras se pueda devolver luego (Queda).</param>
+        /// <param name="dejarFrenados">true: por lo mismo, los programas frenados siguen cediendo el paso.</param>
+        public static int Restaurar(bool dejarEnergia, bool dejarFrenados)
         {
             List<string[]> lista = Cambios.Lista(true), quedan = new List<string[]>();
             if (lista.Count == 0) return 0;
             List<Proc> foto = lista.Exists(delegate(string[] c) { return c[0] == "proceso"; }) ? Foto.Tomar() : null;
             foreach (string[] c in lista)
             {
-                if ((dejarEnergia && Queda(c)) || DeOtraSesion(c, foto)) { quedan.Add(c); continue; }
+                if ((dejarEnergia && Queda(c)) || (dejarFrenados && c[0] == "proceso") || DeOtraSesion(c, foto)) { quedan.Add(c); continue; }
                 try { if (!Devuelto(c)) quedan.Add(c); }
                 catch { quedan.Add(c); }
             }
@@ -335,10 +338,10 @@ namespace VigilanteLoL
         }
 
         /// <summary>
-        /// Lo que se deja subido entre partidas con el cliente abierto: el plan solo en PC de mesa, y el modo de enchufe
-        /// solo si luego se puede devolver aunque se desenchufe (Windows 11). Lo demas, tambien la bateria, se devuelve.
+        /// Lo que se deja subido con el cliente abierto: el plan solo en PC de mesa, y el modo solo si luego se puede devolver aunque se
+        /// enchufe o se desenchufe a mitad (Windows 11). Lo demas se devuelve.
         /// </summary>
-        static bool Queda(string[] c) { return (c[0] == "plan" && DeMesa) || (c[0] == "modo" && c[1] == "enchufe" && (PorFuente || DeMesa)); }
+        static bool Queda(string[] c) { return (c[0] == "plan" && DeMesa) || (c[0] == "modo" && (PorFuente || (DeMesa && c[1] == "enchufe"))); }
 
         /// <summary>Queda la energia subida a proposito (y apuntada para devolverla al cerrar LoL).</summary>
         public static bool EnergiaSubida() { return Cambios.Lista(true).Exists(Queda); }

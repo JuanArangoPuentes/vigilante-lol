@@ -13,6 +13,7 @@ export class Programa extends EventTarget {
   }
   decir(o) {
     if (o.t === 'suenan') setTimeout(() => suceso(this, 'suenan', { l: E.suenan ?? [] }), 20);
+    if (o.t === 'teclas') setTimeout(() => suceso(this, 'cogidas', { l: E.cogidas ?? '' }), 20);
   }
   async pide(a, con) { return (await fetch('/api/pide', { method: 'POST', body: JSON.stringify({ a, con }) })).json(); }
 }
@@ -28,6 +29,7 @@ export class Voz extends EventTarget {
   async abrir() { if (E.entrando) await new Promise(nada); }
   medir(si) { if (si) setTimeout(() => this.dispatchEvent(new Event('nivel')), 30); }
   revisar() {} silenciar() {} limpiar() {} subir() {} usarTecla() {} pulsar() {} prestar() {} cerrar() {}
+  aSolas(si) { if (si !== !!this.suelto) { this.suelto = si; setTimeout(() => this.dispatchEvent(new Event('cambio')), 30); } }
 }
 
 export const CALIDAD = { fluida: {}, nitida: {}, rapida: {} };

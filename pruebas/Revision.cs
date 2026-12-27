@@ -19,7 +19,7 @@ namespace VigilanteLoL
         static string Raiz { get { return Path.Combine(Datos.Carpeta, "revision"); } }
 
         /// <summary>Los ajustes que cambian estas pruebas, y lo que vale cada uno si nadie lo ha puesto.</summary>
-        static readonly string[,] ajustes = { { "juego", Juegos.LOL }, { "comparar", "1" }, { "energía", "1" }, { "bajar", "1" }, { "gráficos", "0" }, { "gráficos de la persona", "0" }, { "ultima_causa", "" } };
+        static readonly string[,] ajustes = { { "juego", Juegos.LOL }, { "comparar", "1" }, { "energía", "1" }, { "bajar", "1" }, { "gráficos", "0" }, { "gráficos de la persona", "0" }, { "ultima_causa", "" }, { "ultima_salidas", "" } };
 
         public static int Probar()
         {
@@ -43,6 +43,7 @@ namespace VigilanteLoL
                 Causa(falso, f);
                 Historial();
                 Grafica();
+                Salidas(falso);
                 Internet();
                 OtroJuego(falso, f);
                 UnaVez(falso);
@@ -393,6 +394,19 @@ namespace VigilanteLoL
         static List<double> Ecos(double ms, int perdidos) { List<double> l = new List<double>(); for (int i = 0; i < 15; i++) l.Add(i < perdidos ? -1 : ms); return l; }
         static Diagnostico Red2(int alRouter, int fuera, bool mudo) { Diagnostico d = new Diagnostico(null); d.Internet(Red.Cuentas(Ecos(2, alRouter), Ecos(8, fuera)), 52, mudo); return d; }
 
+        /// <summary>A pantalla completa, cada cambio de ventana para el juego: se dice solo si se hizo a menudo y LoL esta asi.</summary>
+        static void Salidas(string lol)
+        {
+            Console.WriteLine("         -- salir del juego a otra ventana");
+            string cfg = Path.Combine(lol, @"Config\game.cfg"), era = File.Exists(cfg) ? File.ReadAllText(cfg) : null;
+            Func<string, string, Hallazgo> mirar = delegate(string veces, string modo) { File.WriteAllText(cfg, "[General]\r\nWindowMode=" + modo + "\r\n"); Datos.Poner("ultima_salidas", veces); Diagnostico d = new Diagnostico(null); d.OpcionesLol(); return Con(d, "se salió del juego"); };
+            Hallazgo h = mirar("4", "0");
+            Ver("a pantalla completa y con varias, se explica de donde salen los tirones y como evitarlos", h != null && h.Titulo.Contains("4 veces") && h.Nivel == Nivel.Aviso && h.Detalle.Contains("no son por falta de FPS") && h.Boton == null && h.Pasos != null && h.Pasos.Length == 3);
+            Ver("con una sola, o sin bordes, no se dice", mirar("1", "0") == null && mirar("4", "2") == null && mirar("4", "1") == null);
+            Ver("ni si el programa no vio ninguna partida", mirar("", "0") == null);
+            if (era == null) File.Delete(cfg); else File.WriteAllText(cfg, era);
+        }
+
         static void Internet()
         {
             Console.WriteLine("         -- internet");
@@ -492,7 +506,7 @@ namespace VigilanteLoL
             Console.WriteLine("         -- energia");
             Func<string> mirar = delegate { Diagnostico d = new Diagnostico(null); d.Enchufe(); d.Rinde(70, false); return Todo(d); };
             Datos.Poner("juego", Juegos.LOL); Datos.Poner("energía", true);
-            Ver("con LoL, dice que en la partida ya la sube el programa", Dice(mirar(), "Durante la partida el programa ya lo sube", "esto el programa ya lo pone durante la partida"));
+            Ver("con LoL, dice que ya la sube el programa", Dice(mirar(), "Con LoL abierto el programa ya lo sube", "esto el programa ya lo pone durante la partida"));
             Datos.Poner("energía", false);
             Ver("apagado en Ajustes, no", !Regex.IsMatch(mirar(), "el programa ya lo") && mirar().Contains("Con el botón queda así"));
             Datos.Poner("energía", true); Datos.Poner("juego", Juegos.VALORANT);

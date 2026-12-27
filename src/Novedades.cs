@@ -29,9 +29,9 @@ namespace VigilanteLoL
 
         /// <summary>
         /// Lo que cambio en esta version, contado para alguien que no sabe de programas. Se ensena una vez al abrir
-        /// despues de actualizarse. Al subir una version nueva se cambia esta lista.
+        /// despues de actualizarse. Al subir una version nueva se cambian estas dos listas.
         /// </summary>
-        public static readonly string[] Cambios = {
+        static readonly string[] deLa29 = {
             "Hace falta una cuenta para usar el programa: un nombre y una contraseña, sin correo ni requisitos. Se pide una sola vez en este equipo, y con ella se puede entrar también en otros.",
             "Sala de voz: para hablar, compartir la pantalla entera o una sola ventana, y escribir. El código de la sala lo da el administrador y se pone una sola vez. Antes de entrar ya se ve quién hay dentro.",
             "La sala usa los audífonos si hay unos conectados y, si no, el micrófono y los altavoces del equipo. Quita el ruido de fondo. En su configuración están los volúmenes y la tecla para hablar, para quien la prefiera.",
@@ -45,7 +45,19 @@ namespace VigilanteLoL
             "La comparación entre jugar con el programa y sin él tiene en cuenta el mapa, para no dar por mejora lo que es casualidad.",
             "Actualizarse es más seguro: se comprueba que lo descargado es lo que se publicó y, si la versión nueva no funciona, vuelve sola la anterior.",
             "La ventana ya no se queda parada al abrirla ni al marcar todas las aplicaciones a la vez, y sale centrada también en pantallas pequeñas.",
+        }, deLa30 = {
+            "El cliente de LoL va más suelto: desde que se abre, lo que está de fondo le cede el paso y la energía sube, también con batería. Los programas que sobran se cierran cuando está tranquilo, no mientras carga.",
+            "Teclas para la música con el juego delante: Ctrl + Alt + K la pausa o la sigue, Ctrl + Alt + L pasa a la siguiente, y con la coma o el punto se baja o se sube el volumen. Se cambian en el apartado «Música».",
+            "Avisa si se va a jugar con el portátil sin el cargador puesto, que es cuando más FPS se pierden.",
         };
+        /// <summary>La 2.9 nunca se publico: a quien la estuvo probando no se le repite lo que ya traia.</summary>
+        /// <param name="antes">La version de la que viene.</param>
+        public static string[] Cambios(string antes)
+        {
+            List<string> l = new List<string>(deLa30);
+            if (antes != "2.9") l.InsertRange(0, deLa29);
+            return l.ToArray();
+        }
 
         /// <summary>Un fallo que esta version corrige. Solo se le ensena a quien lo padecia en su equipo.</summary>
         public class Arreglo
@@ -60,6 +72,7 @@ namespace VigilanteLoL
         /// al que no le pasaba, no se le ensena, para que la hoja sea corta y hable solo de lo suyo.
         /// </summary>
         public static readonly Arreglo[] Arreglos = {
+            new Arreglo("Con el cliente de LoL abierto se cerraba una y otra vez el Edge que mantiene la barra de juegos de Windows. Se vuelve a abrir solo al medio minuto, y mientras tanto el cliente iba a tirones. Ahora sigue abierto y cede el paso.", delegate { return Veces("registro.txt", "Cerrado Microsoft Edge (") > 1 && Veces("registro.txt", "Microsoft Edge para Game Bar") > 0; }),
             new Arreglo("La revisión decía «se apagó de golpe mientras dormía» de cualquier apagado que no terminó bien. Ahora distingue uno de otro y da los pasos de cada caso.", delegate { return Veces("codigo.txt", "mientras dormía") > 0; }),
             new Arreglo("La revisión daba por grave un fallo de Vanguard aunque después se hubiera jugado con normalidad.", delegate { return Veces("codigo.txt", "Vanguard falló") > 0; }),
             new Arreglo("Como causa de los tirones salía «" + Historia.RELLENO + "», que no explica nada. Ahora, si no se sabe, no se da ninguna.", delegate { return Veces("registro.txt", Historia.RELLENO) > 0; }),
