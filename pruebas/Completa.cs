@@ -126,7 +126,7 @@ namespace VigilanteLoL
         {
             if (Environment.GetEnvironmentVariable("CI") != "true") { Console.WriteLine("Solo en una maquina de pruebas desechable (CI=true)."); return 2; }
             dir = AppDomain.CurrentDomain.BaseDirectory;
-            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; if (s.Contains("EMPIEZA PARTIDA")) partidas++; if (s.Contains("Rainmeter no quiso cerrarse") || s.Contains("Slack pidió no cerrarse")) negadas++; if (s.StartsWith("Con el cliente de LoL abierto (")) cuentas++; if (s.StartsWith("utweb vuelve a abrirse sola")) solas++; };
+            Datos.Anotado += delegate(string s) { Console.WriteLine("         " + s); if (s.Contains("prioridad del juego")) subidas++; if (s.Contains("EMPIEZA PARTIDA")) partidas++; if (s.Contains("Rainmeter no quiso cerrarse") || s.Contains("Slack pidió no cerrarse")) negadas++; if (s.Contains("Con el cliente de LoL abierto (")) cuentas++; if (s.Contains("utweb vuelve a abrirse sola")) solas++; };
             Console.WriteLine("parte=" + parte + "  admin=" + Datos.EsAdmin + "  nucleos=" + Environment.ProcessorCount + "  datos=" + Datos.Carpeta);
             Prueba.Servidor("");
             if (parte == "lol") { Preparar(true); ConLol(); }

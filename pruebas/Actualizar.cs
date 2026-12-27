@@ -329,7 +329,7 @@ namespace VigilanteLoL
                 Ver("un fallo suelto al actualizarse no es el de los reintentos; cuatro seguidos, sí", pocas == 2 && salen() == 3);
                 string cierra = "26/12 17:24:47  Cerrado Microsoft Edge (753 MB).\r\n26/12 17:54:11  Cerrado Microsoft Edge (547 MB).\r\n";
                 File.WriteAllText(Datos.RutaRegistro, cierra, Encoding.UTF8); pocas = salen();
-                File.WriteAllText(Datos.RutaRegistro, cierra + "26/12 17:58:19  Microsoft Edge para Game Bar frenado: sigue abierto, pero cede el paso al juego.\r\n", Encoding.UTF8);
+                File.WriteAllText(Datos.RutaRegistro, cierra + "26/12 17:58:19  Microsoft\u00A0Edge para Game Bar frenado: sigue abierto, pero cede el paso al juego.\r\n", Encoding.UTF8);
                 Ver("el del cliente a tirones, solo si ese Edge era el de la barra de juegos", pocas == 2 && salen() == 3);
                 Ver("a quien ya probó la 2.9 no se le repite lo que traía", Novedades.Cambios("2.9").Length == 3 && Novedades.Cambios("2.8").Length > 12 && Novedades.Cambios("")[0] == Novedades.Cambios("2.8")[0]);
             }

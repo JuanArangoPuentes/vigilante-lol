@@ -72,7 +72,7 @@ namespace VigilanteLoL
         /// al que no le pasaba, no se le ensena, para que la hoja sea corta y hable solo de lo suyo.
         /// </summary>
         public static readonly Arreglo[] Arreglos = {
-            new Arreglo("Con el cliente de LoL abierto se cerraba una y otra vez el Edge que mantiene la barra de juegos de Windows. Se vuelve a abrir solo al medio minuto, y mientras tanto el cliente iba a tirones. Ahora sigue abierto y cede el paso.", delegate { return Veces("registro.txt", "Cerrado Microsoft Edge (") > 1 && Veces("registro.txt", "Microsoft Edge para Game Bar") > 0; }),
+            new Arreglo("Con el cliente de LoL abierto se cerraba una y otra vez el Edge que mantiene la barra de juegos de Windows. Se vuelve a abrir solo al medio minuto, y mientras tanto el cliente iba a tirones. Ahora sigue abierto y cede el paso.", delegate { return Veces("registro.txt", "Cerrado Microsoft Edge (") > 1 && Veces("registro.txt", "Edge para Game Bar") > 0; }),          // Microsoft pone un espacio duro detras de su nombre
             new Arreglo("La revisión decía «se apagó de golpe mientras dormía» de cualquier apagado que no terminó bien. Ahora distingue uno de otro y da los pasos de cada caso.", delegate { return Veces("codigo.txt", "mientras dormía") > 0; }),
             new Arreglo("La revisión daba por grave un fallo de Vanguard aunque después se hubiera jugado con normalidad.", delegate { return Veces("codigo.txt", "Vanguard falló") > 0; }),
             new Arreglo("Como causa de los tirones salía «" + Historia.RELLENO + "», que no explica nada. Ahora, si no se sabe, no se da ninguna.", delegate { return Veces("registro.txt", Historia.RELLENO) > 0; }),

@@ -36,6 +36,21 @@ namespace VigilanteLoL
         }
         static List<IntPtr> Vistas(Process p) { return Foto.Escondidas(p.Id).FindAll(delegate(IntPtr h) { return Nativo.IsWindowVisible(h); }); }
         static bool Suya(IntPtr h) { return Nativo.Titulo(h) == Datos.NOMBRE; }
+        /// <summary>
+        /// Como una persona: la X de la de encima y, cuando ya no esta, la de la siguiente. Avisando a las dos a la vez, la segunda orden se
+        /// puede perder: al pasarle el foco, Windows pregunta por la accesibilidad, y esa espera tira lo que haya en la cola.
+        /// </summary>
+        /// <returns>Lo que no se ha cerrado, o nada.</returns>
+        static string Cerrar(Process p)
+        {
+            for (List<IntPtr> l = Vistas(p); l.Count > 0; l = Vistas(p))
+            {
+                Thread.Sleep(400); int habia = l.Count; IntPtr h = l[0];
+                Nativo.PostMessage(h, 0x112, new IntPtr(0xF060), IntPtr.Zero);
+                if (!Hasta(5000, delegate { return Vistas(p).Count < habia; })) return "«" + Nativo.Titulo(h) + "» " + Mirilla.Clase(h) + " " + Mirilla.Sitio(h) + (Nativo.IsHungAppWindow(h) ? ", no responde" : "");
+            }
+            return null;
+        }
         /// <summary>Las opciones del menu, de arriba abajo como se leen. Mal si dos se pisan o falta alguna.</summary>
         internal static bool MenuEnSuSitio(IntPtr ventana, out string donde)
         {
@@ -98,20 +113,17 @@ namespace VigilanteLoL
                 string donde; Ver("centrada, y cabe entera en la pantalla", Mirilla.Centrada(Vistas(uno).Find(Suya), out donde), donde);
                 donde = ""; Ver("y con el menú en su sitio", Hasta(3000, delegate { return Vistas(uno).Exists(delegate(IntPtr h) { string d; bool si2 = MenuEnSuSitio(h, out d); if (d != "") donde = d; return si2; }); }), donde);
                 Ver("y entonces cuenta lo que ha cambiado", Hasta(5000, delegate { return Vistas(uno).Count == 2; }));
-                foreach (IntPtr h in Vistas(uno)) Nativo.PostMessage(h, 0x112, new IntPtr(0xF060), IntPtr.Zero);
-                Ver("al cerrar la ventana sigue encendido", Hasta(5000, delegate { return Vistas(uno).Count == 0; }) && !uno.WaitForExit(1500));
+                string queda = Cerrar(uno); Ver("al cerrar la ventana sigue encendido", queda == null && !uno.WaitForExit(1500), queda);
                 Process otra = Abrir("");
                 Ver("abrirlo otra vez enseña el que hay", otra.WaitForExit(10000) && Hasta(5000, delegate { return Vistas(uno).Count == 1; }) && !uno.HasExited, Vistas(uno).Count + " ventanas");
-                foreach (IntPtr h in Vistas(uno)) Nativo.PostMessage(h, 0x112, new IntPtr(0xF060), IntPtr.Zero);
-                Hasta(5000, delegate { return Vistas(uno).Count == 0; });
+                Cerrar(uno);
                 // El programa va con permisos altos y quien hace doble clic, no: Windows corta los avisos de abajo arriba, menos los que el de arriba admita.
                 // Sin administrador se prueba un escalon mas abajo: a un .exe marcado asi, Windows lo abre con menos permisos que los de la persona.
                 string menos = Path.Combine(Datos.Carpeta, "con-menos.exe"), dice = ""; File.Copy(Assembly.GetExecutingAssembly().Location, menos, true);
                 Decir("icacls.exe", "\"" + menos + "\" /setintegritylevel Low", out dice);
                 bool contesta = Decir(menos, "ensena", out dice) == 0;
                 Ver("también si quien lo abre tiene menos permisos que él", contesta && Hasta(5000, delegate { return Vistas(uno).Exists(Suya); }) && !uno.HasExited, dice);
-                foreach (IntPtr h in Vistas(uno)) Nativo.PostMessage(h, 0x112, new IntPtr(0xF060), IntPtr.Zero);
-                Hasta(5000, delegate { return Vistas(uno).Count == 0; });
+                Cerrar(uno);
                 // ------------------------------------------------ se cae
                 uno.Kill(); uno.WaitForExit();
                 Process dos = Abrir(" " + Arranque.ORDEN);

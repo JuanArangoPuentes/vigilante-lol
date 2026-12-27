@@ -334,13 +334,13 @@ namespace VigilanteLoL
                 ver("le dice a la ventana quien es, con las comillas bien puestas", h.Contains("\"usuario\":\"Ana \\\"la\\\" Ñata\"") && h.Contains("\"codigo\":\"4B9A-Y287\"") && h.Contains("\"sesion\":\"aaaa") && h.Contains("\"admin\":false,") && h.Contains("\"sala\":null"));
                 ver("y le da sus listas de canciones", oye(3000) == "{\"t\":\"listas\",\"listas\":[]}");
                 ver("con la sala abierta lo sabe", Sala.Abierta || !Sala.Hay);
-                di("{\"t\":\"ajustes\",\"ajustes\":{\"modo\":\"tecla\",\"vk\":124}}"); di("basura"); di("{\"t\":\"tecla\",\"vk\":99999}"); di("{\"t\":\"tecla\",\"vk\":124}");
+                di("{\"t\":\"ajustes\",\"ajustes\":{\"modo\":\"tecla\",\"vk\":127}}"); di("basura"); di("{\"t\":\"tecla\",\"vk\":99999}"); di("{\"t\":\"tecla\",\"vk\":127}");
                 for (int i = 0; i < 20 && Datos.Texto(AJUSTES, "") == ""; i++) Thread.Sleep(100);
-                ver("guarda sus ajustes y aguanta mensajes raros", Datos.Texto(AJUSTES, "") == "{\"modo\":\"tecla\",\"vk\":124}");
+                ver("guarda sus ajustes y aguanta mensajes raros", Datos.Texto(AJUSTES, "") == "{\"modo\":\"tecla\",\"vk\":127}");
                 if (conTecla)
                 {
-                    Thread.Sleep(600);                              // F13: una tecla que no hace nada en ningun sitio
-                    keybd_event(124, 0, 0, UIntPtr.Zero); string baja = oye(1500); Thread.Sleep(120); keybd_event(124, 0, 2, UIntPtr.Zero); string sube = oye(1500);
+                    Thread.Sleep(600);                              // F16: una tecla que no hace nada en ningun sitio, y que no es ninguna de las de la musica
+                    keybd_event(127, 0, 0, UIntPtr.Zero); string baja = oye(1500); Thread.Sleep(120); keybd_event(127, 0, 2, UIntPtr.Zero); string sube = oye(1500);
                     ver("avisa al pulsar y al soltar la tecla elegida", baja == "{\"t\":\"tecla\",\"si\":true}" && sube == "{\"t\":\"tecla\",\"si\":false}");
                     keybd_event(125, 0, 0, UIntPtr.Zero); Thread.Sleep(60); keybd_event(125, 0, 2, UIntPtr.Zero);
                 }
@@ -352,7 +352,7 @@ namespace VigilanteLoL
                 {
                     Action<byte> pulsa = delegate(byte k) { foreach (byte x in new byte[] { 17, 18, 16, k }) keybd_event(x, 0, 0, UIntPtr.Zero); Thread.Sleep(60); foreach (byte x in new byte[] { k, 16, 18, 17 }) keybd_event(x, 0, 2, UIntPtr.Zero); };
                     pulsa(124); string una = oye(2000); pulsa(126); string tres = oye(2000);
-                    ver("y al pulsarlas avisa a la ventana, tenga lo que tenga delante", una == "{\"t\":\"mando\",\"n\":1}" && tres == "{\"t\":\"mando\",\"n\":3}");
+                    ver("y al pulsarlas avisa a la ventana, tenga lo que tenga delante " + una + tres, una == "{\"t\":\"mando\",\"n\":1}" && tres == "{\"t\":\"mando\",\"n\":3}");
                 }
                 di("{\"t\":\"teclas\",\"l\":\"9:16391:999,8:x:1\"}"); di("{\"t\":\"teclas\",\"l\":\"4:7:255\"}"); cg = oye(3000); ver("no se cree cualquier cosa " + cg, cg == "{\"t\":\"cogidas\",\"l\":\"4\"}");
                 di("{\"t\":\"teclas\",\"l\":\"\"}"); cg = oye(3000); ver("sin musica, vuelven a ser de los demas", cg == "{\"t\":\"cogidas\",\"l\":\"\"}" && Libre(124) && Libre(126));
