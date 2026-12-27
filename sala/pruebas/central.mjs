@@ -1,6 +1,6 @@
 // Cuentas, salas y permisos: lo que se puede, lo que no, y quien.
 import { createHash } from 'node:crypto';
-import { Central, ACTIVA, SALAS } from '../servidor/central.js';
+import { Central, ACTIVA, SALAS, PASAN } from '../servidor/central.js';
 import { redDe } from '../servidor/puertas.js';
 import { memoria } from './servidor.mjs';
 let mal = 0, t = Date.UTC(2026, 11, 24, 20);
@@ -89,6 +89,11 @@ const yo = jefe('panel').cuentas.find(x => x.admin); ver('el administrador no se
 for (const x of [null, 5, [], {}, { toString: 1 }]) { c.registrar({ nombre: x, clave: x, alta: undefined, ip: 'raro' }, t); c.entrar({ nombre: x, clave: x, ip: 'raro' }, t); c.latido({ sesion: x }, t); c.unirse({ sesion: mando.sesion, codigo: x }, t); jefe('miembro', { sala: x, cuenta: x, cambio: x }); jefe('enlace', { cuenta: x }); c.quien({ enlace: x }, t); }
 ver('aguanta datos raros', jefe('panel').cuentas.length === 3);
 c.latido({ sesion: beto2.sesion, sala: sala.id }, t); jefe('borrarsala', { sala: sala.id }); ver('y puede borrar la sala', jefe('panel').salas.length === 0 && c.todas("SELECT * FROM sesiones WHERE en <> ''").length === 0 && c.latido({ sesion: beto2.sesion }, t).salas.length === 0);
+{ // Lo que puede pasar en un dia de un equipo a otro por el servidor, entre todas las salas.
+  const HOY = Date.UTC(2026, 11, 25, 23, 59), MANANA = HOY + 2 * 60_000; c.paso({ mas: PASAN - 1 }, HOY); const justo = c.paso({}, HOY).queda; c.paso({ mas: 1 }, HOY);
+  ver('lo que pasa por el servidor se acaba, y al día siguiente vuelve', justo && !c.paso({}, HOY).queda && !new Central(sql, { alta: ENLACE, jefe: 'Mando' }, t).paso({ mas: 5 }, HOY).queda && c.paso({ mas: 1 }, MANANA).queda && c.todas('SELECT * FROM paso').length === 1);
+  ver('y siempre deja sitio para entrar y para el chat: el plan gratuito da cien mil peticiones y cuenta veinte mensajes como una', PASAN / 20 <= 70_000);
+}
 for (let i = 1; i <= SALAS; i++) jefe('crearsala', { nombre: 'Sala ' + i });
 r = jefe('crearsala', { nombre: 'una más' }); ver('caben doce salas, y al llegar se dice qué hacer', jefe('panel').salas.length === 12 && r.mal === 'Ya hay 12 salas, que es el máximo. Borra alguna antes de crear otra.', r);
 jefe('borrarsala', { sala: jefe('panel').salas[0].id }); ver('al borrar una, cabe otra', !!jefe('crearsala', { nombre: 'una más' }).codigo && jefe('panel').salas.length === 12);

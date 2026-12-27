@@ -29,7 +29,7 @@ namespace VigilanteLoL
 
         /// <summary>
         /// Lo que cambio en esta version, contado para alguien que no sabe de programas. Se ensena una vez al abrir
-        /// despues de actualizarse. Al subir una version nueva se cambian estas dos listas.
+        /// despues de actualizarse. Cada version tiene su lista: a quien se salta alguna se le cuentan todas las que no ha visto.
         /// </summary>
         static readonly string[] deLa29 = {
             "Hace falta una cuenta para usar el programa: un nombre y una contraseña, sin correo ni requisitos. Se pide una sola vez en este equipo, y con ella se puede entrar también en otros.",
@@ -49,13 +49,16 @@ namespace VigilanteLoL
             "El cliente de LoL va más suelto: desde que se abre, lo que está de fondo le cede el paso y la energía sube, también con batería. Los programas que sobran se cierran cuando está tranquilo, no mientras carga.",
             "Teclas para la música con el juego delante: Ctrl + Alt + K la pausa o la sigue, Ctrl + Alt + L pasa a la siguiente, y con la coma o el punto se baja o se sube el volumen. Se cambian en el apartado «Música».",
             "Avisa si se va a jugar con el portátil sin el cargador puesto, que es cuando más FPS se pierden.",
+        }, deLa31 = {
+            "La sala funciona aunque las redes no dejen que dos equipos se conecten directamente, como pasa con los datos móviles y con algunos operadores: antes la llamada se quedaba en «Conectando…». Ahora va por el servidor, igual de cifrada. Hace falta esta versión en los dos equipos.",
         };
         /// <summary>La 2.9 nunca se publico: a quien la estuvo probando no se le repite lo que ya traia.</summary>
         /// <param name="antes">La version de la que viene.</param>
         public static string[] Cambios(string antes)
         {
-            List<string> l = new List<string>(deLa30);
-            if (antes != "2.9") l.InsertRange(0, deLa29);
+            List<string> l = new List<string>(deLa31);
+            if (antes != "3.0") l.InsertRange(0, deLa30);
+            if (antes != "3.0" && antes != "2.9") l.InsertRange(0, deLa29);
             return l.ToArray();
         }
 

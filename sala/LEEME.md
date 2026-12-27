@@ -1,7 +1,8 @@
 # Cuentas y sala de voz
 
 Una ventana de Edge que sirve el propio programa desde el equipo (`src/Sala.cs`) y un servidor pequeño con las cuentas, las
-salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a otro (WebRTC) y no pasan por el servidor.
+salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a otro (WebRTC). Van directamente y, solo cuando no
+se puede, por el servidor.
 
 - `servidor/`: `central.js` son las cuentas y los permisos, `logica.js` una sala con su chat, `buscador.js` la búsqueda de reserva en
   YouTube, `puertas.js` lo que se puede pedir y sus dos páginas (cambiar la contraseña y el marco del reproductor), y `worker.js` su
@@ -11,7 +12,7 @@ salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a 
   a la vez para todos, `tele.js` el reproductor de YouTube, `catalogo.js` qué canciones hay en un enlace o con un nombre,
   `pestana.js` la pestaña de la música, `listas.js` las listas y `admin.js` la administración.
 - `pruebas/`: sin micrófono y sin que suene nada.
-- En el programa: `src/Cuenta.cs` es la sesión, y `src/Acceso.cs`, la pantalla para entrar.
+- En el programa: `src/Cuenta.cs` es la sesión, `src/Acceso.cs`, la pantalla para entrar, y `src/Paso.cs`, el paso por el servidor.
 
 ## Quién puede qué
 
@@ -31,6 +32,20 @@ salas y el chat. La voz, la pantalla y los archivos van cifrados de un equipo a 
   canción que se había quitado, pero no se pierde ninguna.
 - Los intentos de entrar se cuentan por nombre, y aparte en las redes desde las que ya se ha entrado: quien falle a propósito desde
   otro sitio no deja a nadie sin poder entrar en su casa.
+
+## Cuando dos equipos no se pueden conectar directamente
+
+Hay redes que no lo permiten: datos móviles, bastantes operadores, residencias. Entonces la llamada va por el servidor de la sala.
+
+- Para la ventana, el programa es un servidor de paso corriente (TURN por TCP, `src/Paso.cs`) que solo atiende a su equipo. Lo que
+  recibe lo manda por un WebSocket al servidor de la sala, y este se lo entrega al programa de la otra persona. Va cifrado de punta a
+  punta: el servidor solo cambia a quién va por quién lo manda, y no guarda nada.
+- El camino lo elige el navegador, y prefiere siempre el directo. Mientras lo haya, por el servidor no pasa nada.
+- El plan gratuito de Cloudflare cuenta mensajes, no letras. Por eso cada programa junta lo que tiene y manda uno cada 40 milésimas,
+  lleve lo que lleve. El tope de cada día (`PASAN`, en `servidor/central.js`) deja sitio para entrar y para el chat. Al llegar a él
+  la ventana lo dice, y vuelve a las 0:00 UTC. No se cobra nada en ningún caso.
+- Solo puede usarlo quien está en la sala: el permiso se lo da el servidor a su ventana al entrar, y deja de valer al salir.
+- Hace falta la 3.1 en los dos equipos. Con un programa anterior, o con un servidor sin actualizar, todo sigue como antes.
 
 ## De dónde sale la música
 
@@ -87,7 +102,8 @@ opcionales y se escriben con `wrangler secret put <NOMBRE> --name sala`:
 - `ADMIN_ALTA`: 64 cifras hexadecimales al azar. Con ellas nace la cuenta de administrador, y en
   `https://<servidor>/cambiar#<ADMIN_ALTA>` se le pone la contraseña. Vale 30 días y una sola vez.
 - `ADMIN_NOMBRE`: cómo se llama esa cuenta. Hacen falta las dos: con una sola, no nace.
-- `TURN_ID` y `TURN_CLAVE` (Cloudflare > Realtime > TURN): para las redes que no dejan conectar de equipo a equipo.
+- `TURN_ID` y `TURN_CLAVE` (Cloudflare > Realtime > TURN): otro servidor de paso, más rápido que el de arriba. No hace falta, y a partir
+  de 1.000 GB al mes se cobra: no ponerlo sin contar con ello.
 - `YOUTUBE_CLAVE` (Google Cloud > YouTube Data API v3): la búsqueda oficial, de reserva para cuando YouTube no contesta a la de
   siempre. Es gratuita y da cien búsquedas al día para todos.
 

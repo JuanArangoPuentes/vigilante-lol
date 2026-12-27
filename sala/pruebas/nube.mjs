@@ -18,9 +18,9 @@ const fin = async () => { console.log(mal ? mal + ' FALLOS' : 'TODO BIEN'); awai
 class Punta {                                                   // un extremo de un WebSocket
   l = []; cerrada = false; ficha = null;
   accept() {}
-  send(x) { if (this.cerrada) { if (this.objeto) throw new TypeError("Can't call WebSocket send() after close()."); return; } if (typeof x !== 'string') throw new TypeError('texto'); this.otra.llega(x); }
+  send(x) { if (this.cerrada) { if (this.objeto) throw new TypeError("Can't call WebSocket send() after close()."); return; } if (typeof x !== 'string' && !(x instanceof ArrayBuffer) && !ArrayBuffer.isView(x)) throw new TypeError('ni texto ni bytes'); this.otra.llega(typeof x === 'string' ? x : Uint8Array.from(ArrayBuffer.isView(x) ? new Uint8Array(x.buffer, x.byteOffset, x.byteLength) : new Uint8Array(x)).buffer); }
   close() { if (!this.cerrada) { this.cerrada = this.otra.cerrada = true; this.objeto?.ido(this); this.otra.objeto?.ido(this.otra); } }
-  llega(x) { if (this.objeto) this.objeto.mensaje(this, x); else this.l.push(x === 'pong' ? x : JSON.parse(x)); }
+  llega(x) { if (this.objeto) this.objeto.mensaje(this, x); else this.l.push(x === 'pong' || typeof x !== 'string' ? x : JSON.parse(x)); }
   serializeAttachment(d) { const t = JSON.stringify(d); if (t.length > 16_384) throw new Error('ficha demasiado grande'); this.ficha = t; }
   deserializeAttachment() { return this.ficha === null ? null : JSON.parse(this.ficha); }
 }
@@ -35,7 +35,7 @@ class Objeto {
     const sql = memoria(); this.puntas = new Set(); this.clase = clase; this.env = env;
     this.ctx = {
       storage: { sql: { exec: (o, ...v) => { for (const x of v) if (x !== null && typeof x !== 'string' && !(typeof x === 'number' && Number.isFinite(x))) throw new TypeError('tipo no admitido en SQL: ' + typeof x); return sql.exec(o, ...v); } } },
-      acceptWebSocket: ws => { ws.objeto = this; this.puntas.add(ws); }, getWebSockets: () => [...this.puntas], setWebSocketAutoResponse: p => { this.auto = p; }
+      acceptWebSocket: (ws, etiquetas = []) => { ws.objeto = this; ws.etiquetas = etiquetas; this.puntas.add(ws); }, getWebSockets: cual => [...this.puntas].filter(ws => !cual || ws.etiquetas.includes(cual)), setWebSocketAutoResponse: p => { this.auto = p; }
     };
   }
   nace() { vidas++; return new this.clase(this.ctx, this.env); }
@@ -61,7 +61,7 @@ const pideSala = DE_VERDAD ? deFuera : deMentira;
 const enchufa = async id => {
   if (!DE_VERDAD) return (await pideSala(id, { Upgrade: 'websocket', Origin: YO })).webSocket;
   const w = new WebSocket(W.replace('http', 'ws') + '/sala/' + id, { headers: { Origin: YO } }); w.l = []; w.cerrada = false;
-  w.onmessage = e => w.l.push(e.data === 'pong' ? 'pong' : JSON.parse(e.data)); w.onclose = () => { w.cerrada = true; };
+  w.binaryType = 'arraybuffer'; w.onmessage = e => w.l.push(e.data === 'pong' || typeof e.data !== 'string' ? e.data : JSON.parse(e.data)); w.onclose = () => { w.cerrada = true; };
   await new Promise((r, x) => { w.onopen = r; w.onerror = () => x(new Error('no abre la sala')); }); return w;
 };
 const entra = async (sesion, id) => { const w = await enchufa(id); w.send(JSON.stringify({ t: 'hola', sesion, estado: { micro: true } })); await espera(20); return { w, l: w.l, di: o => w.send(typeof o === 'string' ? o : JSON.stringify(o)), ultimo: t => w.l.findLast(m => m.t === t) }; };
@@ -72,6 +72,7 @@ ver('contesta', (await (await pide('/')).text()) === 'Panas crew game boost');
 let JEFE = '';
 if (AQUI || process.argv[3]) { const q = await api('quien', { enlace: ALTA }); JEFE = q.nombre ?? ''; ver('la cuenta del administrador nace con el servidor' + (DE_VERDAD ? ', y se llama ' + q.nombre : ''), DE_VERDAD ? !!q.nombre : q.nombre === 'Mando', q); }
 ver('a la sala solo se llega desde el programa', (await pideSala(NADIE, { Upgrade: 'websocket' })).status === 403 && (await pideSala(NADIE, { Upgrade: 'websocket', Origin: 'https://malo.example' })).status === 403 && (await pideSala(NADIE, { Origin: YO })).status === 426);
+ver('ni al paso de una llamada', (await pideSala(NADIE + '/paso', { Upgrade: 'websocket', Origin: 'https://malo.example' })).status === 403 && (await pideSala(NADIE + '/paso', { Origin: YO })).status === 426 && (await pideSala(NADIE + '/otra', { Upgrade: 'websocket', Origin: YO })).status !== 101);
 const inventada = await entra('f'.repeat(64), NADIE); ver('probando salas al azar no se entra' + (DE_VERDAD ? '' : ' ni se crea ninguna'), inventada.ultimo('fuera')?.por === 'sala' && inventada.w.cerrada && (DE_VERDAD || env.SALAS.l.size === 0), inventada.l);
 ver('sin cuenta no se entra', /no son correctos/.test((await api('entrar', { nombre: 'nadie' + randomBytes(4).toString('hex'), clave: 'f'.repeat(64) })).mal));
 ver('ninguna otra web puede llamar, ni mandar de más', await api('entrar', {}, { Origin: 'https://malo.example' }) === 403 && await api('entrar', 'x'.repeat(70_000)) === 413 && await api('entrar', 'x'.repeat(400_000)) === 413 && !!(await api('entrar', 'no es json')).mal);
@@ -87,7 +88,7 @@ ver('el programa da señales y recibe sus salas', (await api('latido', { sesion:
 ver('y ve quién hay dentro', (await api('latido', { sesion: mando.sesion, version: '2.8', sala: '' })).salas[0].dentro.join() === 'Ana' && (await api('latido', { sesion: ana.sesion, version: '2.8', sala: '' })).salas[0].dentro.length === 0 && (await api('latido', { sesion: mando.sesion, version: '2.8', sala: '' })).salas[0].dentro.length === 0);
 const L = JSON.stringify([{ id: '1', nombre: 'Mía', canciones: Array.from({ length: 900 }, (_, i) => ({ ref: 'x' + i, titulo: 'ñ'.repeat(100) })) }]); ver('guarda y devuelve listas largas', (await api('guardar', { sesion: ana.sesion, listas: L })).cuando > 0 && (await api('traer', { sesion: ana.sesion })).listas === L);
 
-ver('lo que se dicen por dentro no se puede pedir desde fuera', (await Promise.all(['pase', 'hay', 'orden'].map(q => api(q, { sesion: ana.sesion, sala: sala.id, borrada: true })))).every(r => /no existe/.test(r.mal)));
+ver('lo que se dicen por dentro no se puede pedir desde fuera', (await Promise.all(['pase', 'hay', 'paso', 'orden'].map(q => api(q, { sesion: ana.sesion, sala: sala.id, borrada: true })))).every(r => /no existe/.test(r.mal)));
 ver('en una sala que sí existe, sin cuenta tampoco', (await entra('f'.repeat(64), sala.id)).ultimo('fuera')?.por === 'usuario');
 const a = await entra(ana.sesion, sala.id), b = await entra(beto.sesion, sala.id);
 ver('entran y se presentan', a.ultimo('dentro')?.sala === 'Los panas' && b.ultimo('dentro')?.gente[0]?.nombre === 'Ana' && a.ultimo('entra')?.nombre === 'Beto' && String(b.ultimo('dentro')?.ice[0]?.urls).startsWith('stun:'));
@@ -95,7 +96,21 @@ a.di({ t: 'a', para: b.ultimo('dentro').id, d: 'oferta' }); await espera(10); ve
 a.di({ t: 'm', id: crypto.randomUUID(), texto: 'hola' }); await espera(10); ver('el chat llega a los dos', a.ultimo('m')?.m.texto === 'hola' && b.ultimo('m')?.m.nombre === 'Ana');
 b.di({ t: 'estado', estado: { micro: false, pantalla: true } }); await espera(10); ver('y los cambios de estado', a.ultimo('estado')?.estado.pantalla === true);
 const antes = vidas; a.di('ping'); await espera(10); ver(DE_VERDAD ? 'contesta al latido' : 'el latido no despierta a la sala', a.l.at(-1) === 'pong' && vidas === antes);
-const c = await entra(beto.sesion, sala.id); ver('la misma cuenta en otro equipo se queda con el sitio', b.ultimo('fuera')?.por === 'otra' && b.w.cerrada && c.ultimo('historia')?.l[0]?.texto === 'hola' && !a.ultimo('sale'));
+
+// ---------------------------------------------------------------- el paso: lo que un equipo no puede mandar directamente a otro
+const tubo = async (x, permiso = x.ultimo('dentro').paso) => { const w = await enchufa(sala.id + '/paso'); w.send(JSON.stringify({ t: 'paso', id: x.ultimo('dentro').id, clave: permiso })); await espera(20); return w; };
+const trozo = (ip, texto) => { const t = new TextEncoder().encode(texto), r = new Uint8Array(10 + t.length); r.set(ip.split('.').map(Number)); r.set([4, 1, 4, 2, 0, t.length], 4); r.set(t, 10); return r; }, llegado = w => w.l.filter(x => x instanceof ArrayBuffer).map(x => new Uint8Array(x)), dice = x => new TextDecoder().decode(x.subarray(10)) + ' de ' + x.subarray(0, 4).join('.');
+const tA = await tubo(a), tB = await tubo(b), malo = await tubo(a, crypto.randomUUID()), dA = tA.l[0]?.ip, dB = tB.l[0]?.ip; ver('el programa abre el paso con el permiso de su ventana, y sin él no', /^10\./.test(dA) && /^10\./.test(dB) && dA !== dB && malo.l[0].por === 'permiso' && malo.cerrada && !tA.cerrada, [tA.l, tB.l, malo.l]);
+tA.send(trozo(dB, 'voz')); await espera(20); tB.send(trozo(dA, 'más voz')); await espera(20); ver('y lo que manda uno le llega al otro', dice(llegado(tB)[0]) === 'voz de ' + dA && dice(llegado(tA)[0]) === 'más voz de ' + dB && llegado(tA).length === 1);
+const quietas = vidas; tA.send('ping'); await espera(10); ver('su latido tampoco despierta a la sala', tA.l.at(-1) === 'pong' && vidas === quietas);
+if (!DE_VERDAD) {
+  const memo = env.OFICINA.l.get('oficina').ctx.storage.sql, suma = () => memo.exec('SELECT lleva FROM paso').toArray()[0]?.lleva ?? 0, nace = Objeto.prototype.nace, despierta = new Map(), van = suma();
+  Objeto.prototype.nace = function () { if (!despierta.has(this)) despierta.set(this, nace.call(this)); return despierta.get(this); };          // mientras no para de llegar algo, no se duerme
+  for (let i = 0; i < 2100; i++) tA.send(trozo(dB, 'x')); await espera(60); ver('cuenta lo que pasa, de mil en mil', suma() - van === 2000 && llegado(tB).length === 2101, suma() - van);
+  memo.exec('INSERT OR REPLACE INTO paso VALUES (?, ?)', Math.floor(Date.now() / 864e5), 5_000_000); for (let i = 0; i < 1000; i++) tA.send(trozo(dB, 'x')); await espera(60); Objeto.prototype.nace = nace;
+  ver('y cuando se acaba lo del día lo dice y corta, sin sacar a nadie', tA.l.at(-1).por === 'tope' && tA.cerrada && tB.cerrada && !a.w.cerrada && (await tubo(a)).l[0].por === 'tope'); memo.exec('DELETE FROM paso');
+}
+const tA2 = await tubo(a), c = await entra(beto.sesion, sala.id); ver('la misma cuenta en otro equipo se queda con el sitio', b.ultimo('fuera')?.por === 'otra' && b.w.cerrada && c.ultimo('historia')?.l[0]?.texto === 'hola' && !a.ultimo('sale'));
 c.w.close(); await espera(20); ver('si se cae alguien, los demás se enteran', a.ultimo('sale')?.id === c.ultimo('dentro').id && !a.ultimo('sale').ya);
 const d = await entra(beto.sesion, sala.id), panel = await api('admin/panel', { sesion: mando.sesion }), B = panel.cuentas.find(x => x.nombre === 'Beto').id;
 await api('admin/miembro', { sesion: mando.sesion, sala: sala.id, cuenta: B, cambio: { mudo: true, sinchat: true } }); await espera(10); d.di({ t: 'm', id: crypto.randomUUID(), texto: 'no' }); await espera(10); ver('el administrador modera al momento', d.ultimo('permisos')?.sinchat === true && a.ultimo('permisos')?.mudo === true && a.ultimo('m').m.texto === 'hola');
@@ -119,5 +134,5 @@ if (!DE_VERDAD) {
   const e = await entra(mando.sesion, sala.id); ver('da direcciones de paso a quien entra', e.ultimo('dentro')?.ice[0].urls[0].startsWith('turn:') && /turn\/keys\/id\//.test(pedido[0]) && pedido[1] === 'Bearer clave');
   globalThis.fetch = async () => { throw new Error('no hay'); }; ver('y si fallan, se entra igual', (await entra(mando.sesion, sala.id)).ultimo('dentro')?.ice[0].urls.startsWith('stun:')); globalThis.fetch = real;
 }
-await api('admin/borrarsala', { sesion: mando.sesion, sala: sala.id }); await espera(20); ver('al borrar la sala salen todos y se borra el chat', a.ultimo('fuera')?.por === 'sala' && (await api('latido', { sesion: ana.sesion })).salas.length === 0);
+await api('admin/borrarsala', { sesion: mando.sesion, sala: sala.id }); await espera(20); ver('al borrar la sala salen todos y se borra el chat', a.ultimo('fuera')?.por === 'sala' && tA2.cerrada && (await api('latido', { sesion: ana.sesion })).salas.length === 0);
 await fin();

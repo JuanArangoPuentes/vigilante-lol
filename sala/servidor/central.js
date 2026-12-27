@@ -6,6 +6,10 @@ import { createHash, randomBytes } from 'node:crypto';
 const DIA = 86_400_000, MIN = 60_000, LETRAS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';            // sin I, L, O ni U, que se confunden
 const USADO = 'Este enlace ya se ha usado o ha caducado. Si se acaba de cambiar la contraseña, ya se puede entrar con la nueva; si no, pide otro al administrador.';
 export const CUENTAS = 1000, SALAS = 12, LISTAS = 512 * 1024, ACTIVA = 7 * MIN;                                  // el programa da señales cada cinco minutos
+/** Los mensajes que pueden pasar en un dia de un equipo a otro por el servidor, entre todas las salas. El plan gratuito da 100.000
+ *  peticiones y cuenta veinte mensajes como una: esto son 70.000. Lo demas queda para entrar y para el chat, que si se acabara
+ *  no podria entrar nadie. Pasarse no se cobra: deja de ir. */
+export const PASAN = 1_400_000;
 const hash = t => createHash('sha256').update(t).digest('hex');
 const azar = n => randomBytes(n).toString('hex');
 const letras = n => Array.from(randomBytes(n), b => LETRAS[b & 31]).join('');
@@ -36,7 +40,7 @@ export class Central {
       "sesiones (h TEXT PRIMARY KEY, cuenta TEXT, creada INTEGER, en TEXT DEFAULT '', vista INTEGER DEFAULT 0)", 'salas (id TEXT PRIMARY KEY, nombre TEXT, codigo TEXT UNIQUE, creada INTEGER)',
       'miembros (sala TEXT, cuenta TEXT, desde INTEGER, mudo INTEGER DEFAULT 0, sinchat INTEGER DEFAULT 0, fuera INTEGER DEFAULT 0, PRIMARY KEY (sala, cuenta))',
       'enlaces (h TEXT PRIMARY KEY, cuenta TEXT, hasta INTEGER)', 'avisos (cuenta TEXT PRIMARY KEY, cuando INTEGER)', 'intentos (quien TEXT, cuando INTEGER)',
-      'altas (h TEXT PRIMARY KEY)', 'casas (cuenta TEXT, red TEXT, PRIMARY KEY (cuenta, red))', 'listas (cuenta TEXT PRIMARY KEY, datos TEXT, cuando INTEGER)']) sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
+      'altas (h TEXT PRIMARY KEY)', 'casas (cuenta TEXT, red TEXT, PRIMARY KEY (cuenta, red))', 'listas (cuenta TEXT PRIMARY KEY, datos TEXT, cuando INTEGER)', 'paso (dia INTEGER PRIMARY KEY, lleva INTEGER)']) sql.exec('CREATE TABLE IF NOT EXISTS ' + t);
     sql.exec('CREATE INDEX IF NOT EXISTS porNombre ON cuentas (igual)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuenta ON sesiones (cuenta)'); sql.exec("CREATE INDEX IF NOT EXISTS porSala ON sesiones (en) WHERE en <> ''"); sql.exec('CREATE INDEX IF NOT EXISTS porQuien ON intentos (quien, cuando)'); sql.exec('CREATE INDEX IF NOT EXISTS porCuando ON intentos (cuando)');
     const nombre = limpio(jefe, 24);
     if (!nombre || !esClave(alta) || this.una('SELECT 1 FROM altas WHERE h = ?', hash(alta))) return;
@@ -102,6 +106,12 @@ export class Central {
     if (!esClave(sesion)) return null;
     const c = this.una('SELECT c.*, s.en FROM sesiones s JOIN cuentas c ON c.id = s.cuenta WHERE s.h = ?', hash(sesion));
     return c && !c.bloqueada ? c : null;
+  }
+  /** Una sala cuenta los mensajes que han pasado por ella, y pregunta si pueden pasar mas. El dia es el de Cloudflare: empieza a las 0:00 UTC. */
+  paso({ mas = 0 }, ahora = Date.now()) {
+    const dia = Math.floor(ahora / DIA), lleva = (this.una('SELECT lleva FROM paso WHERE dia = ?', dia)?.lleva ?? 0) + mas;
+    if (mas) { this.sql.exec('DELETE FROM paso WHERE dia < ?', dia); this.sql.exec('INSERT OR REPLACE INTO paso VALUES (?, ?)', dia, lleva); }
+    return { queda: lleva < PASAN };
   }
   salir({ sesion }) { if (typeof sesion === 'string') this.sql.exec('DELETE FROM sesiones WHERE h = ?', hash(sesion)); return {}; }
 

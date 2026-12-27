@@ -9,7 +9,7 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Panas crew")]
 [assembly: AssemblyCopyright("Copyright © 2026 Panas crew")]
 [assembly: AssemblyDescription("Optimiza el equipo mientras se juega")]
-[assembly: AssemblyVersion("3.0.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
+[assembly: AssemblyVersion("3.1.*")]        // los dos primeros numeros son los de la etiqueta publicada (v2.0)
 // Las DLL de Windows solo se cargan de System32, nunca de la carpeta de Descargas.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 

@@ -31,7 +31,7 @@ namespace VigilanteLoL
         public static string Web { get { return "http" + servidor.Substring(2); } }
 
         static readonly object candado = new object();
-        static string Azar(int bytes)
+        internal static string Azar(int bytes)
         {
             byte[] b = new byte[bytes];
             using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) r.GetBytes(b);
@@ -185,7 +185,9 @@ namespace VigilanteLoL
         /// <summary>En que sala se esta hablando ahora, o nada: lo dice su ventana. Va en cada señal: asi los demas ven quien hay antes de entrar.</summary>
         public static string Donde { get { return donde; } }
         /// <summary>Se acaba de entrar o de salir: se cuenta enseguida, sin esperar a la siguiente señal.</summary>
-        static void Dentro(string sala) { if (donde == sala) return; donde = sala; Cuenta.Pronto(); }
+        static void Dentro(string sala) { if (sala == "") Paso.Cerrar(); if (donde == sala) return; donde = sala; Cuenta.Pronto(); }
+        /// <summary>El servidor ya no deja pasar mas por hoy (Paso.cs), o vuelve a dejar. La ventana dice que pasa.</summary>
+        internal static void SinPaso(bool si) { NetworkStream s = ventana; if (s != null) Decir(s, "{\"t\":\"sinpaso\",\"si\":" + (si ? "true" : "false") + "}"); }
         /// <summary>Se ha elegido otro color en Ajustes: las ventanas abiertas lo toman al momento.</summary>
         public static void Color() { foreach (NetworkStream s in new NetworkStream[] { ventana, panel }) if (s != null) Decir(s, "{\"t\":\"color\",\"color\":" + Comillas(Tema.ColorWeb) + "}"); }
         /// <summary>Se ha salido de la cuenta, o ya no vale: sus ventanas se cierran.</summary>
@@ -221,7 +223,7 @@ namespace VigilanteLoL
             Hilo("sala: la tecla", Vigilar);
         }
         /// <summary>Casi siempre duermen. Pero si un juego llena el procesador, ni la pagina ni la tecla de hablar pueden esperar turno.</summary>
-        static void Hilo(string nombre, ThreadStart que) { Thread h = new Thread(que); h.IsBackground = true; h.Name = nombre; h.Priority = ThreadPriority.Highest; h.Start(); }
+        internal static void Hilo(string nombre, ThreadStart que) { Thread h = new Thread(que); h.IsBackground = true; h.Name = nombre; h.Priority = ThreadPriority.Highest; h.Start(); }
 
         static string Campo(string cabecera, string nombre)
         {
@@ -314,7 +316,8 @@ namespace VigilanteLoL
             if (!esPanel) { jugando = Reglas.EnPartida; tecla = 0; Teclas.Poner("", null, null); }
             Decir(s, "{\"t\":\"hola\",\"usuario\":" + Comillas(Cuenta.Nombre) + ",\"codigo\":" + Comillas(Cuenta.Codigo) + ",\"admin\":" + (Cuenta.Admin ? "true" : "false") + ",\"sesion\":" + Comillas(Cuenta.Sesion)
                 + ",\"sala\":" + (q == null ? "null" : "{\"id\":" + Comillas(q[0]) + ",\"nombre\":" + Comillas(q[1]) + "}") + ",\"servidor\":" + Comillas(servidor)
-                + ",\"juego\":" + (Reglas.EnPartida ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto(AJUSTES, "")) + ",\"color\":" + Comillas(Tema.ColorWeb) + "}");
+                + ",\"juego\":" + (Reglas.EnPartida ? "true" : "false") + ",\"ajustes\":" + Comillas(Datos.Texto(AJUSTES, "")) + ",\"color\":" + Comillas(Tema.ColorWeb)
+                + ",\"paso\":" + (que == "programa" ? Paso.Para : "null") + "}");
             Decir(s, "{\"t\":\"listas\",\"listas\":" + Listas + "}");
             if (esPanel) panel = s; else { ventana = s; enSala = que == "programa"; abierta.Set(); }
             lanzada[esPanel ? 1 : 0] = Environment.TickCount - 60000;           // ya se abrio: si la cierran, se puede abrir otra enseguida
@@ -419,6 +422,16 @@ namespace VigilanteLoL
             }
             m = Regex.Match(t, "^\\{\"t\":\"dentro\",\"sala\":\"([0-9a-f]{0,64})\"\\}$");
             if (m.Success) { if (enSala) Dentro(m.Groups[1].Value); return; }
+            m = Regex.Match(t, "^\\{\"t\":\"paso\",\"sala\":\"([0-9a-f]{24})\",\"id\":\"([0-9a-f-]{36})\",\"clave\":\"([0-9a-f-]{36})\"\\}$");
+            if (m.Success) { if (enSala) Paso.Abrir(servidor, m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value); return; }
+            m = Regex.Match(t, "^\\{\"t\":\"camino\",\"va\":(true|false),\"aqui\":\"([a-z ]{0,40})\",\"alli\":\"([a-z ]{0,40})\"\\}$");
+            if (m.Success)
+            {
+                // Para poder saber que paso: que caminos hay, nunca las direcciones ni con quien.
+                Datos.Anotar(m.Groups[1].Value == "true" ? "Sala: la conexión con otra persona va por el servidor, porque directamente no se puede."
+                    : "Sala: no se consigue conectar con otra persona. Caminos de este equipo: " + Caminos(m.Groups[2].Value) + ". Del otro: " + Caminos(m.Groups[3].Value) + ".");
+                return;
+            }
             m = Regex.Match(t, "^\\{\"t\":\"pide\",\"n\":(\\d{1,9}),\"a\":\"([\\w/-]{1,60})\",\"con\":\"([A-Za-z0-9+/=]{0,8000})\"\\}$");
             if (m.Success)
             {
@@ -439,6 +452,14 @@ namespace VigilanteLoL
                 GuardarListas(t.Substring(LISTAS.Length, t.Length - LISTAS.Length - 1));
                 Cuenta.ListasCambiadas();
             }
+        }
+
+        /// <summary>Los nombres que les da el navegador, en palabras.</summary>
+        static string Caminos(string l)
+        {
+            string r = "";
+            foreach (string[] c in new string[][] { new string[] { "host", "su propia red" }, new string[] { "srflx", "internet" }, new string[] { "relay", "el servidor" } }) if ((" " + l + " ").Contains(" " + c[0] + " ")) r += (r == "" ? "" : ", ") + c[1];
+            return r == "" ? "ninguno" : r;
         }
 
         // ---------------------------------------------------------------- musica en otro programa

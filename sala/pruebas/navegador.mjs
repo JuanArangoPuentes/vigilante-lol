@@ -1,10 +1,12 @@
 // Participantes de mentira: ventanas de Edge invisibles y mudas, cada una con su "microfono" sacado de un archivo.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 // Las pruebas no salen a internet: lo que no se conteste aqui falla siempre, y no solo el dia en que el de fuera no quiera contestar.
 const SOLA = 'MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost , EXCLUDE *.local';
+/** Si este equipo tiene el navegador integrado de Windows, que es el de la ventana de verdad. */
+export const hayVentana = () => ['HKLM\\SOFTWARE\\WOW6432Node', 'HKLM\\SOFTWARE', 'HKCU\\SOFTWARE'].some(r => { try { return /EBWebView/.test(execFileSync('reg', ['query', r + '\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', '/v', 'EBWebView'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return false; } });
 export const espera = ms => new Promise(r => setTimeout(r, ms));
 export async function hasta(que, ms = 15000) {
   for (const t = Date.now(); Date.now() - t < ms; await espera(150)) { const v = await que().catch(() => false); if (v) return v; }

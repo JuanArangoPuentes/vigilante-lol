@@ -8,14 +8,13 @@ import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
 import { equipo } from './equipo.mjs';
 import { arrancar } from './servidor.mjs';
-import { Participante, cerrarTodos, espera, hasta } from './navegador.mjs';
+import { Participante, cerrarTodos, espera, hasta, hayVentana } from './navegador.mjs';
 import { REPRODUCTOR } from './mentira.mjs';
 import { escribir, leer, nivel, por } from './sonidos.mjs';
 const [dir, original, parte] = process.argv.slice(2), exe = join(dir, 'panas-' + parte + '.exe'), P = { sala: 8792, musica: 8793, caidas: 8794, oir: 8796, cuadros: 8797, video: 8798 }[parte], SALA = 'Sala de Panas crew', MUSICA = 'Música de Panas crew', S = JSON.stringify;
 let mal = 0;
 const ver = (que, ok, dato) => { console.log((ok ? '  ok     ' : '  FALLO  ') + que + (dato != null ? '  (' + dato + ')' : '')); if (!ok) mal++; };
-const hay = ['HKLM\\SOFTWARE\\WOW6432Node', 'HKLM\\SOFTWARE', 'HKCU\\SOFTWARE'].some(r => { try { return /EBWebView/.test(execFileSync('reg', ['query', r + '\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', '/v', 'EBWebView'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return false; } });
-if (!hay) { console.log('  ok     este equipo no tiene el navegador integrado: la sala se abre con Edge, que es lo que miran las demás pruebas'); process.exit(0); }
+if (!hayVentana()) { console.log('  ok     este equipo no tiene el navegador integrado: la sala se abre con Edge, que es lo que miran las demás pruebas'); process.exit(0); }
 
 copyFileSync(original, exe);                                      // cada prueba con el suyo: el programa busca su ventana por el titulo y por el .exe
 const s = await arrancar(P), equipos = []; process.env.PANAS_SITIO = P - 8790;          // cada prueba, su sitio: van varias a la vez y una ventana taparia a la otra

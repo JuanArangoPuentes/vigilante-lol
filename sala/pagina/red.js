@@ -1,4 +1,6 @@
-// La gente de la sala y las llamadas entre equipos. El servidor solo presenta; la voz va cifrada de equipo a equipo.
+// La gente de la sala y las llamadas entre equipos. El servidor solo presenta; la voz va cifrada de equipo a equipo. Si sus redes
+// no los dejan conectarse, va por el servidor, igual de cifrada: lo atiende el programa (Paso.cs), y para el navegador es un
+// camino mas, el ultimo de la lista. Si aparece otro mejor, se cambia solo.
 //
 // En cada pareja llama el que llego despues, y la llamada nace con todas sus vias (voz, pantalla, sonido de la pantalla y
 // otra vez voz) y con el canal del chat. Compartir la pantalla solo es llenar una via que ya estaba: nunca hay que volver a
@@ -19,6 +21,11 @@ export const CALIDAD = {
 /** Espera un rato, o menos si vuelve internet. */
 const dormir = ms => new Promise(r => { const ya = () => { clearTimeout(t); removeEventListener('online', ya); r(); }, t = setTimeout(ya, ms); addEventListener('online', ya); });
 
+/** De que clase son los caminos que nombra un texto: «host», su propia red; «srflx», por internet; «relay», por el servidor. */
+const caminos = t => Array.from(String(t).matchAll(/ typ ([a-z]+)/g), m => m[1]);
+/** Cuanto se espera antes de decir que una llamada no hay manera. */
+const NO_HAY_MANERA = 30_000;
+
 /** Lo que se espera a que una llamada conecte. Cada vez mas: a un equipo lento no hay que atosigarlo. */
 const paciencia = (p, ms) => Math.min(30_000, ms * 1.5 ** p.fallos);
 
@@ -32,7 +39,7 @@ export class Red extends EventTarget {
   /** @param pista la voz ya limpia  @param estado lo que los demas ven de esta persona */
   constructor(direccion, yo, pista, estado) {
     super();
-    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', programa: null, habla: true, via: VOZ[0], mudo: false, sinchat: false, espera: new Map(), gente: new Map(), id: '', ice: [], llamadas: 0, pantalla: null, vivo: true, unida: false });
+    Object.assign(this, { direccion, yo, pista, estado, calidadPantalla: 'fluida', programa: null, habla: true, via: VOZ[0], mudo: false, sinchat: false, espera: new Map(), gente: new Map(), id: '', ice: [], puente: null, permiso: '', llamadas: 0, pantalla: null, vivo: true, unida: false });
   }
   #avisa(que, dato) { this.dispatchEvent(Object.assign(new Event(que), { dato })); }
 
@@ -74,6 +81,7 @@ export class Red extends EventTarget {
   #recibe(m) {
     if (m.t === 'dentro') {
       this.id = m.id; this.ice = m.ice?.length ? m.ice : this.ice; this.unida = true; this.mudo = m.mudo; this.sinchat = m.sinchat; this.nombre = m.sala;
+      this.permiso = m.paso ?? ''; this.#avisa('paso');                                     // antes que las llamadas: el programa tiene que ir abriendolo
       this.#manda({ t: 'estado', estado: this.estado });                                    // pudo cambiar mientras se entraba
       for (const o of this.espera.values()) this.#manda(o);                                 // lo que se escribio durante un corte
       this.#avisa('permisos');
@@ -113,11 +121,13 @@ export class Red extends EventTarget {
   // Cada llamada tiene su nombre (k) y cada oferta suya, un numero (n): lo que llegue tarde de otra anterior no estropea la de
   // ahora. Quien insiste es el que llama. Mientras no le contesten repite la misma oferta, sin empezar de nuevo, y asi un
   // equipo ahogado o una conexion mala acaban contestando; si ya le han contestado y no conecta, busca otro camino.
+  get #como() { return { iceServers: this.puente && this.permiso ? [...this.ice, this.puente] : this.ice, bundlePolicy: 'max-bundle' }; }
   #abre(p, k, llamo) {
     this.#cuelga(p);
-    const pc = p.pc = new RTCPeerConnection({ iceServers: this.ice, bundlePolicy: 'max-bundle' });
-    Object.assign(p, { k, llamo, n: 0, veces: 0, turno: Promise.resolve() });                  // cola nueva: al colgar, lo que estuviera a medias ya no acaba nunca
-    pc.onicecandidate = e => { if (e.candidate) this.#a(p, { k, c: e.candidate }); };
+    const pc = p.pc = new RTCPeerConnection(this.#como);
+    Object.assign(p, { k, llamo, n: 0, veces: 0, turno: Promise.resolve(), aqui: new Set(), alli: new Set() });                  // cola nueva: al colgar, lo que estuviera a medias ya no acaba nunca
+    p.desde ??= performance.now();
+    pc.onicecandidate = e => { if (e.candidate) { for (const c of caminos(e.candidate.candidate)) p.aqui.add(c); this.#a(p, { k, c: e.candidate }); } };
     pc.ontrack = e => {
       const via = pc.getTransceivers().indexOf(e.transceiver), s = new MediaStream([e.track]);
       if (VOZ.includes(via)) { (p.oye ??= []).push(e.receiver); if (p.oye.length === VOZ.length) this.#avisa('voz', Object.assign(p, { flujo: new MediaStream(p.oye.map(r => r.track)) })); }
@@ -128,16 +138,28 @@ export class Red extends EventTarget {
     pc.onconnectionstatechange = () => {
       const va = pc.connectionState;
       if (p.adios && va !== 'connected') return this.#quiza(p);                      // no esta en la sala y su llamada tambien se ha ido
-      if (va === 'connected') { clearTimeout(p.plazo); p.fallos = 0; if (this.programa || p.ve) this.#pantallaA(p); }
-      else if (va === 'failed') this.#insiste(p);
+      if (va === 'connected') { clearTimeout(p.plazo); p.fallos = 0; p.desde = null; p.atasco = false; this.#porDonde(p, pc); if (this.programa || p.ve) this.#pantallaA(p); }
+      else p.desde ??= performance.now();
+      if (va === 'failed') this.#insiste(p);
       else if (va === 'disconnected') this.#plazo(p, 3000);                          // a veces vuelve sola
       this.#avisa('cambio');
     };
     this.#plazo(p, 15_000);
   }
   #cuelga(p) {
-    clearTimeout(p.plazo); p.pc?.close();
-    p.pc = p.k = p.oye = p.flujo = p.video = p.otro = p.charla = null; p.viendo = p.ve = p.llamo = false;
+    clearTimeout(p.plazo); clearTimeout(p.asienta); p.pc?.close();
+    p.pc = p.k = p.oye = p.flujo = p.video = p.otro = p.charla = null; p.viendo = p.ve = p.llamo = p.paso = false;
+  }
+  /** Si la llamada va por el servidor. Puede empezar por el y encontrar enseguida uno directo: se mira cuando lleva un rato sin cambiar. */
+  #porDonde(p, pc) {
+    const t = pc.getTransceivers()[0]?.sender.transport?.iceTransport;
+    if (!t) return;
+    const mira = () => {
+      if (p.pc !== pc) return;
+      const x = t.getSelectedCandidatePair(), si = [x?.local, x?.remote].some(c => c?.type === 'relay');
+      if (si !== p.paso) { p.paso = si; if (si) this.#avisa('camino', p); this.#avisa('cambio'); }
+    };
+    (t.onselectedcandidatepairchange = () => { clearTimeout(p.asienta); p.asienta = setTimeout(mira, 3000); })();
   }
   /** Lo de una llamada, de una cosa en una. Si entretanto se ha colgado, ya no se hace. */
   #cola(p, f) {
@@ -151,6 +173,7 @@ export class Red extends EventTarget {
     if (p.pc.signalingState === 'closed') return this.#llamar(p);
     const va = p.pc.connectionState === 'connected', sinOir = p.pc.signalingState === 'have-local-offer';
     if (va && !pedido) return;
+    if (!va && !p.atasco && performance.now() - p.desde > NO_HAY_MANERA) { p.atasco = true; this.#avisa('camino', p); this.#avisa('cambio'); }
     if (p.llamo && sinOir && ++p.veces < 10) { this.#plazo(p, 4000); return this.#a(p, { k: p.k, n: p.n, s: p.pc.localDescription }); }
     p.fallos = va ? 1 : p.fallos + 1;
     if (!p.llamo) { this.#plazo(p, paciencia(p, 15_000)); return this.#a(p, { k: p.k, repara: 1 }); }
@@ -176,7 +199,7 @@ export class Red extends EventTarget {
     this.#cola(p, () => this.#oferta(p, pc));
   }
   async #oferta(p, pc, reinicio = false) {
-    if (reinicio) pc.setConfiguration({ iceServers: this.ice, bundlePolicy: 'max-bundle' });
+    if (reinicio) pc.setConfiguration(this.#como);
     await pc.setLocalDescription(await pc.createOffer({ iceRestart: reinicio }));
     p.veces = 0; this.#a(p, { k: p.k, n: ++p.n, s: pc.localDescription }); this.#plazo(p, 4000);
   }
@@ -216,6 +239,7 @@ export class Red extends EventTarget {
       if (p.llamo && p.pc.signalingState === 'have-local-offer' && this.id > p.id) return;      // se llaman los dos a la vez: vale la de este
       this.#abre(p, d.k, false);
     }
+    for (const c of caminos(d.c?.candidate ?? d.s?.sdp)) p.alli.add(c);
     if (llama) this.#cola(p, pc => this.#contesta(p, pc, d));
     else if (d.s) this.#cola(p, async pc => { if (d.n === p.n && pc.signalingState === 'have-local-offer') { await pc.setRemoteDescription({ type: 'answer', sdp: afina(d.s.sdp) }); if (pc.connectionState !== 'connected') this.#plazo(p, paciencia(p, 8000)); } });
     else if (d.c) this.#cola(p, pc => pc.addIceCandidate(d.c).catch(() => { /* de un intento anterior */ }));
@@ -257,14 +281,13 @@ export class Red extends EventTarget {
   /** Como va la llamada con alguien: retraso en ms y paquetes de voz perdidos, en %. */
   async calidad(p) {
     if (!p.pc) return null;
-    const r = { ms: 0, pierde: 0, directa: true }, antes = p.cuenta ?? { l: 0, r: 0 }, ya = p.cuenta = { l: 0, r: 0 };
-    for (const s of (await p.pc.getStats()).values()) {
-      if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') r.ms = (s.currentRoundTripTime ?? 0) * 1000;
-      if (s.type === 'local-candidate' && s.candidateType === 'relay') r.relevo = true;
+    const r = { ms: 0, pierde: 0 }, antes = p.cuenta ?? { l: 0, r: 0 }, ya = p.cuenta = { l: 0, r: 0 }, l = await p.pc.getStats();
+    for (const s of l.values()) {
+      if (s.type === 'transport') r.ms = (l.get(s.selectedCandidatePairId)?.currentRoundTripTime ?? 0) * 1000;
       if (s.type === 'inbound-rtp' && VOZ.includes(+s.mid)) { ya.l += s.packetsLost; ya.r += s.packetsReceived; }
     }
-    const l = ya.l - antes.l, n = ya.r - antes.r + l;
-    if (n > 0) r.pierde = Math.max(0, 100 * l / n);
+    const no = ya.l - antes.l, n = ya.r - antes.r + no;
+    if (n > 0) r.pierde = Math.max(0, 100 * no / n);
     return r;
   }
 

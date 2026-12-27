@@ -17,7 +17,7 @@ const crea = (e, clase, texto) => { const x = document.createElement(e); if (cla
 const CERRADO = 'El programa se ha cerrado o se ha actualizado. Lo que se cambie aquí no se guarda: cierra esta ventana y vuelve a entrar desde el programa.', REPETIDA = 'Se ha abierto en otra ventana.';
 
 // Arriba sale lo ultimo que haya que decir y, detras, lo que siga pasando: eso no lo borra lo siguiente que se diga, y se quita solo cuando se arregla.
-const pasa = { programa: '', sala: '', micro: '' };
+const pasa = { programa: '', sala: '', gente: '', paso: '', micro: '' };
 let dicho = '', grave = false;
 function cartel() { const l = Object.values(pasa).filter(Boolean); $('aviso').textContent = [dicho, ...l].filter(Boolean).join(' '); $('aviso').className = grave || l.length ? 'mal' : ''; }
 const desliza = e => e.style.setProperty('--v', (e.value - e.min) / (e.max - e.min || 1));       // hasta donde se pinta lleno un regulador
@@ -73,6 +73,8 @@ async function entrar() {
   Object.assign(estado, { micro: true, sonido: true, pantalla: false, musica: false });
   const quien = { nombre: yo.usuario, codigo: yo.codigo, sesion: yo.sesion };
   red = new Red(`${yo.servidor}/sala/${yo.sala.id}`, quien, voz.pista, estado);
+  if (yo.paso) red.puente = { urls: `turn:127.0.0.1:${yo.paso.puerto}?transport=tcp`, username: 'panas', credential: yo.paso.clave };
+  red.addEventListener('paso', permiso); red.addEventListener('camino', e => apunta(e.dato));
   red.calidadPantalla = aj.calidad; red.hablar(voz.envia); voz.addEventListener('envia', () => red?.hablar(voz.envia));
   charla = new Charla(red, quien); charla.jugando = estado.juego;
   conMusica(red, quien);
@@ -96,6 +98,16 @@ function tarda() {
   if (!red || red.unida) { clearTimeout(tarde); tarde = 0; sigue('sala', ''); }
   else tarde ||= setTimeout(() => sigue('sala', 'No se consigue entrar en la sala. Puede ser la conexión, el servidor o que esta red no lo permita. Se sigue intentando.'), 15_000);
 }
+/** Con lo que ha dado el servidor al entrar, el programa abre el paso para las llamadas que no puedan ir directas. */
+function permiso() { if (red?.permiso) programa.decir({ t: 'paso', sala: yo.sala.id, id: red.id, clave: red.permiso }); }
+/** Una llamada va por el servidor, o no hay manera de que conecte: el programa lo apunta en su registro, sin decir con quien. */
+function apunta(p) { programa.decir({ t: 'camino', va: !!p.paso, aqui: [...p.aqui].sort().join(' '), alli: [...p.alli].sort().join(' ') }); }
+/** Con quien no se consigue conectar, y que se puede hacer. */
+function atascos() {
+  const l = [...red?.gente.values() ?? []].filter(p => p.atasco), viejo = l.find(p => red.permiso && !p.alli.has('relay'));
+  sigue('gente', !l.length ? '' : `No se consigue conectar con ${(viejo ?? l[0]).nombre}. ${viejo ? 'Puede que su programa sea anterior al 3.1: desde esa versión, lo que no puede ir directamente de un equipo a otro pasa por el servidor. ' : ''}Se sigue intentando.`);
+}
+programa.addEventListener('sinpaso', e => sigue('paso', e.dato.si ? `El servidor ya no deja pasar más voz por hoy: solo funciona con quien se pueda conectar directamente. Vuelve a las ${HORA.format(Math.ceil(Date.now() / 86_400_000) * 86_400_000)}.` : ''));
 /** El programa se lo cuenta a los demas: quien mira la lista de salas ve quien hay dentro. En un corte se sigue estando. */
 let donde = '';
 function estoy(sala) { if (donde !== sala) programa.decir({ t: 'dentro', sala: donde = sala }); }
@@ -105,7 +117,7 @@ function fuera(texto) {
   clearInterval(reloj); parar(); callaPrograma(); musica.cerrar(); cierraVisor(); red.salir(); voz.cerrar(); mandos.hay(false); programa.decir({ t: 'tecla', vk: 0 });
   for (const c of caras.values()) { c.audio.pause(); c.otro.pause(); }
   caras.clear(); $('gente').replaceChildren(); red = null;
-  document.body.className = 'fuera'; avisa(''); sigue('micro', ''); tarda(); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false; vive();
+  document.body.className = 'fuera'; avisa(''); sigue('micro', ''); sigue('paso', ''); atascos(); tarda(); $('dice').textContent = texto ?? 'Se ha salido de la sala.'; $('volver').hidden = false; vive();
 }
 /** Sin haberlo pedido esta persona: que se entere aunque la ventana este escondida. */
 function echado(texto) { fuera(texto); ensena(); }
@@ -225,7 +237,7 @@ programa.addEventListener('vuelta', ({ dato: d }) => {
   if (d.sesion !== yo.sesion || d.sala?.id !== yo.sala?.id) { empaca(); return location.reload(); }
   if (cambiado && d.ajustes !== JSON.stringify(aj)) programa.decir({ t: 'ajustes', ajustes: aj }); programa.cumple();          // lo que se cambio justo entonces no le habia llegado
   const sala = donde; viva = donde = ''; vive(); if (sala) estoy(sala);
-  mandos?.otraVez(); if (red) { tecla(); if (red.programa) callaPrograma(); }
+  mandos?.otraVez(); if (red) { tecla(); permiso(); if (red.programa) callaPrograma(); }
   if (d.juego !== estado.juego) programa.dispatchEvent(Object.assign(new Event('juego'), { dato: { si: d.juego } }));
 });
 programa.addEventListener('cerrado', () => { if (!yo || repetida) return; sigue('programa', CERRADO + (red && aj.modo === 'tecla' ? ' La tecla para hablar tampoco funciona: en Configuración se puede hablar sin ella.' : '')); ensena(); });
@@ -380,14 +392,15 @@ function pinta() {
   for (const p of red.gente.values()) {
     const c = cara(p), va = p.pc?.connectionState;
     if (c.nombre.textContent !== p.nombre) c.nombre.textContent = p.nombre;
-    rotula(c.caja, c.nombre, !!p.admin, c.nota, p.codigo, va !== 'connected' ? ['conecta', va === 'failed' || va === 'disconnected' ? 'Reconectando…' : 'Conectando…'] : p.mudo ? DEL_JEFE : !p.estado.sonido ? ['sordo', 'No oye'] : !p.estado.micro ? ['mudo', 'Silenciado']
-      : p.lenta ? ['mal', 'Conexión floja', p.lenta] : p.estado.pantalla ? ['pantalla', 'Comparte su pantalla'] : p.estado.musica ? ['musica', 'Pone música'] : p.estado.juego ? ['juego', 'Jugando'] : undefined);
+    rotula(c.caja, c.nombre, !!p.admin, c.nota, p.codigo, va !== 'connected' ? p.atasco ? ['mal', 'No conecta'] : ['conecta', va === 'failed' || va === 'disconnected' ? 'Reconectando…' : 'Conectando…'] : p.mudo ? DEL_JEFE : !p.estado.sonido ? ['sordo', 'No oye'] : !p.estado.micro ? ['mudo', 'Silenciado']
+      : p.lenta ? ['mal', 'Conexión floja', p.lenta] : p.estado.pantalla ? ['pantalla', 'Comparte su pantalla'] : p.estado.musica ? ['musica', 'Pone música'] : p.estado.juego ? ['juego', 'Jugando'] : p.paso ? ['paso', 'Por el servidor', 'Las redes de los dos equipos no dejan que se conecten directamente: la voz pasa por el servidor, cifrada igual.'] : undefined);
     c.ajusta.hidden = !yo.admin || p.admin; c.audio.muted = !estado.sonido || p.mudo;
     if (c.musica !== p.estado.musica) { c.musica = p.estado.musica; otros(); }
     c.ver.hidden = !p.estado.pantalla; c.ver.textContent = mirando === p ? 'Dejar de ver' : 'Ver su pantalla';
     if (mirando === p && !p.estado.pantalla) cierraVisor();
     else if (mirando === p && !p.viendo && !document.hidden && va === 'connected') pide(p);           // la llamada se rehizo
   }
+  atascos();
   $('cuantos').textContent = red.unida ? (red.gente.size ? `${red.gente.size + 1} en la sala` : 'Nadie más en la sala por ahora' + (voz.suelto ? '. El micrófono está apagado hasta que entre alguien.' : '')) : 'Conectando con la sala…';
 }
 /** El nombre de la sala, en grande; si es largo, mas pequeño y en dos renglones. */
@@ -402,7 +415,7 @@ async function mira() {
   }
   if (ya - ultima < 5000) return;
   ultima = ya;
-  for (const p of red.gente.values()) { const q = await red.calidad(p); p.lenta = q && (q.pierde > 8 || q.ms > 250) ? `La voz tarda ${q.ms.toFixed(0)} ms y se pierde un ${q.pierde.toFixed(0)} %` : undefined; }
+  for (const p of red.gente.values()) { const q = await red.calidad(p); p.lenta = q && (q.pierde > 8 || q.ms > (p.paso ? 600 : 250)) ? `La voz tarda ${q.ms.toFixed(0)} ms y se pierde un ${q.pierde.toFixed(0)} %` : undefined; }
   pinta();
 }
 
@@ -447,7 +460,7 @@ function historial(abajo) {
   const l = charla.lista, e = $('mensajes'), resto = e.scrollHeight - e.scrollTop;
   tarjetas.clear(); e.replaceChildren(...l.flatMap((m, i) => lineas(m, l[i - 1])));
   if (charla.mas) { const b = crea('button', 'suave', 'Ver mensajes anteriores'), x = crea('li', 'mas'); b.type = 'button'; b.onclick = () => { b.disabled = true; charla.anteriores(); }; x.append(b); e.prepend(x); }
-  if (!l.length) e.append(crea('li', 'vacio', 'Aquí se puede escribir y compartir imágenes y archivos de cualquier tamaño, también arrastrándolos o pegándolos. Los mensajes y las imágenes se guardan; los archivos van directos de un equipo a otro.'));
+  if (!l.length) e.append(crea('li', 'vacio', 'Aquí se puede escribir y compartir imágenes y archivos de cualquier tamaño, también arrastrándolos o pegándolos. Los mensajes y las imágenes se guardan; los archivos no: van de un equipo a otro.'));
   e.scrollTop = abajo ? 1e9 : e.scrollHeight - resto;
 }
 // Leyendo lo ultimo se sigue en lo ultimo aunque cambie de tamaño el chat (al abrir una pantalla compartida) o lo que hay en el (una imagen que carga, un archivo que empieza a bajar).

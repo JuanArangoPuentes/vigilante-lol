@@ -56,11 +56,31 @@ await espera(80); ana.di('ping'); await espera(60); ver('aguanta mensajes raros 
 caro.di({ t: 'estado', estado: { micro: false, sonido: true, pantalla: true, juego: 1, veneno: 1 } }); await espera(60);
 ver('el estado llega a los demás, solo con lo que toca', JSON.stringify(ana.ultimo('estado').estado) === '{"micro":false,"sonido":true,"pantalla":true,"juego":true,"musica":false}');
 
+// ---------------------------------------------------------------- lo que un equipo no puede mandar directamente a otro
+/** El programa de alguien, con el permiso que le dieron a su ventana. */
+const tubo = async (c, permiso = c.ultimo('dentro').paso, sala = c.u.sala.id) => {
+  const w = new WebSocket(`ws://127.0.0.1:${P}/sala/${sala}/paso`), t = { w, l: [], trozos: [], cerrado: false }; w.binaryType = 'arraybuffer'; w.onclose = () => { t.cerrado = true; };
+  w.onmessage = e => typeof e.data === 'string' ? t.l.push(JSON.parse(e.data)) : t.trozos.push(Buffer.from(e.data)); await new Promise((r, x) => { w.onopen = r; w.onerror = x; });
+  w.send(JSON.stringify({ t: 'paso', id: c.ultimo('dentro')?.id, clave: permiso })); await espera(60); t.ip = t.l[0]?.ip; return t;
+};
+const trozo = (ip, suyo, mio, x) => { const b = Buffer.alloc(10 + x.length); ip.split('.').forEach((n, i) => { b[i] = n; }); b.writeUInt16BE(suyo, 4); b.writeUInt16BE(mio, 6); b.writeUInt16BE(x.length, 8); b.write(x, 10, 'latin1'); return b; };
+const tAna = await tubo(ana), tBeto = await tubo(beto), tOtra = await tubo(otra), IP = /^10(\.\d{1,3}){3}$/;
+ver('cada programa abre su paso y recibe una dirección inventada', [tAna, tBeto, tOtra].every(t => IP.test(t.ip) && !t.cerrado) && new Set([tAna.ip, tBeto.ip, tOtra.ip]).size === 3, [tAna.l, tBeto.l]);
+const sinPermiso = [await tubo(ana, 'a'.repeat(36)), await tubo(ana, ''), await tubo(ana, null), await tubo(ana, ana.ultimo('dentro').paso, uOtra.sala.id)];
+ver('sin el permiso, o con el de otra sala, no', sinPermiso.every(t => t.cerrado && t.l[0].por === 'permiso') && !tAna.cerrado && !JSON.stringify(beto.l).includes(ana.ultimo('dentro').paso));
+tAna.w.send(Buffer.concat([trozo(tBeto.ip, 1100, 1024, 'hola'), trozo('10.0.0.1', 1, 2, 'a nadie'), trozo(tAna.ip, 1, 2, 'a si misma'), trozo(tOtra.ip, 1, 2, 'a otra sala'), trozo(tBeto.ip, 1101, 1025, '')])); await espera(60);
+ver('lo que manda uno le llega solo a quien va, junto y diciendo de quién es', tBeto.trozos.length === 1 && tBeto.trozos[0].equals(Buffer.concat([trozo(tAna.ip, 1100, 1024, 'hola'), trozo(tAna.ip, 1101, 1025, '')])) && !tAna.trozos.length && !tOtra.trozos.length, tBeto.trozos.map(String));
+const mudoT = new WebSocket(`ws://127.0.0.1:${P}/sala/${uAna.sala.id}/paso`); await new Promise(r => { mudoT.onopen = r; }); mudoT.send(trozo(tBeto.ip, 1, 2, 'intruso')); for (const x of [Buffer.alloc(0), Buffer.alloc(9), Buffer.alloc(10), Buffer.alloc(65, 255), trozo(tBeto.ip, 1, 2, 'cortado').subarray(0, 14)]) tAna.w.send(x); await espera(60);
+ver('sin presentarse no se llega a nadie, y aguanta trozos estropeados', tBeto.trozos.length === 1 && !tAna.cerrado && !tBeto.cerrado); mudoT.close();
+const tAna2 = await tubo(ana); ver('si vuelve tras un corte, conserva la dirección y se queda con el sitio', tAna2.ip === tAna.ip && tAna.cerrado); tBeto.w.send(trozo(tAna.ip, 5, 6, 'sigo')); await espera(60); ver('y le llega lo que le mandan', String(tAna2.trozos[0]?.subarray(10)) === 'sigo');
+s.central.paso({ mas: 2_000_000 }); tAna2.w.send(trozo(tBeto.ip, 1, 2, 'x')); await espera(60); const tarde = await tubo(ana); ver('cuando se acaba lo del día, se dice y se corta', [tAna2, tBeto, tarde].every(t => t.cerrado && t.l.at(-1).por === 'tope')); s.central.sql.exec('DELETE FROM paso');
+const tAna3 = await tubo(ana), dora = await entra(await s.usuario('dora', 'Dora', A)), tDora = await tubo(dora); dora.di({ t: 'adios' }); await espera(60); ver('quien sale de la sala se queda sin paso', tDora.cerrado && !tAna3.cerrado); dora.w.close(); await espera(60);
+
 const p = await s.admin('panel'), sala = p.salas.find(x => x.nombre === A), B = p.cuentas.find(c => c.codigo === uBeto.codigo).id, orden = cambio => s.admin('miembro', { sala: sala.id, cuenta: B, cambio });
 await orden({ mudo: true, sinchat: true }); await espera(50); const n = ana.l.length; beto.di({ t: 'm', id: randomUUID(), texto: 'no debería' }); await espera(60);
 ver('el administrador silencia y prohíbe escribir, y se nota al momento', beto.ultimo('permisos').sinchat === true && ana.ultimo('permisos').mudo === true && !('sinchat' in ana.ultimo('permisos')) && beto.ultimo('nochat') && !ana.l.slice(n).some(m => m.t === 'm'));
 await orden({ mudo: false, sinchat: false }); await espera(50); beto.di({ t: 'm', id: randomUUID(), texto: 'ahora sí' }); await espera(60); ver('y lo puede quitar', ana.ultimo('m').m.texto === 'ahora sí');
-await orden({ fuera: true }); await espera(80); ver('al sacarlo, se va en el acto y no puede volver', beto.ultimo('fuera')?.por === 'expulsado' && beto.cerrada && ana.ultimo('sale')?.ya === true && (await entra(uBeto)).ultimo('fuera')?.por === 'expulsado');
+const tBeto3 = await tubo(beto); await orden({ fuera: true }); await espera(80); ver('al sacarlo, se va en el acto y no puede volver', beto.ultimo('fuera')?.por === 'expulsado' && beto.cerrada && tBeto3.cerrado && (await tubo(beto)).l[0].por === 'permiso' && ana.ultimo('sale')?.ya === true && (await entra(uBeto)).ultimo('fuera')?.por === 'expulsado');
 await orden({ fuera: false }); const beto2 = await entra(uBeto), beto3 = await entra(uBeto); await espera(60);
 ver('la misma cuenta en otro equipo se queda con el sitio, sin decir que se fue', beto2.ultimo('fuera')?.por === 'otra' && beto2.cerrada && beto3.ultimo('dentro').gente.length === 2 && ana.l.slice(-2).every(m => m.t !== 'sale'));
 await s.admin('bloquear', { cuenta: B, si: true }); await espera(80); ver('una cuenta bloqueada sale de sus salas', beto3.ultimo('fuera')?.por === 'expulsado' && (await entra(uBeto)).ultimo('fuera')?.por === 'usuario');
@@ -74,5 +94,5 @@ ver('ninguna otra web puede llamar', await api('entrar', {}, { Origin: 'https://
 ver('ni mandar cualquier cosa', !!(await api('entrar', 'no es json')).mal && !!(await api('registrar', { nombre: { toString: 1 }, clave: [] })).mal);
 ver('la búsqueda de canciones pide estar dentro', !!(await api('buscar', { q: 'algo' })).mal && (await api('buscar', { sesion: nueva.sesion, q: 'algo' })).l.length === 3);
 ver('la página de la contraseña no deja meter nada de fuera', /default-src 'none'/.test((await fetch(U + '/cambiar')).headers.get('content-security-policy')) && ALTA.length > 0);
-await s.admin('borrarsala', { sala: sala.id }); await espera(80); ver('al borrar la sala, todos salen', ana.ultimo('fuera')?.por === 'sala' && ana.cerrada);
+await s.admin('borrarsala', { sala: sala.id }); await espera(80); ver('al borrar la sala, todos salen', ana.ultimo('fuera')?.por === 'sala' && ana.cerrada && tAna3.cerrado);
 s.cerrar(); process.exit(mal ? 1 : 0);

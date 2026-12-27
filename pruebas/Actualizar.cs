@@ -331,7 +331,7 @@ namespace VigilanteLoL
                 File.WriteAllText(Datos.RutaRegistro, cierra, Encoding.UTF8); pocas = salen();
                 File.WriteAllText(Datos.RutaRegistro, cierra + "26/12 17:58:19  Microsoft\u00A0Edge para Game Bar frenado: sigue abierto, pero cede el paso al juego.\r\n", Encoding.UTF8);
                 Ver("el del cliente a tirones, solo si ese Edge era el de la barra de juegos", pocas == 2 && salen() == 3);
-                Ver("a quien ya probó la 2.9 no se le repite lo que traía", Novedades.Cambios("2.9").Length == 3 && Novedades.Cambios("2.8").Length > 12 && Novedades.Cambios("")[0] == Novedades.Cambios("2.8")[0]);
+                Ver("a quien viene de la 3.0 o de la 2.9 no se le repite lo que ya sabe", Novedades.Cambios("3.0").Length == 1 && Novedades.Cambios("2.9").Length == 4 && Novedades.Cambios("2.8").Length > 13 && Novedades.Cambios("")[0] == Novedades.Cambios("2.8")[0]);
             }
             finally
             {
