@@ -7,6 +7,8 @@ import { atender, deCasa, pagina, redDe, LARGO } from './puertas.js';
 const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];          // dos: hay redes que no dejan llegar a alguno
 /** Cada cuantos mensajes le cuenta una sala a la oficina los que han pasado de un equipo a otro. */
 const CUENTA = 1000;
+/** Como poco cuenta estos por segundo: el plan gratuito limita tambien el rato que las salas estan despiertas, unas 29 horas al dia entre todas. Asi el tope del dia llega antes, a las 24. */
+const SEGUNDO = 16;
 const oficina = env => env.OFICINA.get(env.OFICINA.idFromName('oficina'));
 /** Lo que se dicen la oficina y las salas va a «dentro». Lo que pide alguien por internet, a «fuera»: asi no puede hacerse pasar. */
 const manda = (a, ruta, d) => a.fetch('https://dentro' + ruta, { method: 'POST', body: JSON.stringify(d) });
@@ -79,11 +81,12 @@ export class SalaViva {
     if (!yo) return;
     if (saluda) return this.sala.tubo(yo, x, l, queda);
     this.sala.lleva(yo, x, l);
-    if (++this.van >= CUENTA && !await this.cuenta()) this.sala.sinPaso(this.todas());
+    if (!this.van++) this.desde = Date.now();
+    if (this.van >= CUENTA && !await this.cuenta()) this.sala.sinPaso(this.todas());
   }
   /** Le cuenta a la oficina los que han pasado. @returns si queda para mas. Si no contesta se sigue: es peor quedarse sin voz. */
   async cuenta() {
-    const mas = this.van; this.van = 0;
+    const mas = this.van && Math.max(this.van, Math.round((Date.now() - this.desde) / 1000 * SEGUNDO)); this.van = 0;
     try { return (await pregunta(this.env, '/paso', { mas })).queda; } catch (e) { console.error('paso', e); return true; }
   }
   async webSocketClose(ws) { this.fuera(ws); if (this.van) await this.cuenta(); }

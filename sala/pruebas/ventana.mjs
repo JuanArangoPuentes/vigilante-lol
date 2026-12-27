@@ -2,13 +2,13 @@
 // nada, se puede volver a ella, y salir es salir. Va fuera de la pantalla, sin quitarle el teclado a nadie.
 //   node ventana.mjs <carpeta corta, con las voces> <prueba.exe> sala|oir|caidas|musica|video : no dependen unas de otras
 //   node ventana.mjs <carpeta corta, con las voces> <prueba.exe> cuadros : esta si se ve, y saca cuadros de Windows. Se pasa sola en GitHub
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
 import { equipo } from './equipo.mjs';
 import { arrancar } from './servidor.mjs';
-import { Participante, cerrarTodos, espera, hasta, hayVentana } from './navegador.mjs';
+import { Participante, cerrarTodos, darTurno, espera, hasta, hayVentana, juego as unJuego } from './navegador.mjs';
 import { REPRODUCTOR } from './mentira.mjs';
 import { escribir, leer, nivel, por } from './sonidos.mjs';
 const [dir, original, parte] = process.argv.slice(2), exe = join(dir, 'panas-' + parte + '.exe'), P = { sala: 8792, musica: 8793, caidas: 8794, oir: 8796, cuadros: 8797, video: 8798 }[parte], SALA = 'Sala de Panas crew', MUSICA = 'Música de Panas crew', S = JSON.stringify;
@@ -22,7 +22,7 @@ let pc; const enciende = async () => { equipos.push(pc = await equipo(exe, dir, 
 /** El programa se cae, sin despedirse de nadie, y se vuelve a abrir. */
 const seCae = async () => { pc.p.kill(); await enciende(); await pc.manda('latir'); await pc.manda('ventana'); };
 /** Lo que la persona haria o veria. Lo hace un ayudante que con el procesador lleno se queda sin turno (en GitHub, mas de un minuto): mientras tanto va por encima del juego. */
-let jugando = 0; const { PRIORITY_HIGH: ALTA, PRIORITY_NORMAL: NORMAL, PRIORITY_ABOVE_NORMAL: SOBRE } = constants.priority;
+let jugando = 0; const { PRIORITY_HIGH: ALTA, PRIORITY_NORMAL: NORMAL } = constants.priority;
 const conTurno = async f => { if (jugando) setPriority(pc.p.pid, ALTA); try { return await f(); } finally { if (jugando) setPriority(pc.p.pid, NORMAL); } };
 const persona = (...o) => conTurno(() => pc.ventana(...o));
 const como = async (titulo, debe) => { let c; await hasta(async () => (c = await persona('como', titulo)) === debe, 6000); return c; };
@@ -65,17 +65,11 @@ async function dosEnLaSala() {
   return r;
 }
 
-/** Un juego que llena el procesador, menos los nucleos que se diga, con la prioridad que el programa le da en partida. La prueba va por encima de el: si no, mediria su propia espera. */
-async function juego(libres = 0) {
-  setPriority(0, ALTA);
-  const j = spawn(process.execPath, ['-e', `process.on('disconnect', () => process.exit()); setTimeout(() => process.exit(), 120_000); for (let i = require('node:os').availableParallelism() - ${libres}; i-- > 0;) new (require('node:worker_threads').Worker)('for (;;);', { eval: true });`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
-  setPriority(j.pid, SOBRE); jugando++; j.once('exit', () => { jugando--; }); await espera(1500); return j;
-}
+const juego = async libres => { jugando++; const j = await unJuego(libres); j.once('exit', () => { jugando--; }); return j; };
 /** Sola y con el procesador lleno: lo que oye cada uno mientras la ventana se esconde y vuelve, y si se puede entrar en la sala a mitad de partida. */
 async function deOir() {
   const c = await dosEnLaSala(); ver('entra en la sala', await c.entra('ana')); ver('se oyen', await hasta(async () => (await oye(c.beto, 800)).suena, 15000) && await hasta(async () => (await oye(c.ana, 800)).suena, 15000)); await aLaPar(c.ana, 'a la par del juego');
-  // Beto va en un Edge de prueba, que no tiene quien le de su turno: se le da, para que lo que se mida sea la ventana.
-  execFileSync('powershell', ['-NoProfile', '-Command', `$ErrorActionPreference = 'SilentlyContinue'; Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ? { $_.ProcessId -eq ${c.beto.proceso.pid} -or $_.ParentProcessId -eq ${c.beto.proceso.pid} } | % { (Get-Process -Id $_.ProcessId).PriorityClass = 'AboveNormal' }; exit 0`]);
+  darTurno(c.beto);
   const lleno = await juego();
   const mira = async (que, hace) => { const mide = Promise.all([oye(c.beto, 6000), oye(c.ana, 6000)]); await espera(700); await hace(); const [b, a] = await mide; ver(que, [a, b].every(x => x.suena && x.cortes < 3), `a ella se la oye con ${dice(b)}; ella oye con ${dice(a)}`); };
   await mira('con el procesador lleno se oyen sin cortes', () => {}); await mira('también al cerrar la ventana con la X', () => persona('equis', SALA)); await mira('y al volver a verla', () => persona('icono', 'Volver a la sala'));

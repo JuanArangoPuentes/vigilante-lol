@@ -1,6 +1,7 @@
 // Participantes de mentira: ventanas de Edge invisibles y mudas, cada una con su "microfono" sacado de un archivo.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { constants, setPriority } from 'node:os';
 import { join } from 'node:path';
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 // Las pruebas no salen a internet: lo que no se conteste aqui falla siempre, y no solo el dia en que el de fuera no quiera contestar.
@@ -12,6 +13,14 @@ export async function hasta(que, ms = 15000) {
   for (const t = Date.now(); Date.now() - t < ms; await espera(150)) { const v = await que().catch(() => false); if (v) return v; }
   return false;
 }
+/** Un juego que llena el procesador, menos los nucleos que se diga, con la prioridad que el programa le da en partida. La prueba va por encima de el: si no, mediria su propia espera. */
+export async function juego(libres = 0) {
+  const { PRIORITY_HIGH: ALTA, PRIORITY_ABOVE_NORMAL: SOBRE } = constants.priority; setPriority(0, ALTA);
+  const j = spawn(process.execPath, ['-e', `process.on('disconnect', () => process.exit()); setTimeout(() => process.exit(), 120_000); for (let i = require('node:os').availableParallelism() - ${libres}; i-- > 0;) new (require('node:worker_threads').Worker)('for (;;);', { eval: true });`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  setPriority(j.pid, SOBRE); await espera(1500); return j;
+}
+/** Un Edge de prueba no tiene quien le de su turno, como hace el programa con su ventana. Se le da, para que lo que se mida sea lo demas. */
+export const darTurno = p => execFileSync('powershell', ['-NoProfile', '-Command', `$ErrorActionPreference = 'SilentlyContinue'; Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | ? { $_.ProcessId -eq ${p.proceso.pid} -or $_.ParentProcessId -eq ${p.proceso.pid} } | % { (Get-Process -Id $_.ProcessId).PriorityClass = 'AboveNormal' }; exit 0`]);
 const abiertos = new Set();
 export const cerrarTodos = () => Promise.all([...abiertos].map(p => p.cerrar()));
 // Si quien lanza las pruebas se corta o se cansa de esperar, o algo falla donde nadie lo mira, no se quedan navegadores abiertos.

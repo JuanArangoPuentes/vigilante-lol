@@ -4,7 +4,7 @@ Descarga **Instalar-PanasCrewGameBoost.exe** y ábrelo. Windows avisará porque 
 
 - **La sala funciona aunque las redes no dejen que dos equipos se conecten directamente.** Pasa con los datos móviles y con algunos operadores, y la llamada se quedaba en «Conectando…». Ahora la voz, la música, la pantalla y los archivos van en ese caso por el servidor, igual de cifrados: junto al nombre se lee «Por el servidor». Si se puede ir directamente, se sigue yendo así.
 - **Hace falta la 3.1 en los dos equipos.** Si alguien tiene una anterior y no hay manera de conectarse con esa persona, ahora se dice con quién y por qué.
-- El servidor da para unas trece horas al día de conversación entre dos personas que vayan por él, o unas seis si se comparte la pantalla. Si se llega al final, se dice, y vuelve al día siguiente. Lo que va directamente no cuenta.
+- El servidor da para unas doce horas al día de conversación entre dos personas que vayan por él, o unas ocho si se comparte la pantalla. Si se llega al final, se dice, y vuelve al día siguiente. Lo que va directamente no cuenta.
 
 **Novedades de la 3.0**
 

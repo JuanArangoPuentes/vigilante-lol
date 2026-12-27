@@ -219,13 +219,22 @@ namespace VigilanteLoL
                     try { TcpListener t = new TcpListener(IPAddress.Loopback, p); t.ExclusiveAddressUse = true; t.Start(); puerto = p; oido = t; }
                     catch (SocketException) { if (p > PUERTO + 10) throw; }
             }
-            Hilo("sala", delegate { while (true) { TcpClient c; try { c = oido.AcceptTcpClient(); } catch (Exception) { return; } Hilo("sala: una conexión", delegate { using (c) try { Atender(c); } catch (Exception) { } }); } });
+            Hilo("sala", delegate { while (true) { TcpClient c; try { c = oido.AcceptTcpClient(); } catch (Exception) { Thread.Sleep(100); continue; } Hilo("sala: una conexión", delegate { using (c) try { Atender(c); } catch (Exception) { } }); } });
             Hilo("sala: la tecla", Vigilar);
         }
         /// <summary>Casi siempre duermen. Pero si un juego llena el procesador, ni la pagina ni la tecla de hablar pueden esperar turno.</summary>
         internal static void Hilo(string nombre, ThreadStart que) { Thread h = new Thread(que); h.IsBackground = true; h.Name = nombre; h.Priority = ThreadPriority.Highest; h.Start(); }
 
-        static string Campo(string cabecera, string nombre)
+        /// <summary>Lo primero que dice quien llama, o quien contesta, hasta la linea en blanco. O null, si se calla antes o no acaba nunca.</summary>
+        internal static string Cabecera(Stream s)
+        {
+            StringBuilder b = new StringBuilder();
+            for (int x; !(b.Length > 3 && b[b.Length - 1] == '\n' && b[b.Length - 2] == '\r' && b[b.Length - 3] == '\n'); b.Append((char)x)) if (b.Length > 8192 || (x = s.ReadByte()) < 0) return null;
+            return b.ToString();
+        }
+        /// <summary>Lo que un WebSocket tiene que contestar a esa clave.</summary>
+        internal static string Acepta(string clave) { using (SHA1 h = SHA1.Create()) return Convert.ToBase64String(h.ComputeHash(Encoding.ASCII.GetBytes(clave + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))); }
+        internal static string Campo(string cabecera, string nombre)
         {
             Match m = Regex.Match(cabecera, "^" + nombre + ":[ \t]*([^\r\n]*?)[ \t]*\r$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
             return m.Success ? m.Groups[1].Value : "";
@@ -235,9 +244,8 @@ namespace VigilanteLoL
         {
             c.NoDelay = true; c.ReceiveTimeout = c.SendTimeout = 5000;
             NetworkStream s = c.GetStream();
-            StringBuilder b = new StringBuilder();
-            for (int x; !(b.Length > 3 && b[b.Length - 1] == '\n' && b[b.Length - 2] == '\r' && b[b.Length - 3] == '\n'); b.Append((char)x)) if (b.Length > 8192 || (x = s.ReadByte()) < 0) return;
-            string cab = b.ToString();
+            string cab = Cabecera(s);
+            if (cab == null) return;
             Match m = Regex.Match(cab, @"^GET /([0-9a-f]{32})/([a-z]*(?:\.[a-z]{2,4})?) HTTP/1\.1\r\n");
             // El nombre del equipo tambien se mira: que ninguna web pueda llegar aqui haciendose pasar por este equipo.
             if (!m.Success || m.Groups[1].Value != ficha || Campo(cab, "Host") != "127.0.0.1:" + puerto) { Responder(s, "404 Not Found", "text/plain", new byte[0]); return; }
@@ -305,9 +313,7 @@ namespace VigilanteLoL
         /// <param name="que">«programa», la sala; «musica», solo la musica; «panel», la del administrador.</param>
         static void Hablar(TcpClient c, NetworkStream s, string clave, string que)
         {
-            string acepta;
-            using (SHA1 h = SHA1.Create()) acepta = Convert.ToBase64String(h.ComputeHash(Encoding.ASCII.GetBytes(clave + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
-            byte[] r = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acepta + "\r\n\r\n");
+            byte[] r = Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + Acepta(clave) + "\r\n\r\n");
             s.Write(r, 0, r.Length);
             c.ReceiveTimeout = 0;
             bool esPanel = que == "panel";

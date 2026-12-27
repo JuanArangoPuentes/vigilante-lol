@@ -8,7 +8,7 @@ const USADO = 'Este enlace ya se ha usado o ha caducado. Si se acaba de cambiar 
 export const CUENTAS = 1000, SALAS = 12, LISTAS = 512 * 1024, ACTIVA = 7 * MIN;                                  // el programa da señales cada cinco minutos
 /** Los mensajes que pueden pasar en un dia de un equipo a otro por el servidor, entre todas las salas. El plan gratuito da 100.000
  *  peticiones y cuenta veinte mensajes como una: esto son 70.000. Lo demas queda para entrar y para el chat, que si se acabara
- *  no podria entrar nadie. Pasarse no se cobra: deja de ir. */
+ *  no podria entrar nadie. Una sala por la que pasa poco cuenta de mas, por el rato que esta despierta (worker.js). Pasarse no se cobra: deja de ir. */
 export const PASAN = 1_400_000;
 const hash = t => createHash('sha256').update(t).digest('hex');
 const azar = n => randomBytes(n).toString('hex');

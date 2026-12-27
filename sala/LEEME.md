@@ -42,8 +42,9 @@ Hay redes que no lo permiten: datos móviles, bastantes operadores, residencias.
   punta: el servidor solo cambia a quién va por quién lo manda, y no guarda nada.
 - El camino lo elige el navegador, y prefiere siempre el directo. Mientras lo haya, por el servidor no pasa nada.
 - El plan gratuito de Cloudflare cuenta mensajes, no letras. Por eso cada programa junta lo que tiene y manda uno cada 40 milésimas,
-  lleve lo que lleve. El tope de cada día (`PASAN`, en `servidor/central.js`) deja sitio para entrar y para el chat. Al llegar a él
-  la ventana lo dice, y vuelve a las 0:00 UTC. No se cobra nada en ningún caso.
+  lleve lo que lleve. También limita el rato que las salas están despiertas, y por la que pasa algo no puede dormirse. El tope de
+  cada día (`PASAN`, en `servidor/central.js`) cuenta las dos cosas y deja sitio para entrar y para el chat. Al llegar a él la
+  ventana lo dice, y vuelve a las 0:00 UTC. No se cobra nada en ningún caso.
 - Solo puede usarlo quien está en la sala: el permiso se lo da el servidor a su ventana al entrar, y deja de valer al salir.
 - Hace falta la 3.1 en los dos equipos. Con un programa anterior, o con un servidor sin actualizar, todo sigue como antes.
 

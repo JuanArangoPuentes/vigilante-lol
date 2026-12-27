@@ -43,7 +43,7 @@ try {
   ver('el chat sigue ahí al volver', await hasta(async () => (await lee(ana)).length === 3));
   // Se corta justo al enviar, antes de saber que ha llegado. Se borra, y otro corte no lo puede traer de vuelta.
   const volvio = () => hasta(() => ana.di(`!!__sala.red?.unida && __sala.red.ws.readyState === 1`)); await volvio();
-  await ana.di(`(() => { const w = WebSocket.prototype, era = w.send; globalThis.__van = []; w.send = function (x) { __van.push(x); return era.call(this, x); }; __sala.charla.decir('esto sobra'); __sala.red.ws.close(); })()`);
+  await ana.di(`(() => { const w = WebSocket.prototype, era = w.send; globalThis.__van = []; w.send = function (x) { if (this === __sala.red?.ws) __van.push(x); return era.call(this, x); }; __sala.charla.decir('esto sobra'); __sala.red.ws.close(); })()`);
   await espera(300); await volvio(); await hasta(async () => (await lee(beto)).includes('esto sobra'));
   await ana.di(`__sala.charla.borrar(__sala.charla.lista.find(x => x.texto === 'esto sobra').id)`); await hasta(async () => !(await lee(beto)).includes('esto sobra'));
   await ana.di(`__van.length = 0, __sala.red.ws.close()`); await espera(300); await volvio(); await espera(700);

@@ -75,7 +75,7 @@ export class Charla extends EventTarget {
   #oye(p, m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'eco') this.#manda(p, { t: 'oce', x: m.x, n: p.recibido ?? 0, h: performance.now() });
-    else if (m.t === 'oce') { p.eco = 0; if (p.reloj) p.ritmo.tarda(performance.now() - m.x, p.salidoAlEco, m.x, +m.n || 0, +m.h || 0, this.jugando || p.estado.juego); }
+    else if (m.t === 'oce') { p.eco = 0; if (p.reloj && m.x > p.camino) p.ritmo.tarda(performance.now() - m.x, p.salidoAlEco, m.x, +m.n || 0, +m.h || 0, this.jugando || p.estado.juego); }
   }
   esFoto(a) { return FOTO.test(a.tipo) && a.tam > 0 && a.tam <= IMAGEN; }
   quien(codigo) { return [...this.red.gente.values()].find(p => p.codigo === codigo); }
@@ -171,10 +171,12 @@ export class Charla extends EventTarget {
 
   /** Mientras se le envia algo a alguien, mira cuanto tarda en contestar y ajusta el ritmo. */
   #ritmo(p) {
-    p.ritmo ??= new Ritmo();
+    const mira = () => { if (p.ritmo?.paso !== !!p.paso) { p.ritmo = new Ritmo(!!p.paso); p.eco = 0; p.camino = performance.now(); } };          // ir por el servidor o directo no se parece en nada: se empieza de nuevo
+    mira();
     if (p.reloj) return;
     p.reloj = setInterval(() => {
       if (![...this.subidas].some(s => s.p === p)) { clearInterval(p.reloj); p.reloj = 0; return; }
+      mira();
       const mucho = p.eco && performance.now() - p.eco > 2000;
       if (mucho) p.ritmo.calla();
       if (!p.eco || mucho) { p.eco = performance.now(); p.salidoAlEco = (p.salido ?? 0) - [...this.subidas].reduce((n, s) => s.p === p ? n + s.canal.bufferedAmount : n, 0); this.#manda(p, { t: 'eco', x: p.eco }); }

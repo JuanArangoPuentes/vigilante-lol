@@ -610,6 +610,11 @@ namespace VigilanteLoL
             else if (modo == "estira") Console.WriteLine(Cuenta.Estirar(a[1], a[2]));
             else if (modo == "sala-viva") return SalaViva(a[1], a[2]);         // para sala/pruebas/entero.mjs
             else if (modo == "cuentas") return Cuentas(a.Length > 1 ? a[1] : Path.Combine(Datos.Carpeta, "juegos"));
+            else if (modo == "tubo") using (Tubo t = new Tubo(new Uri(a[1])))           // lo primero que dice el servidor. A una sala que no existe se le contesta sin despertar a nadie
+            {
+                byte[] b = new byte[1 << 16]; bool texto; int n = t.Recibir(b, out texto);
+                Console.WriteLine(n < 0 ? "cerrado" : texto ? System.Text.Encoding.UTF8.GetString(b, 0, n) : n + " bytes");
+            }
             else if (modo == "red")
             {
                 int seg = a.Length > 1 ? int.Parse(a[1]) : 20;

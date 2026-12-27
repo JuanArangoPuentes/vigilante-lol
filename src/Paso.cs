@@ -4,12 +4,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace VigilanteLoL
 {
@@ -29,6 +27,7 @@ namespace VigilanteLoL
         const int CADA = 40;
         const int VIEJO = 400;                                          // lo que lleva esperando mas que esto ya no sirve: es voz de hace un rato
         const int CABE = 60000, ESPERAN = 4000, CORTO = 400;
+        static readonly int YO = Process.GetCurrentProcess().Id;
 
         static readonly object candado = new object();
         static readonly string clave = Sala.Azar(16), marca = Sala.Azar(8);
@@ -55,7 +54,7 @@ namespace VigilanteLoL
                 if (puerto != 0) return puerto;
                 TcpListener t = new TcpListener(IPAddress.Loopback, 0); t.ExclusiveAddressUse = true; t.Start();
                 puerto = ((IPEndPoint)t.LocalEndpoint).Port;
-                Sala.Hilo("paso", delegate { while (true) { TcpClient c; try { c = t.AcceptTcpClient(); } catch (Exception) { return; } Sala.Hilo("paso: una llamada", delegate { using (c) try { Atender(c); } catch (Exception) { } }); } });
+                Sala.Hilo("paso", delegate { while (true) { TcpClient c; try { c = t.AcceptTcpClient(); } catch (Exception) { Thread.Sleep(100); continue; } Sala.Hilo("paso: una llamada", delegate { using (c) try { Atender(c); } catch (Exception) { } }); } });
                 Sala.Hilo("paso: lo que sale", Repartir);
                 return puerto;
             }
@@ -77,7 +76,7 @@ namespace VigilanteLoL
         /// <summary>Direccion y puerto en un solo numero.</summary>
         static long Junta(int a, int b, int c, int d, int alto, int bajo) { return (long)(uint)a << 40 | (long)(uint)(b << 16 | c << 8 | d) << 16 | (long)(uint)(alto << 8 | bajo); }
 
-        static bool Leer(Stream s, byte[] b, int p, int n)
+        internal static bool Leer(Stream s, byte[] b, int p, int n)
         {
             for (int k; n > 0; p += k, n -= k) if ((k = s.Read(b, p, n)) <= 0) return false;
             return true;
@@ -166,7 +165,7 @@ namespace VigilanteLoL
                 Buffer.BlockCopy(b, p + 10, r, 4, n);
             }
             else r = new Carta(LLEGA, null).Direccion(OTRO, new byte[] { b[p], b[p + 1], b[p + 2], b[p + 3] }, b[p + 6] << 8 | b[p + 7]).Pon(DATOS, b, p + 10, n).Hecha(false);
-            try { v.Escribir(r); } catch (Exception) { }                // se acaba de colgar
+            try { v.Escribir(r); } catch (Exception) { v.S.Close(); }   // se acaba de colgar, o no lee: a medias ya no se entenderia nada, y asi el navegador pide otra
         }
 
         static Carta Mal(int que, byte[] m, int numero, string texto)
@@ -223,7 +222,7 @@ namespace VigilanteLoL
         }
 
         // ---------------------------------------------------------------- la conexion con el servidor
-        static volatile ClientWebSocket tubo;
+        static volatile Tubo tubo;
         static volatile byte[] direccion = { 10, 0, 0, 0 };             // la de este equipo: la pone el servidor, y para cada cuenta es siempre la misma
         static readonly ManualResetEvent lista = new ManualResetEvent(false);
         static volatile int vuelta;
@@ -239,73 +238,53 @@ namespace VigilanteLoL
         }
         public static void Cerrar()
         {
-            ClientWebSocket w;
+            Tubo w;
             lock (candado) { vuelta++; w = tubo; tubo = null; lista.Reset(); }
-            if (w != null) w.Abort();
+            if (w != null) w.Cortar();
         }
 
         static void Mantener(int mia, Uri donde, string saludo)
         {
-            try
-            {
-                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;              // TLS 1.2
-                ServicePoint p = ServicePointManager.FindServicePoint(new Uri("http" + donde.AbsoluteUri.Substring(2)));
-                p.UseNagleAlgorithm = false;                            // que Windows no espere a juntar mas
-                p.ConnectionLimit = 10;                                 // con dos, que es lo de siempre, esta y la que la sustituye dejarian sin sitio a las de la cuenta
-            }
-            catch (Exception) { }
+            byte[] b = new byte[1 << 17], hola = Encoding.UTF8.GetBytes(saludo);
             bool gastado = false;
             for (int fallos = 0; mia == vuelta; fallos++)
             {
                 for (int falta = gastado ? 600000 : fallos == 0 ? 0 : Math.Min(10000, 250 << Math.Min(fallos, 6)); falta > 0 && mia == vuelta; falta -= 1000) Thread.Sleep(Math.Min(falta, 1000));
                 if (mia != vuelta) return;
-                using (ClientWebSocket w = new ClientWebSocket())
-                    try
+                Tubo w = null;
+                try
+                {
+                    w = new Tubo(donde);
+                    w.Enviar(Tubo.TEXTO, hola, hola.Length);
+                    bool texto;
+                    for (int n; (n = w.Recibir(b, out texto)) >= 0; )
                     {
-                        w.Options.SetRequestHeader("Origin", "http://127.0.0.1:1");              // como la ventana: a otras webs, el servidor no les contesta
-                        if (!w.ConnectAsync(donde, CancellationToken.None).Wait(15000)) continue;
-                        Enviar(w, Encoding.UTF8.GetBytes(saludo), 0, WebSocketMessageType.Text);
-                        byte[] b = new byte[1 << 17];
-                        while (true)
+                        Interlocked.Exchange(ref visto, reloj.ElapsedMilliseconds);
+                        if (!texto) { Recibir(b, n); continue; }
+                        string t = Encoding.UTF8.GetString(b, 0, n);
+                        Match m = Regex.Match(t, "^\\{\"t\":\"paso\",\"ip\":\"10\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\"\\}$");
+                        if (m.Success)
                         {
-                            int n = 0; WebSocketReceiveResult r;
-                            do
+                            Tubo antes;
+                            w.Plazo = 0;                                // ya contesta. De que siga ahi se ocupa quien reparte
+                            lock (candado)
                             {
-                                Task<WebSocketReceiveResult> llega = w.ReceiveAsync(new ArraySegment<byte>(b, n, b.Length - n), CancellationToken.None);
-                                if (tubo != w && !llega.Wait(15000)) throw new TimeoutException();                   // abre, pero no contesta
-                                r = llega.Result; n += r.Count;
-                            } while (!r.EndOfMessage && r.MessageType != WebSocketMessageType.Close && n < b.Length);
-                            if (r.MessageType == WebSocketMessageType.Close || n == b.Length) break;
-                            Interlocked.Exchange(ref visto, reloj.ElapsedMilliseconds);
-                            if (r.MessageType == WebSocketMessageType.Binary) { Recibir(b, n); continue; }
-                            string t = Encoding.UTF8.GetString(b, 0, n);
-                            Match m = Regex.Match(t, "^\\{\"t\":\"paso\",\"ip\":\"10\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\"\\}$");
-                            if (m.Success)
-                            {
-                                ClientWebSocket antes;
-                                lock (candado)
-                                {
-                                    if (mia != vuelta) return;
-                                    direccion = new byte[] { 10, (byte)int.Parse(m.Groups[1].Value), (byte)int.Parse(m.Groups[2].Value), (byte)int.Parse(m.Groups[3].Value) };
-                                    antes = tubo; tubo = w; lista.Set();
-                                }
-                                if (antes != null) antes.Abort();       // el de antes de un corte de la sala: hasta ahora seguia llevando la voz
-                                fallos = 0;
-                                gastado = false;
-                                if (dicho) { dicho = false; Sala.SinPaso(false); }
+                                if (mia != vuelta) return;
+                                direccion = new byte[] { 10, (byte)int.Parse(m.Groups[1].Value), (byte)int.Parse(m.Groups[2].Value), (byte)int.Parse(m.Groups[3].Value) };
+                                antes = tubo; tubo = w; lista.Set();
                             }
-                            else if (t == "{\"t\":\"no\",\"por\":\"tope\"}") { gastado = dicho = true; Sala.SinPaso(true); break; }        // por hoy no hay mas: se vuelve a probar cada diez minutos
-                            else if (t.StartsWith("{\"t\":\"no\"", StringComparison.Ordinal) || t.StartsWith("{\"t\":\"fuera\"", StringComparison.Ordinal)) return;           // ya no se esta en la sala, o la ventana traera otro permiso
+                            if (antes != null) antes.Cortar();          // el de antes de un corte de la sala: hasta ahora seguia llevando la voz
+                            fallos = 0;
+                            gastado = false;
+                            if (dicho) { dicho = false; Sala.SinPaso(false); }
                         }
+                        else if (t == "{\"t\":\"no\",\"por\":\"tope\"}") { gastado = dicho = true; Sala.SinPaso(true); break; }        // por hoy no hay mas: se vuelve a probar cada diez minutos
+                        else if (t.StartsWith("{\"t\":\"no\"", StringComparison.Ordinal) || t.StartsWith("{\"t\":\"fuera\"", StringComparison.Ordinal)) return;           // ya no se esta en la sala, o la ventana traera otro permiso
                     }
-                    catch (Exception) { }                               // se ha cortado, o no hay internet: otra vez
-                    finally { lock (candado) if (tubo == w) { tubo = null; lista.Reset(); } }
+                }
+                catch (Exception) { }                                   // se ha cortado, o no hay internet: otra vez
+                finally { lock (candado) if (tubo == w) { tubo = null; lista.Reset(); } if (w != null) w.Dispose(); }
             }
-        }
-
-        static void Enviar(ClientWebSocket w, byte[] b, int n, WebSocketMessageType como)
-        {
-            if (!w.SendAsync(new ArraySegment<byte>(b, 0, n > 0 ? n : b.Length), como, true, CancellationToken.None).Wait(10000)) throw new TimeoutException();
         }
 
         // Cada trozo: direccion del otro (4), su puerto (2), el de aqui (2), largo (2) y lo que se lleva. El servidor solo cambia la
@@ -328,7 +307,7 @@ namespace VigilanteLoL
 
         static void Repartir()
         {
-            byte[] b = new byte[CABE], ping = Encoding.ASCII.GetBytes("ping"); long antes = -CADA, preguntado = 0; ClientWebSocket era = null;
+            byte[] b = new byte[CABE], ping = Encoding.ASCII.GetBytes("ping"); long antes = long.MinValue / 2, preguntado = 0; Tubo era = null; bool aLaPar = false;
             while (true)
             {
                 bool algo = hay.WaitOne(5000);
@@ -343,7 +322,10 @@ namespace VigilanteLoL
                         if (n + t.B.Length > CABE) { hay.Set(); break; }
                         Buffer.BlockCopy(t.B, 0, b, n, t.B.Length); n += t.B.Length;
                     }
-                ClientWebSocket w = tubo;
+                // Como la ventana de la sala: con un juego llenando el procesador, lo que lleva la voz tiene que hacerse a su hora. Solo mientras pasa algo.
+                bool pasa = n > 0 || ya - antes < 10000;
+                if (pasa != aLaPar) VentanaWeb.Turno(YO, aLaPar = pasa);
+                Tubo w = tubo;
                 if (w != era) { era = w; preguntado = 0; }
                 if (w == null) continue;
                 try
@@ -352,11 +334,11 @@ namespace VigilanteLoL
                     if (ya - preguntado >= (ya - antes < 10000 ? 4000 : 15000))
                     {
                         if (Interlocked.Read(ref visto) < preguntado) throw new TimeoutException();                 // a la pregunta de antes no ha contestado
-                        preguntado = ya; Enviar(w, ping, 0, WebSocketMessageType.Text);
+                        preguntado = ya; w.Enviar(Tubo.TEXTO, ping, ping.Length);
                     }
-                    if (n > 0) { antes = ya; Enviar(w, b, n, WebSocketMessageType.Binary); }
+                    if (n > 0) { antes = ya; w.Enviar(Tubo.TROZOS, b, n); }
                 }
-                catch (Exception) { try { w.Abort(); } catch (Exception) { } }           // quien lo mantiene abre otro
+                catch (Exception) { w.Cortar(); }                       // quien lo mantiene abre otro
             }
         }
 

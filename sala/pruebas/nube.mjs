@@ -107,6 +107,7 @@ if (!DE_VERDAD) {
   const memo = env.OFICINA.l.get('oficina').ctx.storage.sql, suma = () => memo.exec('SELECT lleva FROM paso').toArray()[0]?.lleva ?? 0, nace = Objeto.prototype.nace, despierta = new Map(), van = suma();
   Objeto.prototype.nace = function () { if (!despierta.has(this)) despierta.set(this, nace.call(this)); return despierta.get(this); };          // mientras no para de llegar algo, no se duerme
   for (let i = 0; i < 2100; i++) tA.send(trozo(dB, 'x')); await espera(60); ver('cuenta lo que pasa, de mil en mil', suma() - van === 2000 && llegado(tB).length === 2101, suma() - van);
+  const hora = Date.now, iban = suma(); Date.now = () => hora() + 100_000; for (let i = 0; i < 900; i++) tA.send(trozo(dB, 'x')); await espera(60); Date.now = hora; ver('y si pasa poco, el rato que la sala está despierta', suma() - iban >= 1600 && suma() - iban < 1650, suma() - iban);
   memo.exec('INSERT OR REPLACE INTO paso VALUES (?, ?)', Math.floor(Date.now() / 864e5), 5_000_000); for (let i = 0; i < 1000; i++) tA.send(trozo(dB, 'x')); await espera(60); Objeto.prototype.nace = nace;
   ver('y cuando se acaba lo del día lo dice y corta, sin sacar a nadie', tA.l.at(-1).por === 'tope' && tA.cerrada && tB.cerrada && !a.w.cerrada && (await tubo(a)).l[0].por === 'tope'); memo.exec('DELETE FROM paso');
 }
