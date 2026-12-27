@@ -488,7 +488,17 @@ namespace VigilanteLoL
                 if (de == null || !yo.Equals(de.Ruta, StringComparison.OrdinalIgnoreCase)) return true;
                 IntPtr caja = Mirilla.Dentro(h).Find(delegate(IntPtr c) { return Mirilla.Clase(c) == "Edit"; });          // la unica que se ve: el nombre
                 if (caja == IntPtr.Zero) return true;
-                Mirilla.Escribe(caja, ruta); Thread.Sleep(300); Nativo.PostMessage(h, 0x111, new IntPtr(1), IntPtr.Zero); r = "escrito"; return false;
+                // Recien abierto, puede no hacer caso aun o poner encima el nombre que propone el: se insiste hasta que se cierra.
+                r = "no se cierra";
+                for (int i = 0; i < 10 && r != "escrito"; i++)
+                {
+                    if (Mirilla.Texto(caja) != ruta) Mirilla.Escribe(caja, ruta);
+                    Thread.Sleep(300);
+                    if (Mirilla.Texto(caja) == ruta) Nativo.PostMessage(h, 0x111, new IntPtr(1), IntPtr.Zero);
+                    Thread.Sleep(500);
+                    if (!Nativo.IsWindowVisible(h)) r = "escrito";
+                }
+                return false;
             }, IntPtr.Zero);
             return r;
         }
